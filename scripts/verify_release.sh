@@ -5,7 +5,8 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   cat <<'EOF'
 Usage: verify_release.sh SERVER_CONFIG PREPARED_RELEASE MODEL_LOCK_DIR G0_G4_REPORT RELEASE_LOCK --adapter-source PATH [--adapter-source PATH ...]
 
-Re-audits the formal prepared release, verifies upstream source hashes,
+Re-audits the formal prepared release, verifies the protocol-bound in-repository
+decision record and scientific source hashes,
 independently recomputes G0-G4 from fixed evidence and raw predictions, and
 writes a new immutable release lock/signature. Existing output is never
 overwritten.

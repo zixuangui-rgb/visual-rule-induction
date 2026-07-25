@@ -61,6 +61,7 @@ from .protocol import (
     load_protocol,
     load_server_config,
     validate_protocol,
+    validate_provenance,
 )
 from .scoring import parse_rule_completion
 
@@ -121,6 +122,12 @@ def _validate_runtime_identity(paths: Mapping[str, Path]) -> dict[str, Any]:
     for key in ("repository_root", "model_cache_dir"):
         if not paths[key].is_dir():
             raise ValueError(f"server {key} must already exist as a directory")
+    if paths["repository_root"].resolve(strict=True) != experiment_root().resolve(
+        strict=True
+    ):
+        raise ValueError(
+            "server repository_root must be this standalone repository checkout"
+        )
     storage: dict[str, Any] = {}
     for key in ("prepared_root", "runs_root"):
         ancestor = _existing_ancestor(paths[key])
@@ -200,14 +207,16 @@ def _scientific_paths(
     project_root: Path,
 ) -> tuple[str, ...]:
     prompt_paths = tuple(str(value) for value in protocol["prompts"].values())
+    provenance_path = str(protocol["provenance"]["decision_record"])
     # JSON schemas appear in prompts alongside text prompts.  Include every one
-    # plus renderer and protocol exactly once.
+    # plus renderer, protocol, and the self-contained decision record exactly once.
     return tuple(
         sorted(
             {
                 "config/protocol.json",
                 "config/protocol.lock.json",
                 str(protocol["renderer"]["config_path"]),
+                provenance_path,
                 "pyproject.toml",
                 *prompt_paths,
                 *(
@@ -251,33 +260,6 @@ def _scientific_source_paths(
     }
 
 
-def _validate_provenance(
-    protocol: Mapping[str, Any],
-    *,
-    repository_root: Path,
-) -> dict[str, str]:
-    provenance = protocol["provenance"]
-    pairs = (
-        ("upstream_plan", "upstream_plan_sha256"),
-        ("meeting_minutes", "meeting_minutes_sha256"),
-    )
-    result: dict[str, str] = {}
-    for path_key, hash_key in pairs:
-        relative = Path(str(provenance[path_key]))
-        if relative.is_absolute() or ".." in relative.parts:
-            raise ValueError(f"unsafe provenance path: {relative}")
-        path = repository_root / relative
-        actual = sha256_file(path)
-        expected = provenance[hash_key]
-        if actual != expected:
-            raise ValueError(
-                f"provenance hash mismatch for {relative}: "
-                f"expected {expected}, got {actual}"
-            )
-        result[relative.as_posix()] = actual
-    return result
-
-
 def _load_protocol_and_server(args: argparse.Namespace) -> tuple[
     Path, dict[str, Any], Path, dict[str, Any]
 ]:
@@ -291,21 +273,18 @@ def _load_protocol_and_server(args: argparse.Namespace) -> tuple[
 def command_validate(args: argparse.Namespace) -> int:
     protocol_path, protocol, server_path, server = _load_protocol_and_server(args)
     validate_protocol(protocol)
+    provenance = validate_provenance(
+        protocol,
+        project_root=experiment_root(),
+    )
     resolved = False
     path_report: dict[str, str] = {}
     try:
         paths = _resolved_server_paths(server)
     except ValueError as exc:
         path_report = {"note": str(exc)}
-        provenance = {}
     else:
         path_report = {key: str(value) for key, value in paths.items()}
-        # A resolved overlay with wrong provenance is not a harmless placeholder:
-        # propagate the mismatch and make validation fail.
-        provenance = _validate_provenance(
-            protocol,
-            repository_root=paths["repository_root"],
-        )
         _validate_runtime_identity(paths)
         resolved = True
     _print_json(
@@ -352,6 +331,7 @@ def command_preflight(args: argparse.Namespace) -> int:
 def command_prepare_data(args: argparse.Namespace) -> int:
     protocol_path, protocol, _, server = _load_protocol_and_server(args)
     paths = _resolved_server_paths(server)
+    _validate_runtime_identity(paths)
     group_counts = None
     require_formal = True
     if args.mini:
@@ -491,10 +471,7 @@ def _validate_gate_attestation(
 def command_freeze_release(args: argparse.Namespace) -> int:
     protocol_path, protocol, _, server = _load_protocol_and_server(args)
     paths = _resolved_server_paths(server)
-    provenance = _validate_provenance(
-        protocol,
-        repository_root=paths["repository_root"],
-    )
+    _validate_runtime_identity(paths)
     prepared = args.release.resolve()
     audit = audit_prepared_tree(prepared, protocol, require_formal_counts=True)
     lock_dir = args.model_lock_dir.resolve()
@@ -510,10 +487,6 @@ def command_freeze_release(args: argparse.Namespace) -> int:
         protocol,
         project_root=project_root,
     )
-    for key in provenance:
-        source_paths[f"provenance/{key}"] = (
-            paths["repository_root"] / key
-        ).resolve(strict=True)
     source_paths["gates/G0_G4_attestation.json"] = args.gates_report.resolve(
         strict=True
     )
@@ -576,6 +549,7 @@ def _device_from_server(server: Mapping[str, Any]) -> str:
 def command_model_locks(args: argparse.Namespace) -> int:
     _, protocol, _, server = _load_protocol_and_server(args)
     paths = _resolved_server_paths(server)
+    _validate_runtime_identity(paths)
     runtime = server["runtime"]
     cuda_probe(require_bfloat16=bool(runtime["require_bfloat16"]))
     local_only = not bool(server["network"]["allow_download_during_preparation"])
@@ -889,6 +863,7 @@ def _validate_current_checkout_sources(
         label
         for label in released_sources
         if label == "pyproject.toml"
+        or label == "docs/PROVENANCE_AND_DECISIONS.zh.md"
         or label.startswith(execution_prefixes)
     }
     if released_execution_labels != set(scientific_sources):
@@ -925,10 +900,6 @@ def command_run_phase(args: argparse.Namespace) -> int:
     paths = _resolved_server_paths(server)
     runtime_identity = _stable_runtime_identity(
         _validate_runtime_identity(paths)
-    )
-    _validate_provenance(
-        protocol,
-        repository_root=paths["repository_root"],
     )
     project_root = experiment_root()
     adapter_source = _resolve_adapter_source_without_import(args.adapter)

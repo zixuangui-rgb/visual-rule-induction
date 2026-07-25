@@ -9,7 +9,7 @@
 本地可验证范围内：
 
 - 未保留已知的 P0 或 P1 问题；
-- 125/125 项单元、合同、集成和负向篡改测试通过；
+- 130/130 项单元、合同、集成和负向篡改测试通过；
 - 两次独立正式规模数据构建得到相同的语义哈希和 artifact manifest 哈希；
 - 机器可读协议、文档、Prompt、实现和测试已经同步到同一实验定义；
 - 当前包可以交给服务器 Claude Code 进行现场 preparation，但还不能把任何
@@ -146,6 +146,23 @@ stage receipts 的写一次合同不能单独阻止两个进程同时进入同�
 agent-on-switch 图像。32 张正式 fixture 现在全部为 agent-on-switch：
 红、蓝各 16 张，并覆盖四种门状态。
 
+### 4.7 服务器曾依赖仓库外的会议与计划文件
+
+旧 provenance 封装要求服务器 checkout 之外还存在原始会议纪要和早期实验
+计划，这既妨碍独立克隆运行，也会把不应公开的研究材料变成隐式运行依赖。
+现已改为：
+
+- 仓内 `docs/PROVENANCE_AND_DECISIONS.zh.md` 保存经过审慎整理的来源身份、
+  哈希、批准决策和证据边界，不包含原文；
+- protocol 精确绑定该文件的固定路径与逐字节 SHA-256，并声明原始材料不是
+  runtime 输入；
+- preparation signature、prepared locks、release source records 和 formal
+  当前-checkout 复核都包含该记录；
+- 缺失、篡改、旧 provenance 字段、路径逃逸、symlink、错误
+  `repository_root` 或 release 漏绑都会 fail closed；
+- protocol lock 另存不含 `status/provenance` 的 scientific-contract hash，
+  证明本次只是来源封装迁移，没有偷改模型、数据、LoRA、指标或执行顺序。
+
 ## 5. 数据复现证据
 
 正式规模 prepared tree 在两个独立输出根目录分别生成并审计，结果均为：
@@ -158,21 +175,31 @@ agent-on-switch 图像。32 张正式 fixture 现在全部为 agent-on-switch：
 - G5 tiny-overfit 是从 train 冻结抽取的 4 个完整 group、共 16 条 episode，
   不是第五个数据 split；
 - 无 symlink；
+- 每棵树 3,167 个受 artifact manifest 管理的文件；
 - exact inventory 与 artifact manifest 一致。
 
 两次构建的目录逐文件比较无差异，且共同得到：
 
 - 语义 SHA-256：
-  `4e27cb05c8cd9e0b6f04e848b480c015d28686912fdd99fa73045c544e0eacbf`
+  `a6902c4b47a4b988bc8776a846c8f4e1658a28ce0793392bd1042abf67ee1b8e`
 - artifact manifest SHA-256：
-  `9f00f2da9f382c569bf4994fd8fd20edbc42beede6fb85b757a0d46f2795ae64`
+  `c621bcff2931447183a1c78998ade62de5e2b9098c80c8602830ebd6748555da`
+
+迁移前后 `public/`、`trainer_only/`、`scorer_only/` 和 `controls/` 四棵科学
+数据树逐文件完全一致。身份哈希仍按设计更新，因为 semantic hash 绑定完整
+protocol source，artifact manifest 还新增了仓内 provenance lock；不能把
+旧 hash 冒充当前 release。
 
 协议锁当前为：
 
 - canonical JSON SHA-256：
-  `f87a6c6fd46e8c806bb9ade973f4046a3d4ca8890085635271f9f65d4588382c`
+  `360e5af3070a550dbd235d47a928132ccbdd1024e1df519312f74572eb35bbb3`
 - source file SHA-256：
-  `c97c8adba2a44cf4cb314a703e700406ffd66bf59df9829aa2d947cf2c50513e`
+  `5cafa5697d2b33ec88b01b9ee269616f6ecc268271ea99ecb9368c6179a94e9a`
+- scientific contract SHA-256（排除 `status` 与 provenance 封装）：
+  `1c265672f2abafb542351a2715c0c849de18ddf67717f8d31515bcfa3addc1e3`
+- provenance decision record SHA-256：
+  `533130ae57602522e2fbbc7b545f65c1932b6c952e99249aac9cafacd588fc7d`
 
 这些值只适用于当前代码、协议和 renderer 快照。服务器 checkout 有任何相关
 变化，都必须重新生成、重新审计并使用现场产生的 release signature。
@@ -181,7 +208,7 @@ agent-on-switch 图像。32 张正式 fixture 现在全部为 agent-on-switch：
 
 本轮最终执行并通过：
 
-- `python3 -m unittest discover -s tests -v`：125/125；
+- `python3 -m unittest discover -s tests -v`：130/130；
 - Python 源码 `compileall`；
 - 四个配置/锁 JSON 与五个 JSON Schema 的语法解析；
 - 所有 shell 脚本 `bash -n`；
@@ -191,7 +218,7 @@ agent-on-switch 图像。32 张正式 fixture 现在全部为 agent-on-switch：
 - 常见占位标记残留扫描；
 - 正式数据的双构建、落盘审计、精确 inventory、无 symlink 和目录一致性比较。
 
-125 项测试不仅覆盖正向路径，也覆盖协议篡改、额外文件、路径逃逸、标签泄漏、
+130 项测试不仅覆盖正向路径，也覆盖协议篡改、额外文件、路径逃逸、标签泄漏、
 错误分母、伪造 gate、prediction 篡改、probe 重合、FP32 LoRA、模型资产变化、
 环境漂移、九图漏图、checkpoint 重载不一致和并发 writer 等负向场景。
 

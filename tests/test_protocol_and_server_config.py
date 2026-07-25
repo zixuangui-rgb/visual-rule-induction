@@ -5,15 +5,23 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
 from support import EXPERIMENT_ROOT, protocol_copy
 
-from switchdoor_mvp.cli import _stable_runtime_identity
+from switchdoor_mvp.cli import (
+    _scientific_paths,
+    _stable_runtime_identity,
+    _validate_runtime_identity,
+)
 from switchdoor_mvp.protocol import (
+    IMPLEMENTATION_SCOPE,
     load_protocol,
+    scientific_contract_sha256,
     validate_protocol,
+    validate_provenance,
     validate_server_config,
 )
 
@@ -42,6 +50,89 @@ class ProtocolContractTests(unittest.TestCase):
         self.assertIn("JEPA is useful or unnecessary", loaded["claim_boundary"]["forbidden_claims"])
         self.assertFalse(loaded["model"]["vision_encoder_trainable"])
         self.assertFalse(loaded["model"]["vision_connector_trainable"])
+        self.assertEqual(
+            validate_provenance(loaded),
+            {
+                "docs/PROVENANCE_AND_DECISIONS.zh.md": (
+                    loaded["provenance"]["decision_record_sha256"]
+                )
+            },
+        )
+
+    def test_scientific_contract_is_unchanged_by_provenance_packaging(self) -> None:
+        expected = "1c265672f2abafb542351a2715c0c849de18ddf67717f8d31515bcfa3addc1e3"
+        self.assertEqual(scientific_contract_sha256(self.protocol), expected)
+        repackaged = deepcopy(self.protocol)
+        repackaged["status"] = "OTHER_STATUS"
+        repackaged["provenance"] = {"historical_packaging": "changed"}
+        self.assertEqual(scientific_contract_sha256(repackaged), expected)
+        changed = deepcopy(self.protocol)
+        changed["model"]["model_id"] = "other/model"
+        self.assertNotEqual(scientific_contract_sha256(changed), expected)
+
+    def test_scientific_source_set_uses_only_the_in_repository_decision_record(
+        self,
+    ) -> None:
+        paths = _scientific_paths(
+            self.protocol,
+            project_root=EXPERIMENT_ROOT,
+        )
+        self.assertEqual(
+            paths.count("docs/PROVENANCE_AND_DECISIONS.zh.md"),
+            1,
+        )
+        self.assertFalse(
+            any(
+                marker in path
+                for path in paths
+                for marker in ("upstream_plan", "meeting_minutes", "../")
+            )
+        )
+
+    def test_provenance_record_missing_tampered_and_symlinked_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            docs = root / "docs"
+            docs.mkdir()
+            with self.assertRaisesRegex(ValueError, "missing"):
+                validate_provenance(self.protocol, project_root=root)
+
+            source = EXPERIMENT_ROOT / "docs" / "PROVENANCE_AND_DECISIONS.zh.md"
+            destination = docs / source.name
+            destination.write_bytes(source.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, "hash mismatch"):
+                validate_provenance(self.protocol, project_root=root)
+
+            destination.unlink()
+            destination.symlink_to(source)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                validate_provenance(self.protocol, project_root=root)
+
+    def test_old_or_weakened_provenance_contract_is_rejected(self) -> None:
+        cases = []
+        old_fields = deepcopy(self.protocol)
+        old_fields["provenance"] = {
+            "upstream_plan": "../../docs/old.md",
+            "meeting_minutes": "../../meetings/old.md",
+        }
+        cases.append(old_fields)
+        raw_required = deepcopy(self.protocol)
+        raw_required["provenance"]["raw_sources_required_at_runtime"] = True
+        cases.append(raw_required)
+        widened_scope = deepcopy(self.protocol)
+        widened_scope["provenance"]["implementation_scope"] = "Any visual task"
+        cases.append(widened_scope)
+        escaped = deepcopy(self.protocol)
+        escaped["provenance"]["decision_record"] = "../outside.md"
+        cases.append(escaped)
+        for case in cases:
+            with self.subTest(provenance=case["provenance"]):
+                with self.assertRaises((TypeError, ValueError)):
+                    validate_protocol(case, enforce_release_lock=False)
+        self.assertEqual(
+            self.protocol["provenance"]["implementation_scope"],
+            IMPLEMENTATION_SCOPE,
+        )
 
     def test_protocol_source_bytes_are_bound_not_only_canonical_json(self) -> None:
         source = EXPERIMENT_ROOT / "config" / "protocol.json"
@@ -262,6 +353,23 @@ class StableRuntimeIdentityTests(unittest.TestCase):
             baseline,
             _stable_runtime_identity(repository),
         )
+
+    def test_runtime_identity_rejects_a_different_repository_root(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            model_cache = root / "model-cache"
+            wrong_repository = root / "other-repository"
+            model_cache.mkdir()
+            wrong_repository.mkdir()
+            paths = {
+                "python_executable": Path(sys.executable),
+                "repository_root": wrong_repository,
+                "model_cache_dir": model_cache,
+                "prepared_root": root / "prepared",
+                "runs_root": root / "runs",
+            }
+            with self.assertRaisesRegex(ValueError, "standalone repository"):
+                _validate_runtime_identity(paths)
 
     def test_runtime_observation_schema_drift_is_rejected(self) -> None:
         top_level_extra = deepcopy(self.observation)

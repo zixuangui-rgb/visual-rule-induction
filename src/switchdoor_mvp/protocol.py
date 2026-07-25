@@ -11,6 +11,11 @@ from typing import Any, Mapping
 
 PROTOCOL_ID = "qwen35-2b-switchdoor-rgb-lora-v1"
 LOCK_FILENAME = "protocol.lock.json"
+PROVENANCE_RECORD = "docs/PROVENANCE_AND_DECISIONS.zh.md"
+IMPLEMENTATION_SCOPE = (
+    "Native RGB history to a fixed two-field hidden rule, frozen baseline "
+    "followed by language-side LoRA."
+)
 
 
 def experiment_root() -> Path:
@@ -38,6 +43,82 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def scientific_contract_sha256(protocol: Mapping[str, Any]) -> str:
+    """Hash scientific fields while excluding status and provenance packaging."""
+
+    projection = {
+        key: value
+        for key, value in protocol.items()
+        if key not in {"status", "provenance"}
+    }
+    return sha256_bytes(canonical_json_bytes(projection))
+
+
+def validate_provenance(
+    protocol: Mapping[str, Any],
+    *,
+    project_root: Path | None = None,
+) -> dict[str, str]:
+    """Validate the one self-contained decision record bound by the protocol."""
+
+    provenance = _require_mapping(protocol.get("provenance"), "provenance")
+    expected_keys = {
+        "decision_record",
+        "decision_record_sha256",
+        "raw_sources_required_at_runtime",
+        "implementation_scope",
+    }
+    if set(provenance) != expected_keys:
+        raise ValueError(
+            "provenance keys differ: "
+            f"missing={sorted(expected_keys - set(provenance))}, "
+            f"extra={sorted(set(provenance) - expected_keys)}"
+        )
+    if provenance.get("raw_sources_required_at_runtime") is not False:
+        raise ValueError("raw meeting/plan sources must not be runtime dependencies")
+    if provenance.get("implementation_scope") != IMPLEMENTATION_SCOPE:
+        raise ValueError("provenance implementation_scope changed")
+
+    relative = Path(str(provenance.get("decision_record", "")))
+    if (
+        relative.as_posix() != PROVENANCE_RECORD
+        or relative.is_absolute()
+        or ".." in relative.parts
+    ):
+        raise ValueError("provenance decision_record must be the in-repository record")
+    expected_hash = provenance.get("decision_record_sha256")
+    if not isinstance(expected_hash, str) or not re.fullmatch(
+        r"[0-9a-f]{64}",
+        expected_hash,
+    ):
+        raise ValueError("provenance decision_record_sha256 must be SHA-256")
+
+    root = (project_root or experiment_root()).resolve(strict=True)
+    unresolved_source = root / relative
+    cursor = root
+    for component in relative.parts:
+        cursor = cursor / component
+        if cursor.is_symlink():
+            raise ValueError("provenance decision_record must not use symlinks")
+    try:
+        source = unresolved_source.resolve(strict=True)
+    except FileNotFoundError as exc:
+        raise ValueError("provenance decision_record is missing") from exc
+    try:
+        source.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("provenance decision_record escapes project root") from exc
+    if not source.is_file():
+        raise ValueError("provenance decision_record must be a regular file")
+    actual_hash = sha256_file(source)
+    if actual_hash != expected_hash:
+        raise ValueError(
+            "provenance decision record hash mismatch: "
+            f"expected {expected_hash}, got {actual_hash}"
+        )
+    return {relative.as_posix(): actual_hash}
+
+
 def _require_mapping(value: object, name: str) -> Mapping[str, Any]:
     if not isinstance(value, dict):
         raise TypeError(f"{name} must be a JSON object")
@@ -52,13 +133,18 @@ def _load_protocol_lock() -> Mapping[str, Any]:
         "protocol_id",
         "canonical_json_sha256",
         "source_file_sha256",
+        "scientific_contract_sha256",
         "state",
         "note",
     }:
         raise ValueError("protocol release lock schema changed")
     if value["schema_version"] != 1 or value["protocol_id"] != PROTOCOL_ID:
         raise ValueError("protocol release lock identity changed")
-    for key in ("canonical_json_sha256", "source_file_sha256"):
+    for key in (
+        "canonical_json_sha256",
+        "source_file_sha256",
+        "scientific_contract_sha256",
+    ):
         digest = value[key]
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ValueError(f"invalid digest in protocol release lock: {key}")
@@ -100,6 +186,28 @@ def validate_protocol(
         raise ValueError("unexpected protocol_id")
     if protocol["protocol_version"] != 1:
         raise ValueError("unexpected protocol_version")
+
+    provenance = _require_mapping(protocol["provenance"], "provenance")
+    expected_provenance_keys = {
+        "decision_record",
+        "decision_record_sha256",
+        "raw_sources_required_at_runtime",
+        "implementation_scope",
+    }
+    if set(provenance) != expected_provenance_keys:
+        raise ValueError("protocol provenance schema changed")
+    if (
+        provenance.get("decision_record")
+        != PROVENANCE_RECORD
+        or not isinstance(provenance.get("decision_record_sha256"), str)
+        or not re.fullmatch(
+            r"[0-9a-f]{64}",
+            str(provenance["decision_record_sha256"]),
+        )
+        or provenance.get("raw_sources_required_at_runtime") is not False
+        or provenance.get("implementation_scope") != IMPLEMENTATION_SCOPE
+    ):
+        raise ValueError("self-contained provenance contract changed")
 
     model = _require_mapping(protocol["model"], "model")
     if not isinstance(model.get("model_id"), str) or "/" not in model["model_id"]:
@@ -285,7 +393,15 @@ def validate_protocol(
         raise ValueError("formal order or retry contract changed")
 
     if enforce_release_lock:
-        expected = _load_protocol_lock()["canonical_json_sha256"]
+        release_lock = _load_protocol_lock()
+        expected_scientific = release_lock["scientific_contract_sha256"]
+        actual_scientific = scientific_contract_sha256(protocol)
+        if actual_scientific != expected_scientific:
+            raise ValueError(
+                "scientific protocol contract differs from "
+                "config/protocol.lock.json"
+            )
+        expected = release_lock["canonical_json_sha256"]
         actual = sha256_bytes(canonical_json_bytes(dict(protocol)))
         if actual != expected:
             raise ValueError(
@@ -307,6 +423,7 @@ def load_protocol(path: Path | None = None) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise TypeError("protocol must be a JSON object")
     validate_protocol(value)
+    validate_provenance(value, project_root=experiment_root())
     return value
 
 

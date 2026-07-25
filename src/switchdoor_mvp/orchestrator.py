@@ -195,6 +195,30 @@ def create_release_lock(
         raise OrchestrationError(
             "every scientific input hash requires an explicit source path"
         )
+    provenance = protocol.get("provenance")
+    if not isinstance(provenance, Mapping):
+        raise OrchestrationError("protocol provenance is missing at release freeze")
+    provenance_label = provenance.get("decision_record")
+    provenance_hash = provenance.get("decision_record_sha256")
+    if (
+        not isinstance(provenance_label, str)
+        or not isinstance(provenance_hash, str)
+        or scientific_input_hashes.get(provenance_label) != provenance_hash
+        or provenance_label not in scientific_source_paths
+    ):
+        raise OrchestrationError(
+            "protocol-bound provenance is absent or changed at release freeze"
+        )
+    expected_provenance_source = (
+        protocol_path.resolve(strict=True).parent.parent / provenance_label
+    ).resolve(strict=True)
+    if (
+        scientific_source_paths[provenance_label].resolve(strict=True)
+        != expected_provenance_source
+    ):
+        raise OrchestrationError(
+            "protocol-bound provenance does not come from this repository checkout"
+        )
     source_records: list[dict[str, str]] = []
     for label, expected_hash in sorted(scientific_input_hashes.items()):
         source = scientific_source_paths[label].resolve(strict=True)
@@ -318,6 +342,30 @@ def validate_release_lock(
         if actual_hash != record["sha256"] or scientific.get(label) != actual_hash:
             raise OrchestrationError(f"scientific source changed after freeze: {label}")
         source_by_label[label] = record
+    provenance = protocol.get("provenance")
+    if not isinstance(provenance, Mapping):
+        raise OrchestrationError("protocol provenance is missing")
+    provenance_label = provenance.get("decision_record")
+    provenance_hash = provenance.get("decision_record_sha256")
+    if not isinstance(provenance_label, str) or not isinstance(
+        provenance_hash,
+        str,
+    ):
+        raise OrchestrationError("protocol provenance binding is invalid")
+    provenance_record = source_by_label.get(provenance_label)
+    expected_provenance_source = (
+        protocol_path.resolve(strict=True).parent.parent / provenance_label
+    ).resolve(strict=True)
+    if (
+        provenance_record is None
+        or provenance_record["sha256"] != provenance_hash
+        or scientific.get(provenance_label) != provenance_hash
+        or Path(provenance_record["path"]).resolve(strict=True)
+        != expected_provenance_source
+    ):
+        raise OrchestrationError(
+            "release does not contain exactly one protocol-bound provenance record"
+        )
     independent_records = {
         "prepared/artifact_manifest.json",
         "model/processor_interface_lock.json",

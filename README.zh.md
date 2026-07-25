@@ -39,13 +39,13 @@ LoRA；服务器 Claude Code 仍须填写真实环境、安装兼容依赖并让
 
 截至 2026-07-25 的本地无模型验收记录是：
 
-- 当前 checkout 的 125 项单元/合同测试全部通过；
+- 当前 checkout 的 130 项单元/合同测试全部通过；
 - 正式规模的合成 prepared tree 已独立生成两次，均为 116 个 scenario
   group、464 条 episode 和 32 个 agent-on-switch perception fixture；
 - 两次生成得到相同的语义 SHA-256
-  `4e27cb05c8cd9e0b6f04e848b480c015d28686912fdd99fa73045c544e0eacbf`；
+  `a6902c4b47a4b988bc8776a846c8f4e1658a28ce0793392bd1042abf67ee1b8e`；
 - 两次生成得到相同的 artifact manifest SHA-256
-  `9f00f2da9f382c569bf4994fd8fd20edbc42beede6fb85b757a0d46f2795ae64`。
+  `c621bcff2931447183a1c78998ade62de5e2b9098c80c8602830ebd6748555da`。
 
 这些数字只证明当前代码快照的数据生成、审计和复现合同通过本地验收。它们
 不是服务器 release signature，也不是 Qwen、G3/G4、Stage A 或 LoRA 的实验
@@ -113,14 +113,15 @@ runs/         服务器生成的运行产物；正式内容不提交 Git
 推荐先阅读：
 
 1. `config/protocol.json`：机器可读的唯一科学真值源；
-2. `docs/01_EXPERIMENT_PROTOCOL.zh.md`：完整流程；
-3. `docs/02_ENVIRONMENT_AND_DATA_CONTRACTS.zh.md`：环境与数据边界；
-4. `docs/03_MODEL_AND_LORA_CONTRACT.zh.md`：Qwen 与 LoRA 约束；
-5. `docs/09_OFFICIAL_IMPLEMENTATION_REFERENCES.zh.md`：官方接口证据与现场兼容性 gates；
-6. `docs/10_REFERENCE_ADAPTER.zh.md`：仓库内 12 阶段标准执行器；
-7. `docs/11_FINAL_CROSSCHECK_2026-07-25.zh.md`：最终一致性核查和剩余未知项；
-8. `docs/05_SERVER_HANDOFF_AND_RUNBOOK.zh.md`：服务器落地步骤；
-9. `CLAUDE.md`：交给服务器 Claude Code 的执行边界。
+2. `docs/PROVENANCE_AND_DECISIONS.zh.md`：自包含的来源与批准决策记录；
+3. `docs/01_EXPERIMENT_PROTOCOL.zh.md`：完整流程；
+4. `docs/02_ENVIRONMENT_AND_DATA_CONTRACTS.zh.md`：环境与数据边界；
+5. `docs/03_MODEL_AND_LORA_CONTRACT.zh.md`：Qwen 与 LoRA 约束；
+6. `docs/09_OFFICIAL_IMPLEMENTATION_REFERENCES.zh.md`：官方接口证据与现场兼容性 gates；
+7. `docs/10_REFERENCE_ADAPTER.zh.md`：仓库内 12 阶段标准执行器；
+8. `docs/11_FINAL_CROSSCHECK_2026-07-25.zh.md`：最终一致性核查和剩余未知项；
+9. `docs/05_SERVER_HANDOFF_AND_RUNBOOK.zh.md`：服务器落地步骤；
+10. `CLAUDE.md`：交给服务器 Claude Code 的执行边界。
 
 ## 4. 科学协议与服务器配置必须分开
 
@@ -159,7 +160,7 @@ runs/         服务器生成的运行产物；正式内容不提交 Git
 以下是意图级步骤；实际命令以最终代码的 `--help` 和服务器 runbook 为准。不要仅凭本文猜测命令行参数。
 
 ```bash
-cd CHECK_REQUIRED_REPOSITORY_ROOT/jepa_latent_program/experiments/qwen3_5_2b_switchdoor_rgb_lora_v1
+cd CHECK_REQUIRED_REPOSITORY_ROOT
 
 cp config/server.example.json config/server.local.json
 # 仅填写服务器环境字段，不修改 protocol.json
@@ -266,13 +267,16 @@ LoRA 产生初步稳定增益，需要同时满足：
 
 显式规则是否能影响 Qwen 自己的下一状态预测，由独立的 16 条 rule-use probe 诊断；它与固定 executor 的行为正确性必须分开报告。
 
-## 8. 上游依据
+## 8. 来源依据
 
-- `../../docs/07_Qwen原生视觉隐藏规则推断基线实验计划.md`
-- `../../meetings/2026-07-23_1427/00_会议纪要_人工校订.zh.md`
+仓库内的 `docs/PROVENANCE_AND_DECISIONS.zh.md` 是唯一由
+`config/protocol.json::provenance` 直接绑定的人类可读来源记录；其路径和
+SHA-256 会随其他科学源码进入 release signature。
 
-两份文件的相对路径和完整 SHA-256 已写入
-`config/protocol.json::provenance`；服务器应从 repository root 现场核对，
-而不是依赖复制到文档中的散列值。
+原始会议纪要和早期实验计划不是模型输入、训练数据或服务器运行依赖，无须
+复制到服务器或公开仓库。来源记录仅保留它们的文件身份、哈希和已经批准的
+决策摘要。
 
-会议决定了“先裸测、再少量训练、显式规则需继续参与预测、初期不要混入所有模块”的主线；Qwen3.5-2B、Switch-Door、四配置、数据规模、LoRA 参数和本轮不使用 JEPA，是为落实主线而在会后冻结的具体实验选择。
+会议形成了“先裸测、再少量训练、显式规则需继续参与预测、初期不要混入所有
+模块”的主线；Qwen3.5-2B、Switch-Door、四配置、数据规模、LoRA 参数和
+本轮不使用 JEPA，是为落实主线而在会后冻结的具体实验选择。

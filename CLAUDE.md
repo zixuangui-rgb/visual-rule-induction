@@ -7,18 +7,19 @@
 在安装、生成数据、加载模型或训练以前，完整阅读：
 
 1. `config/protocol.json` 与 `config/protocol.lock.json`
-2. `README.zh.md`
-3. `docs/00_SCOPE_AND_TRACEABILITY.zh.md`
-4. `docs/01_EXPERIMENT_PROTOCOL.zh.md`
-5. `docs/02_ENVIRONMENT_AND_DATA_CONTRACTS.zh.md`
-6. `docs/03_MODEL_AND_LORA_CONTRACT.zh.md`
-7. `docs/04_EVALUATION_AND_DECISION_RULES.zh.md`
-8. `docs/05_SERVER_HANDOFF_AND_RUNBOOK.zh.md`
-9. `docs/06_CHANGE_CONTROL_AND_RECOVERY.zh.md`
-10. `docs/07_CODE_MAP_AND_PRE_RUN_CHECKLIST.zh.md`
-11. `docs/09_OFFICIAL_IMPLEMENTATION_REFERENCES.zh.md`
-12. `docs/10_REFERENCE_ADAPTER.zh.md`
-13. `docs/11_FINAL_CROSSCHECK_2026-07-25.zh.md`
+2. `docs/PROVENANCE_AND_DECISIONS.zh.md`
+3. `README.zh.md`
+4. `docs/00_SCOPE_AND_TRACEABILITY.zh.md`
+5. `docs/01_EXPERIMENT_PROTOCOL.zh.md`
+6. `docs/02_ENVIRONMENT_AND_DATA_CONTRACTS.zh.md`
+7. `docs/03_MODEL_AND_LORA_CONTRACT.zh.md`
+8. `docs/04_EVALUATION_AND_DECISION_RULES.zh.md`
+9. `docs/05_SERVER_HANDOFF_AND_RUNBOOK.zh.md`
+10. `docs/06_CHANGE_CONTROL_AND_RECOVERY.zh.md`
+11. `docs/07_CODE_MAP_AND_PRE_RUN_CHECKLIST.zh.md`
+12. `docs/09_OFFICIAL_IMPLEMENTATION_REFERENCES.zh.md`
+13. `docs/10_REFERENCE_ADAPTER.zh.md`
+14. `docs/11_FINAL_CROSSCHECK_2026-07-25.zh.md`
 
 然后运行当前 checkout 的静态测试和 `--help`。文档描述的是合同与意图，实际命令必须从当前代码确认，不能凭空创造参数。
 
@@ -37,12 +38,14 @@ selector 或报告逻辑。Slurm、容器、路径和进程分配应作为外层
 Formal CLI 会在 import adapter/factory 以前，先完整验证 release、当前
 checkout 执行源码和所有 adapter/helper 的绝对路径与 SHA-256。不要把有
 行为影响的 helper 留出 freeze，也不要依赖 import side effect 改运行合同。
+仓库内 `docs/PROVENANCE_AND_DECISIONS.zh.md` 同样进入科学源码集合；原始
+会议纪要和早期计划不是服务器依赖，不要向服务器索取或绕过本地决策记录。
 
-开发机已完成 125 项无模型测试，并将正式规模 prepared tree 独立生成两次；
+开发机已完成 130 项无模型测试，并将正式规模 prepared tree 独立生成两次；
 两次 semantic hash 均为
-`4e27cb05c8cd9e0b6f04e848b480c015d28686912fdd99fa73045c544e0eacbf`，
+`a6902c4b47a4b988bc8776a846c8f4e1658a28ce0793392bd1042abf67ee1b8e`，
 artifact manifest hash 均为
-`9f00f2da9f382c569bf4994fd8fd20edbc42beede6fb85b757a0d46f2795ae64`。
+`c621bcff2931447183a1c78998ade62de5e2b9098c80c8602830ebd6748555da`。
 这只是当前代码快照的交接验收，不是 Qwen/GPU/LoRA 结果。你必须在服务器对
 收到的 checkout 重跑测试、重建/复核数据并生成服务器自己的 release。
 
@@ -73,7 +76,8 @@ artifact manifest hash 均为
 本仓库故意不假设服务器环境。创建 `config/server.local.json` 时逐项核实：
 
 - Python 的绝对路径和版本；
-- repository root 的绝对路径；
+- 当前独立仓库 checkout 根目录的绝对路径；它必须与运行本 CLI 的
+  `experiment_root` 一致；
 - PyTorch、CUDA、driver 与 GPU 的兼容性；
 - BF16 是否真实可用；
 - `transformers`、`peft`、`accelerate` 和 `safetensors` 版本；

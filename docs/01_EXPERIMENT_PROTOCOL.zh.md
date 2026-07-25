@@ -94,8 +94,9 @@ versus
 - protocol 和 server config Schema 可验证；
 - Prompt 和输出 Schema 存在；
 - 单元测试、文档合同检查和 mini pipeline 通过；
-- protocol 中冻结的实验计划与人工校订会议纪要两个本地上游
-  SHA-256 都与 `server.repository_root` 下的实际文件相符；
+- protocol 绑定的仓内 `docs/PROVENANCE_AND_DECISIONS.zh.md` 路径与
+  SHA-256 都和当前独立 checkout 相符；
+- 原始会议纪要和早期计划不属于服务器运行输入，代码不得尝试读取；
 - 代码没有把科学字段硬编码成另一套值。
 
 静态失败不能通过跳过测试进入服务器运行。

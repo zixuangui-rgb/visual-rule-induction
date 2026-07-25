@@ -6,20 +6,21 @@
 
 机器可读的正式真值源是 `../config/protocol.json`。本文用于解释来源，不覆盖该文件。
 
-本 v1 还把两份本地上游依据作为可校验 provenance 固定在 protocol 中：
+本 v1 使用仓库内 `PROVENANCE_AND_DECISIONS.zh.md` 作为唯一由 protocol
+provenance 字段直接绑定的人类可读来源记录。它只保存早期材料的文件身份、
+哈希和批准决策摘要，不包含原始会议纪要或早期计划全文。
 
-- 实验计划：`jepa_latent_program/docs/07_Qwen原生视觉隐藏规则推断基线实验计划.md`；
-- 人工校订会议纪要：`jepa_latent_program/meetings/2026-07-23_1427/00_会议纪要_人工校订.zh.md`。
-
-两者的相对路径和完整 SHA-256 以 `config/protocol.json` 的
-`provenance` 字段为准。`validate`、数据准备和 release freeze 必须从
-`server.repository_root` 重新读取这两个文件并逐字节核对；任一文件缺失或
-hash 不符都应 fail closed。当前 protocol 同时由
-`config/protocol.lock.json` 锁定；不要从本文手抄 hash 作为第二套真值。
+该记录的相对路径和完整 SHA-256 以 `config/protocol.json` 的
+`provenance` 字段为准。`load_protocol`、数据准备和 release freeze 都必须
+从当前独立仓库 checkout 重新读取并逐字节核对；文件缺失或 hash 不符应
+fail closed。原始会议纪要和早期实验计划由研究团队私下保存，不属于服务器
+运行依赖。当前 protocol 同时由 `config/protocol.lock.json` 锁定；不要从
+本文手抄 hash 作为第二套真值。
 
 ## 2. 会议的高置信方向
 
-依据 `../../../meetings/2026-07-23_1427/00_会议纪要_人工校订.zh.md`，本实验继承以下方向：
+依据仓库内 `PROVENANCE_AND_DECISIONS.zh.md` 对原始材料的审慎摘要，本实验
+继承以下方向：
 
 1. 第一读取点不训练，先使用已有预训练多模态模型做小范围裸测。
 2. 近期先判断是否能从交互 history 中提取显式规则。
@@ -43,7 +44,7 @@ hash 不符都应 fail closed。当前 protocol 同时由
 
 ## 3. 会后批准的近期实验选择
 
-上游计划 `../../../docs/07_Qwen原生视觉隐藏规则推断基线实验计划.md` 和用户后续批准把会议方向收敛为：
+仓库内决策记录与用户后续批准把会议方向收敛为：
 
 - 唯一正式模型：`Qwen/Qwen3.5-2B`；
 - 唯一正式 revision：`15852e8c16360a2fea060d615a32b45270f8a8fc`；
@@ -110,10 +111,9 @@ hash 不符都应 fail closed。当前 protocol 同时由
 
 1. 用户对当前 v1 的明确批准和 `config/protocol.json`；
 2. 与 protocol 同一 release signature 的 Schema、Prompt 和 renderer；
-3. 本目录的合同文档；
-4. 上游实验计划；
-5. 会议纪要；
-6. 其他早期草案、聊天摘要或实现注释。
+3. `PROVENANCE_AND_DECISIONS.zh.md` 及本目录的合同文档；
+4. 研究团队私下保存的原始会议纪要和早期计划；
+5. 其他早期草案、聊天摘要或实现注释。
 
 实现若无法满足高优先级文件，不得用低优先级描述覆盖；应登记 blocker 或提出新协议版本。
 

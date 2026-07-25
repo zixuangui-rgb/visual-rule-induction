@@ -35,7 +35,7 @@ fail closed。进入 allocation 后仍保留 `kind=slurm`，不能为了通过�
 | `PREPARE_DATA` | 生成完整 116 group / 464 episode / 32 fixture 数据，或严格复核并复用唯一相同 release |
 | `G0_G2` | 重新审计执行器、可辨识性、split、泄漏和 prepared tree |
 | `G3_G4` | 再复核 environment lock 和模型资产；真实 Qwen perception 与 Oracle 调用；在评分前证明 backend 是协议指定 model id/revision、无 adapter、无可训练参数和 LoRA tensor 的干净 Hugging Face base，再由冻结 scorer 生成 attestation |
-| `FREEZE_RELEASE` | freeze 前第三次复核 environment lock 和模型资产，再绑定实际 checkout 的全部执行源码、显式声明的 adapter/helper、稳定环境锁、compatibility report、准备阶段 receipt 路径与 hash、会议/计划、gate evidence、prepared tree、模型/Processor/target locks |
+| `FREEZE_RELEASE` | freeze 前第三次复核 environment lock 和模型资产，再绑定实际 checkout 的全部执行源码、显式声明的 adapter/helper、稳定环境锁、compatibility report、准备阶段 receipt 路径与 hash、仓内 provenance 决策记录、gate evidence、prepared tree、模型/Processor/target locks |
 | `STAGE_A_FROZEN` | 干净 base、六条件、private probes、rule-use 原始输出与评分 |
 | `G5` | 固定 4 个完整 group、16 条、最多 200 step；重新计算训练顺序、optimizer、每个 checkpoint 的 training state 和完整评估日程，再做内存与干净重载双重验证 |
 | `STAGE_B_LORA` | 三个 seed 各自从干净 base 训练；逐 seed 重新计算数据顺序、optimizer、每 20 step 的 64 条 dev 评估、checkpoint state 和 selector，再签名唯一选中 adapter |

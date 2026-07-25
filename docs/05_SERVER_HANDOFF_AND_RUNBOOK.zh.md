@@ -11,7 +11,7 @@
 克隆或同步仓库后：
 
 ```bash
-cd CHECK_REQUIRED_REPOSITORY_ROOT/jepa_latent_program/experiments/qwen3_5_2b_switchdoor_rgb_lora_v1
+cd CHECK_REQUIRED_REPOSITORY_ROOT
 git status --short
 git rev-parse HEAD
 find . -maxdepth 3 -type f | sort
@@ -22,6 +22,7 @@ find . -maxdepth 3 -type f | sort
 - `config/protocol.json`；
 - `config/protocol.lock.json`；
 - `config/renderer.json`；
+- `docs/PROVENANCE_AND_DECISIONS.zh.md`；
 - 三个输出 Schema；
 - 四个 Prompt；
 - `src/switchdoor_mvp/`；
@@ -220,7 +221,10 @@ prepared_root
 runs_root
 ```
 
-推荐所有路径使用绝对路径。`server.local.json` 不提交 Git。
+所有路径必须使用绝对路径。这里的 `repository_root` 是这个独立 Git
+checkout 自身的根目录，也就是直接包含 `config/`、`docs/`、`src/` 的目录；
+不得再指向外层 `jepa-cdx`。原始会议纪要和早期计划不需要复制到服务器。
+`server.local.json` 不提交 Git。
 
 ### 4.1 Network
 
@@ -356,13 +360,13 @@ freeze 和 formal 启动时现场重验；后两份分别锁定输入接口和 L
 
 2026-07-25 在开发机当前代码快照上完成了以下无模型验收：
 
-- 125/125 项 `unittest` 通过；
+- 130/130 项 `unittest` 通过；
 - 正式规模 prepared tree 独立生成两次，每次均为 116 group、464 episode、
   32 perception fixture；
 - 两次 semantic SHA-256 均为
-  `4e27cb05c8cd9e0b6f04e848b480c015d28686912fdd99fa73045c544e0eacbf`；
+  `a6902c4b47a4b988bc8776a846c8f4e1658a28ce0793392bd1042abf67ee1b8e`；
 - 两次 artifact manifest SHA-256 均为
-  `9f00f2da9f382c569bf4994fd8fd20edbc42beede6fb85b757a0d46f2795ae64`；
+  `c621bcff2931447183a1c78998ade62de5e2b9098c80c8602830ebd6748555da`；
 - prepared-tree 全量审计和复现一致性检查通过。
 
 这是“代码和确定性数据管线可以交接”的验收，不是正式实验结果。开发机没有

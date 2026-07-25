@@ -5,9 +5,9 @@
 
 开发机曾用当前代码快照做过两次正式规模的临时生成验收，两次 semantic
 SHA-256 都是
-`4e27cb05c8cd9e0b6f04e848b480c015d28686912fdd99fa73045c544e0eacbf`，
+`a6902c4b47a4b988bc8776a846c8f4e1658a28ce0793392bd1042abf67ee1b8e`，
 artifact manifest SHA-256 都是
-`9f00f2da9f382c569bf4994fd8fd20edbc42beede6fb85b757a0d46f2795ae64`。
+`c621bcff2931447183a1c78998ade62de5e2b9098c80c8602830ebd6748555da`。
 这些临时目录没有放入本包，也不是服务器 release；服务器必须重新生成或对
 自身已存在的唯一候选 tree 做全量审计，不能只对照这两个 hash 就跳过步骤。
 

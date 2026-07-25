@@ -9,7 +9,7 @@
 | 合同 | 文件 | 必要检查 |
 |---|---|---|
 | 科学协议 | `config/protocol.json` | 唯一模型、规则、数据、gates、LoRA、统计与执行顺序 |
-| 协议发布锁 | `config/protocol.lock.json` | canonical/source SHA-256 与 protocol identity |
+| 协议发布锁 | `config/protocol.lock.json` | canonical/source/scientific-contract SHA-256 与 protocol identity |
 | 协议 Schema | `config/protocol.schema.json` | 顶层结构合法；代码再执行强语义检查 |
 | 服务器环境 | `config/server.example.json` / `server.schema.json` | 只能提供环境字段，不能覆盖科学字段 |
 | Renderer | `config/renderer.json` | 448 RGB PNG、无文字、无 metadata、固定 palette |
@@ -142,16 +142,16 @@
 
 截至 2026-07-25，当前开发机代码快照已经完成：
 
-- [x] 125/125 项 `unittest` 通过；
+- [x] 130/130 项 `unittest` 通过；
 - [x] `gate_validation.py` 会从底层 evidence 重算 G0–G4，伪 PASS、篡改
   prediction、错误分母和 evidence 替换测试会失败；
 - [x] `reference_adapter.py` 覆盖协议中的全部 12 个 stage；
 - [x] 正式规模 prepared tree 独立生成两次，均为 116 group、464 episode、
   32 perception fixture；
 - [x] 两次 semantic SHA-256 均为
-  `4e27cb05c8cd9e0b6f04e848b480c015d28686912fdd99fa73045c544e0eacbf`；
+  `a6902c4b47a4b988bc8776a846c8f4e1658a28ce0793392bd1042abf67ee1b8e`；
 - [x] 两次 artifact manifest SHA-256 均为
-  `9f00f2da9f382c569bf4994fd8fd20edbc42beede6fb85b757a0d46f2795ae64`。
+  `c621bcff2931447183a1c78998ade62de5e2b9098c80c8602830ebd6748555da`。
 
 这些是代码与确定性数据生成的本地验收，不是 Qwen 结果。服务器仍须对收到的
 checkout 重新运行全部测试、正式数据生成、prepared audit 和现场 model gates；
@@ -188,8 +188,9 @@ test_reference_adapter.py
 - [ ] mini pipeline 从生成到报告通过；
 - [ ] fake backend 不读取 private truth；
 - [ ] 文档中的数字与 protocol 一致；
-- [ ] 上游实验计划 SHA-256 与 protocol 的 provenance 相符；
-- [ ] 人工校订会议纪要 SHA-256 与 protocol 的 provenance 相符；
+- [ ] 仓内 `docs/PROVENANCE_AND_DECISIONS.zh.md` 的相对路径与逐字节
+  SHA-256 和 protocol 的 provenance 相符；
+- [ ] 运行代码不读取原始会议纪要或早期计划；
 - [ ] 没有未审批的科学字段硬编码；
 - [ ] Git commit 和 dirty 状态已记录为 run 审计元数据（若可得）；
 - [ ] release 将绑定实际科学源码逐文件 hash；tests 只作验收证据；

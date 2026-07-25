@@ -304,6 +304,14 @@ class DatasetPreparationTests(unittest.TestCase):
         self.assertNotIn("manifests/artifact_manifest.json", manifest["files"])
         self.assertIn("locks/config/protocol.json", manifest["files"])
         self.assertIn("locks/config/renderer.json", manifest["files"])
+        self.assertIn(
+            "locks/docs/PROVENANCE_AND_DECISIONS.zh.md",
+            manifest["files"],
+        )
+        self.assertEqual(
+            manifest["files"]["locks/docs/PROVENANCE_AND_DECISIONS.zh.md"],
+            self.protocol["provenance"]["decision_record_sha256"],
+        )
 
     def test_prepared_inventory_rejects_extra_and_modified_files(self) -> None:
         artifact_relative = Path("manifests") / "artifact_manifest.json"
@@ -449,6 +457,9 @@ class DatasetPreparationTests(unittest.TestCase):
             sources = {
                 "server_adapter/server_adapter.py": main,
                 "server_adapter/server_helper.py": helper,
+                "docs/PROVENANCE_AND_DECISIONS.zh.md": (
+                    EXPERIMENT_ROOT / "docs" / "PROVENANCE_AND_DECISIONS.zh.md"
+                ),
             }
             hashes = {
                 label: sha256_file(path)
@@ -456,6 +467,34 @@ class DatasetPreparationTests(unittest.TestCase):
             }
             protocol_path = EXPERIMENT_ROOT / "config" / "protocol.json"
             release_path = root / "release_lock.json"
+            missing_provenance_sources = {
+                label: path
+                for label, path in sources.items()
+                if label != "docs/PROVENANCE_AND_DECISIONS.zh.md"
+            }
+            with self.assertRaisesRegex(
+                OrchestrationError,
+                "provenance",
+            ):
+                create_release_lock(
+                    path=root / "missing_provenance_release.json",
+                    protocol=self.protocol,
+                    protocol_path=protocol_path,
+                    scientific_input_hashes={
+                        label: sha256_file(source)
+                        for label, source in missing_provenance_sources.items()
+                    },
+                    scientific_source_paths=missing_provenance_sources,
+                    prepared_manifest_path=(
+                        self.root / "manifests" / "dataset_manifest.json"
+                    ),
+                    artifact_manifest_path=(
+                        self.root / "manifests" / "artifact_manifest.json"
+                    ),
+                    lora_target_lock_path=target_lock,
+                    processor_interface_lock_path=processor_lock,
+                    model_asset_manifest_path=model_assets,
+                )
             release = create_release_lock(
                 path=release_path,
                 protocol=self.protocol,
@@ -478,6 +517,16 @@ class DatasetPreparationTests(unittest.TestCase):
                     "server_adapter/server_adapter.py",
                     "server_adapter/server_helper.py",
                 ],
+            )
+            provenance_records = [
+                row
+                for row in release["scientific_source_records"]
+                if row["label"] == "docs/PROVENANCE_AND_DECISIONS.zh.md"
+            ]
+            self.assertEqual(len(provenance_records), 1)
+            self.assertEqual(
+                provenance_records[0]["sha256"],
+                self.protocol["provenance"]["decision_record_sha256"],
             )
             self.assertEqual(
                 validate_release_lock(

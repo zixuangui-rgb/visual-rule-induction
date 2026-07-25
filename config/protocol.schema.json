@@ -35,7 +35,29 @@
       "type": "string"
     },
     "provenance": {
-      "type": "object"
+      "type": "object",
+      "required": [
+        "decision_record",
+        "decision_record_sha256",
+        "raw_sources_required_at_runtime",
+        "implementation_scope"
+      ],
+      "properties": {
+        "decision_record": {
+          "const": "docs/PROVENANCE_AND_DECISIONS.zh.md"
+        },
+        "decision_record_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "raw_sources_required_at_runtime": {
+          "const": false
+        },
+        "implementation_scope": {
+          "const": "Native RGB history to a fixed two-field hidden rule, frozen baseline followed by language-side LoRA."
+        }
+      },
+      "additionalProperties": false
     },
     "claim_boundary": {
       "type": "object"

@@ -1651,6 +1651,20 @@ def build_reference_handlers(
             raise StageBlocked(
                 "scientific source path mapping differs from preparation hashes"
             )
+        provenance = context.protocol.get("provenance")
+        if not isinstance(provenance, Mapping):
+            raise StageBlocked("protocol provenance is missing before release freeze")
+        provenance_label = provenance.get("decision_record")
+        provenance_hash = provenance.get("decision_record_sha256")
+        if (
+            not isinstance(provenance_label, str)
+            or not isinstance(provenance_hash, str)
+            or initial.get(provenance_label) != provenance_hash
+            or provenance_label not in raw_source_paths
+        ):
+            raise StageBlocked(
+                "protocol-bound provenance is missing before release freeze"
+            )
         sources: dict[str, Path] = {}
         for label, expected_hash in sorted(initial.items()):
             raw_source = raw_source_paths[label]
@@ -1666,19 +1680,6 @@ def build_reference_handlers(
             if sha256_file(source) != expected_hash:
                 raise StageBlocked(f"scientific source changed before freeze: {label}")
             sources[label] = source
-        provenance = context.protocol["provenance"]
-        repository = Path(str(context.server["repository_root"]))
-        for path_key, hash_key in (
-            ("upstream_plan", "upstream_plan_sha256"),
-            ("meeting_minutes", "meeting_minutes_sha256"),
-        ):
-            relative = str(provenance[path_key])
-            source = (repository / relative).resolve(
-                strict=True
-            )
-            if sha256_file(source) != provenance[hash_key]:
-                raise StageBlocked(f"provenance source changed before freeze: {relative}")
-            sources[f"provenance/{relative}"] = source
         attestation = Path(str(context.shared["gates_attestation"])).resolve(
             strict=True
         )

@@ -3,10 +3,9 @@
   "protocol_version": 1,
   "status": "IMPLEMENTATION_APPROVED_NOT_RUN",
   "provenance": {
-    "upstream_plan": "jepa_latent_program/docs/07_Qwen原生视觉隐藏规则推断基线实验计划.md",
-    "upstream_plan_sha256": "bd03ea943014570d59514c891cd5fc3df535af00066a2408902e5f8fd77fe540",
-    "meeting_minutes": "jepa_latent_program/meetings/2026-07-23_1427/00_会议纪要_人工校订.zh.md",
-    "meeting_minutes_sha256": "d2e8b9c820d08cc7be2a6a854bc3f81504074d7a04801e60b8404aaab45d3ce0",
+    "decision_record": "docs/PROVENANCE_AND_DECISIONS.zh.md",
+    "decision_record_sha256": "533130ae57602522e2fbbc7b545f65c1932b6c952e99249aac9cafacd588fc7d",
+    "raw_sources_required_at_runtime": false,
     "implementation_scope": "Native RGB history to a fixed two-field hidden rule, frozen baseline followed by language-side LoRA."
   },
   "claim_boundary": {

@@ -251,6 +251,7 @@ def _copy_scientific_inputs(prepared_root: Path) -> dict[str, str]:
         "config/schemas/rule_output.schema.json",
         "config/schemas/perception_output.schema.json",
         "config/schemas/next_state_output.schema.json",
+        "docs/PROVENANCE_AND_DECISIONS.zh.md",
         "prompts/rule_inference_rgb.txt",
         "prompts/rule_inference_oracle.txt",
         "prompts/perception_calibration.txt",

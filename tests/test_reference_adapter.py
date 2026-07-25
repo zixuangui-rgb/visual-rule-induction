@@ -361,7 +361,7 @@ class ReferenceAdapterTests(unittest.TestCase):
         return {
             "schema_version": 1,
             "python_executable": sys.executable,
-            "repository_root": str(PROJECT_ROOT.parents[2]),
+            "repository_root": str(PROJECT_ROOT),
             "model_cache_dir": str(cache),
             "prepared_root": str(prepared),
             "runs_root": str(runs),
@@ -769,6 +769,9 @@ class ReferenceAdapterTests(unittest.TestCase):
                 "server_adapter/server_wrapper_helper.py": sha256_file(
                     wrapper_helper
                 ),
+                "docs/PROVENANCE_AND_DECISIONS.zh.md": sha256_file(
+                    PROJECT_ROOT / "docs" / "PROVENANCE_AND_DECISIONS.zh.md"
+                ),
             }
             context.shared["scientific_source_paths"] = {
                 "server_adapter/reference_adapter.py": str(
@@ -776,6 +779,13 @@ class ReferenceAdapterTests(unittest.TestCase):
                 ),
                 "server_adapter/server_wrapper_helper.py": str(
                     wrapper_helper.resolve(strict=True)
+                ),
+                "docs/PROVENANCE_AND_DECISIONS.zh.md": str(
+                    (
+                        PROJECT_ROOT
+                        / "docs"
+                        / "PROVENANCE_AND_DECISIONS.zh.md"
+                    ).resolve(strict=True)
                 ),
             }
             prep_runner = StrictStageRunner(
@@ -808,6 +818,15 @@ class ReferenceAdapterTests(unittest.TestCase):
                     "server_adapter/reference_adapter.py",
                     "server_adapter/server_wrapper_helper.py",
                 },
+            )
+            self.assertEqual(
+                [
+                    row["sha256"]
+                    for row in release["scientific_source_records"]
+                    if row["label"]
+                    == "docs/PROVENANCE_AND_DECISIONS.zh.md"
+                ],
+                [self.protocol["provenance"]["decision_record_sha256"]],
             )
             formal_context = StageContext(
                 protocol=self.protocol,
