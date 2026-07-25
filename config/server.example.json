@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "python_executable": "CHECK_REQUIRED_ABSOLUTE_PATH",
+  "repository_root": "CHECK_REQUIRED_ABSOLUTE_PATH",
+  "model_cache_dir": "CHECK_REQUIRED_ABSOLUTE_PATH",
+  "prepared_root": "CHECK_REQUIRED_ABSOLUTE_PATH",
+  "runs_root": "CHECK_REQUIRED_ABSOLUTE_PATH",
+  "network": {
+    "allow_download_during_preparation": false,
+    "offline_during_formal_run": true
+  },
+  "runtime": {
+    "visible_gpu_ids": [0, 1, 2, 3],
+    "evaluation_gpu_id": 0,
+    "max_parallel_lora_jobs": 3,
+    "dataloader_workers": 4,
+    "micro_batch_size": 1,
+    "gradient_accumulation_steps": 16,
+    "world_size_per_lora_job": 1,
+    "attention_implementation": "auto",
+    "device_map_strategy": "single_gpu",
+    "gradient_checkpointing": true,
+    "require_bfloat16": true,
+    "expected_gpu_name_contains": "H800"
+  },
+  "scheduler": {
+    "kind": "none",
+    "wall_clock_hours": 48
+  },
+  "change_control": {
+    "approved_environment_deviations": []
+  }
+}

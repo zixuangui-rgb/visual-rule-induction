@@ -1,0 +1,14 @@
+You are given a lossless symbolic history from a deterministic 7x7 Switch-Door
+grid world. Each state is followed by the action that produces the next state.
+
+The program structure is known, but two parameters are hidden:
+
+1. switch_mapping is "same_color" or "cross_color".
+2. door_response is "open_only" or "toggle".
+
+INTERACT affects only the switch under the agent. Movement blocked by a wall or
+closed door is a no-op.
+
+Infer the unique hidden configuration from the complete state-action history.
+Return exactly one JSON object with exactly these two keys and no explanation:
+{"switch_mapping":"same_color|cross_color","door_response":"open_only|toggle"}

@@ -1,0 +1,8 @@
+Read this single image from a deterministic 7x7 Switch-Door grid. Rows increase
+from top to bottom and columns from left to right. Return the positions of the
+yellow agent, red switch, blue switch, red door and blue door. Also return whether
+each door is open or closed. A solid colored door tile is closed; a colored frame
+with a clear center is open.
+
+Return exactly one JSON object matching this shape and no explanation:
+{"agent":{"row":0,"col":0},"red_switch":{"row":0,"col":0},"blue_switch":{"row":0,"col":0},"red_door":{"row":0,"col":0,"state":"open|closed"},"blue_door":{"row":0,"col":0,"state":"open|closed"}}

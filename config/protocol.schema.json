@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "qwen35-2b-switchdoor-rgb-lora-v1/protocol.schema.json",
+  "title": "Switch-Door Qwen MVP protocol",
+  "$comment": "This schema checks the stable section envelope. Exact nested scientific values and cross-field invariants are enforced by config/protocol.lock.json and switchdoor_mvp.protocol.validate_protocol; neither check may be skipped.",
+  "type": "object",
+  "required": [
+    "protocol_id",
+    "protocol_version",
+    "status",
+    "provenance",
+    "claim_boundary",
+    "model",
+    "task",
+    "data",
+    "renderer",
+    "prompts",
+    "decoding",
+    "gates",
+    "lora",
+    "controls",
+    "probes",
+    "metrics",
+    "statistics",
+    "execution"
+  ],
+  "properties": {
+    "protocol_id": {
+      "const": "qwen35-2b-switchdoor-rgb-lora-v1"
+    },
+    "protocol_version": {
+      "const": 1
+    },
+    "status": {
+      "type": "string"
+    },
+    "provenance": {
+      "type": "object"
+    },
+    "claim_boundary": {
+      "type": "object"
+    },
+    "model": {
+      "type": "object"
+    },
+    "task": {
+      "type": "object"
+    },
+    "data": {
+      "type": "object"
+    },
+    "renderer": {
+      "type": "object"
+    },
+    "prompts": {
+      "type": "object"
+    },
+    "decoding": {
+      "type": "object"
+    },
+    "gates": {
+      "type": "object"
+    },
+    "lora": {
+      "type": "object"
+    },
+    "controls": {
+      "type": "object"
+    },
+    "probes": {
+      "type": "object"
+    },
+    "metrics": {
+      "type": "object"
+    },
+    "statistics": {
+      "type": "object"
+    },
+    "execution": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

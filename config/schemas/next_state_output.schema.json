@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "agent",
+    "red_door",
+    "blue_door",
+    "terminated"
+  ],
+  "properties": {
+    "agent": {
+      "type": "object",
+      "required": ["row", "col"],
+      "properties": {
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "col": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        }
+      },
+      "additionalProperties": false
+    },
+    "red_door": {
+      "enum": ["open", "closed"]
+    },
+    "blue_door": {
+      "enum": ["open", "closed"]
+    },
+    "terminated": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "switch_mapping",
+    "door_response"
+  ],
+  "properties": {
+    "switch_mapping": {
+      "enum": [
+        "same_color",
+        "cross_color"
+      ]
+    },
+    "door_response": {
+      "enum": [
+        "open_only",
+        "toggle"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-qwen-mvp"
+version = "0.1.0"
+description = "Auditable Qwen3.5-2B native-vision hidden-rule baseline and LoRA pilot."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+# Torch and TorchVision are intentionally not installed here because their builds
+# must match the target server's CUDA stack.  Qwen's official model card currently
+# asks for the latest Transformers; the compatible release or source revision must
+# therefore be selected and frozen during server preflight instead of guessed here.
+server = [
+  "transformers",
+  "peft",
+  "accelerate",
+  "safetensors>=0.4.5",
+  "Pillow>=10.0",
+]
+
+[project.scripts]
+switchdoor-mvp = "switchdoor_mvp.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

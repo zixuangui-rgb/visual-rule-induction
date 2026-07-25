@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "protocol_id": "qwen35-2b-switchdoor-rgb-lora-v1",
+  "canonical_json_sha256": "f87a6c6fd46e8c806bb9ade973f4046a3d4ca8890085635271f9f65d4588382c",
+  "source_file_sha256": "c97c8adba2a44cf4cb314a703e700406ffd66bf59df9829aa2d947cf2c50513e",
+  "state": "IMPLEMENTATION_RELEASE_LOCK",
+  "note": "This lock freezes scientific fields. Server-specific paths and runtime choices live only in server.json."
+}

@@ -1,0 +1,26 @@
+# Server-local configuration and credentials
+config/server.local.json
+.env
+
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Model and dataset caches
+models/
+cache/
+prepared/*
+!prepared/README.md
+
+# Formal run artifacts
+runs/*
+!runs/README.md
+
+# Local diagnostics
+BLOCKER_REPORT.md
+protocol_deviations.md
+*.log

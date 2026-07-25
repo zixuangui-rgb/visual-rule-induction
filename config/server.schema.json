@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "qwen35-2b-switchdoor-rgb-lora-v1/server.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "python_executable",
+    "repository_root",
+    "model_cache_dir",
+    "prepared_root",
+    "runs_root",
+    "network",
+    "runtime",
+    "scheduler",
+    "change_control"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "python_executable": {
+      "type": "string"
+    },
+    "repository_root": {
+      "type": "string"
+    },
+    "model_cache_dir": {
+      "type": "string"
+    },
+    "prepared_root": {
+      "type": "string"
+    },
+    "runs_root": {
+      "type": "string"
+    },
+    "network": {
+      "type": "object",
+      "required": [
+        "allow_download_during_preparation",
+        "offline_during_formal_run"
+      ],
+      "properties": {
+        "allow_download_during_preparation": {
+          "type": "boolean"
+        },
+        "offline_during_formal_run": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "runtime": {
+      "type": "object",
+      "required": [
+        "visible_gpu_ids",
+        "evaluation_gpu_id",
+        "max_parallel_lora_jobs",
+        "dataloader_workers",
+        "micro_batch_size",
+        "gradient_accumulation_steps",
+        "world_size_per_lora_job",
+        "attention_implementation",
+        "device_map_strategy",
+        "gradient_checkpointing",
+        "require_bfloat16",
+        "expected_gpu_name_contains"
+      ],
+      "properties": {
+        "visible_gpu_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "evaluation_gpu_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_parallel_lora_jobs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "dataloader_workers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "micro_batch_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "gradient_accumulation_steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "world_size_per_lora_job": {
+          "const": 1
+        },
+        "attention_implementation": {
+          "enum": [
+            "auto",
+            "eager",
+            "sdpa",
+            "flash_attention_2"
+          ]
+        },
+        "device_map_strategy": {
+          "enum": [
+            "single_gpu",
+            "explicit"
+          ]
+        },
+        "gradient_checkpointing": {
+          "type": "boolean"
+        },
+        "require_bfloat16": {
+          "const": true
+        },
+        "expected_gpu_name_contains": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "scheduler": {
+      "type": "object",
+      "required": [
+        "kind",
+        "wall_clock_hours"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "none",
+            "slurm"
+          ]
+        },
+        "wall_clock_hours": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "change_control": {
+      "type": "object",
+      "required": [
+        "approved_environment_deviations"
+      ],
+      "properties": {
+        "approved_environment_deviations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
