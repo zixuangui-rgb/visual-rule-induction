@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+from collections import Counter
 import unittest
 
 from support import protocol_copy, simple_world
@@ -250,6 +252,37 @@ class PairedGenerationTests(unittest.TestCase):
                     execute(episode.spec, episode.actions, episode.rule),
                     episode.states,
                 )
+
+
+class FormalSplitBalanceTests(unittest.TestCase):
+    def test_every_registered_nuisance_has_marginal_range_at_most_one(self) -> None:
+        protocol = protocol_copy()
+        groups = build_formal_groups(protocol)
+        all_levels = {
+            key: {
+                json.dumps(
+                    group.shell.private_dict()[key],
+                    sort_keys=True,
+                )
+                for group in groups
+            }
+            for key in protocol["data"]["repeated_nuisance_balance_keys"]
+        }
+        for split in protocol["data"]["splits"]:
+            shells = [
+                group.shell for group in groups if group.shell.split == split
+            ]
+            for key, levels in all_levels.items():
+                counts = Counter(
+                    json.dumps(
+                        shell.private_dict()[key],
+                        sort_keys=True,
+                    )
+                    for shell in shells
+                )
+                values = [counts[level] for level in levels]
+                with self.subTest(split=split, nuisance=key):
+                    self.assertLessEqual(max(values) - min(values), 1)
 
 
 if __name__ == "__main__":

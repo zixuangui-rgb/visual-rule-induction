@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "protocol_id": "qwen35-2b-switchdoor-rgb-lora-v1",
-  "canonical_json_sha256": "360e5af3070a550dbd235d47a928132ccbdd1024e1df519312f74572eb35bbb3",
-  "source_file_sha256": "5cafa5697d2b33ec88b01b9ee269616f6ecc268271ea99ecb9368c6179a94e9a",
-  "scientific_contract_sha256": "1c265672f2abafb542351a2715c0c849de18ddf67717f8d31515bcfa3addc1e3",
+  "protocol_id": "qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3",
+  "canonical_json_sha256": "ec8db3432bf94a7279f3742c53636e6cc19c9378926bb0115160f903ba559143",
+  "source_file_sha256": "c0e111f90a44d814d58789fc0a0f5b42733ffae3da16871b565680ee4bf9b5d3",
+  "scientific_contract_sha256": "10bdd593f3d92aac706e132f70bbba09112021eeb2129916411a3acac80f137f",
   "state": "IMPLEMENTATION_RELEASE_LOCK",
   "note": "This lock freezes scientific fields. Server-specific paths and runtime choices live only in server.json."
 }

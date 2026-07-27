@@ -1,283 +1,183 @@
-"""Integration contracts between real evaluation, gate recomputation, and CLI."""
+"""Dependency-light integration of evaluator outputs and the v2 CLI surface."""
 
 from __future__ import annotations
 
-import copy
-import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 
-from support import EXPERIMENT_ROOT, protocol_copy
+from support import protocol_copy
 
-from switchdoor_mvp.artifacts import (
-    atomic_write_json,
-    read_json,
-    read_jsonl,
-    write_jsonl,
-)
-from switchdoor_mvp.cli import _validate_gate_attestation
-from switchdoor_mvp.evaluation import evaluate_perception_manifest
-from switchdoor_mvp.gate_validation import (
-    _recompute_g3,
-    write_gate_attestation,
+from switchdoor_mvp.artifacts import read_jsonl, write_jsonl
+from switchdoor_mvp.cli import build_parser
+from switchdoor_mvp.evaluation import (
+    evaluate_perception_manifest,
+    evaluate_temporal_manifest,
 )
 from switchdoor_mvp.model_backend import MockBackend
-from switchdoor_mvp.protocol import sha256_file
 
 
 class GateCliIntegrationTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.temporary = tempfile.TemporaryDirectory()
-        cls.root = Path(cls.temporary.name).resolve()
-        cls.protocol = protocol_copy()
-        cls.protocol_path = EXPERIMENT_ROOT / "config" / "protocol.json"
-        cls.prepared = cls.root / "prepared"
-        cls.public = cls.prepared / "public"
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name).resolve()
+        self.public = self.root / "public"
+        self.protocol = protocol_copy()
 
-        image_path = cls.public / "perception" / "shared.png"
-        image_path.parent.mkdir(parents=True)
-        image_path.write_bytes(b"dependency-light-image-fixture")
-        fixture_count = int(cls.protocol["gates"]["G3"]["fixtures"])
-        cls.target = {
-            "agent": {"row": 1, "col": 1},
-            "red_switch": {"row": 2, "col": 2},
-            "blue_switch": {"row": 2, "col": 3},
-            "red_door": {"row": 3, "col": 2, "state": "closed"},
-            "blue_door": {"row": 3, "col": 3, "state": "open"},
-        }
-        public_rows = [
-            {
-                "schema_version": "switchdoor-perception-v1",
-                "fixture_id": f"fixture-{index:02d}",
-                "image_path": "perception/shared.png",
-            }
-            for index in range(fixture_count)
-        ]
-        labels = [
-            {
-                "fixture_id": row["fixture_id"],
-                "target": cls.target,
-            }
-            for row in public_rows
-        ]
-        cls.perception_manifest = (
-            cls.public / "manifests" / "perception.jsonl"
-        )
-        write_jsonl(cls.perception_manifest, public_rows)
+    def _image(self, relative: str) -> Path:
+        path = self.public / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"dependency-light-image-fixture")
+        return path
+
+    def test_perception_evaluator_serializes_the_exact_finite_request(self) -> None:
+        self._image("perception/fx.png")
+        manifest = self.public / "manifests" / "perception.jsonl"
         write_jsonl(
-            cls.prepared
-            / "scorer_only"
-            / "labels"
-            / "perception.jsonl",
-            labels,
-        )
-        cls.prompt_path = cls.root / "perception_prompt.txt"
-        cls.prompt_path.write_text(
-            "Return the five visible fields as strict JSON.",
-            encoding="utf-8",
-        )
-        raw_target = json.dumps(
-            cls.target,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-        responses = {
-            f"perception_calibration.frozen.{row['fixture_id']}": raw_target
-            for row in public_rows
-        }
-        cls.g3_predictions = cls.root / "g3-real-evaluator.jsonl"
-        evaluate_perception_manifest(
-            backend=MockBackend(responses),
-            protocol=cls.protocol,
-            manifest_path=cls.perception_manifest,
-            public_root=cls.public,
-            prompt_path=cls.prompt_path,
-            output_path=cls.g3_predictions,
-        )
-        # This fixture tests the file/CLI integration without loading Qwen.
-        # Make the serialized evidence satisfy the production identity schema;
-        # separate negative tests ensure obvious mock metadata is rejected.
-        g3_rows = read_jsonl(cls.g3_predictions)
-        for row in g3_rows:
-            row["generation"]["backend"] = "huggingface"
-            row["generation"]["metadata"] = {
-                "backend": "huggingface",
-                "formal_model": True,
-                "model_id": cls.protocol["model"]["model_id"],
-                "revision": cls.protocol["model"]["revision"],
-                "adapter_path": None,
-                "parameter_audit": {
-                    "trainable_parameter_numel": 0,
-                    "adapter_or_lora_parameter_tensor_count": 0,
+            manifest,
+            (
+                {
+                    "schema_version": "switchdoor-perception-v2",
+                    "fixture_id": "fx",
+                    "image_path": "perception/fx.png",
                 },
-            }
-        write_jsonl(cls.g3_predictions, g3_rows)
-
-        dataset_manifest = cls.prepared / "manifests" / "dataset_manifest.json"
-        atomic_write_json(
-            dataset_manifest,
-            {
-                "schema_version": 1,
-                "dataset_id": "cli-gate-integration-fixture",
-                "semantic_sha256": "a" * 64,
-                "protocol_id": cls.protocol["protocol_id"],
-                "protocol_sha256": sha256_file(cls.protocol_path),
-            },
+            ),
         )
-        atomic_write_json(
-            cls.prepared / "manifests" / "artifact_manifest.json",
-            {"schema_version": 1, "files": {}},
+        prompt = self.root / "prompt.txt"
+        prompt.write_text("Return the three visible fields.", encoding="utf-8")
+        raw = (
+            '{"agent_on_switch":"red","red_door":"closed",'
+            '"blue_door":"open"}'
         )
-        atomic_write_json(
-            cls.prepared / "audits" / "generation_report.json",
-            {"fixture": "G0-G1 evidence path"},
-        )
-        atomic_write_json(
-            cls.prepared / "audits" / "prepared_tree_report.json",
-            {"fixture": "G2 evidence path"},
-        )
-        cls.model_locks = cls.root / "model-locks"
-        cls.model_locks.mkdir()
-        for name in (
-            "lora_target_lock.json",
-            "processor_interface_lock.json",
-            "model_asset_manifest.json",
-        ):
-            atomic_write_json(cls.model_locks / name, {"fixture": name})
-        cls.g4_calibration = cls.root / "g4-calibration.jsonl"
-        cls.g4_dev = cls.root / "g4-dev.jsonl"
-        write_jsonl(cls.g4_calibration, ({"fixture": "calibration"},))
-        write_jsonl(cls.g4_dev, ({"fixture": "dev"},))
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.temporary.cleanup()
-
-    @staticmethod
-    def fake_environment_reports():
-        return (
-            {"status": "PASS", "episodes": 464},
-            {
-                "status": "PASS",
-                "denominator": 464,
-                "uniquely_identifiable": 464,
-                "fraction": 1.0,
-            },
-            {"status": "PASS", "public_private_boundary": "PASS"},
-        )
-
-    @staticmethod
-    def fake_g4_report(*, split: str, **_kwargs):
-        denominator = 16 if split == "calibration" else 64
-        return {
-            "status": "PASS",
-            "denominator": denominator,
-            "exact_count": denominator,
-        }
-
-    def test_real_evaluator_output_satisfies_the_g3_validator_contract(self) -> None:
-        rows = read_jsonl(self.g3_predictions)
-        self.assertEqual(len(rows), 32)
-        self.assertTrue(
-            all(
-                row["request"]["request_id"]
-                == (
-                    "perception_calibration.frozen."
-                    f"{row['fixture_id']}"
-                )
-                for row in rows
-            )
-        )
-        report = _recompute_g3(
+        output = self.root / "g3.jsonl"
+        evaluate_perception_manifest(
+            backend=MockBackend(
+                {"perception_calibration.frozen.fx": raw}
+            ),
             protocol=self.protocol,
-            prepared=self.prepared,
-            predictions_path=self.g3_predictions,
+            manifest_path=manifest,
+            public_root=self.public,
+            prompt_path=prompt,
+            output_path=output,
         )
-        self.assertEqual(report["status"], "PASS")
-        self.assertEqual(report["denominator"], 32)
+        row = read_jsonl(output)[0]
+        self.assertEqual(
+            row["schema_version"],
+            "switchdoor-prediction-v3-thinking",
+        )
+        self.assertEqual(row["thinking_mode"], "off")
+        self.assertEqual(row["raw_text"], raw)
+        self.assertEqual(row["request"]["max_new_tokens"], 160)
+        self.assertEqual(len(row["request"]["allowed_completions"]), 12)
+        self.assertTrue(row["generation"]["metadata"]["test_only"])
 
-    def test_g3_rejects_obvious_mock_backend_evidence(self) -> None:
-        rows = read_jsonl(self.g3_predictions)
-        for row in rows:
-            row["generation"]["backend"] = "mock"
-            row["generation"]["metadata"] = {
-                "backend": "mock",
-                "formal_model": False,
-            }
-        path = self.root / "g3-obvious-mock.jsonl"
-        write_jsonl(path, rows)
-        with self.assertRaisesRegex(ValueError, "clean Hugging Face base"):
-            _recompute_g3(
-                protocol=self.protocol,
-                prepared=self.prepared,
-                predictions_path=path,
-            )
-
-    def test_cli_accepts_writer_output_but_rejects_hashed_bad_raw_predictions(
-        self,
-    ) -> None:
-        perfect_path = self.root / "perfect-attestation.json"
-        with (
-            patch(
-                "switchdoor_mvp.gate_validation._recompute_environment_and_tree",
-                return_value=self.fake_environment_reports(),
+    def test_temporal_evaluator_preserves_frame_action_order(self) -> None:
+        for index in range(3):
+            self._image(f"temporal/tx/frame_{index:03d}.png")
+        manifest = self.public / "manifests" / "temporal.jsonl"
+        write_jsonl(
+            manifest,
+            (
+                {
+                    "schema_version": "switchdoor-temporal-v2",
+                    "fixture_id": "tx",
+                    "input": {
+                        "frame_paths": [
+                            f"temporal/tx/frame_{index:03d}.png"
+                            for index in range(3)
+                        ],
+                        "actions": ["INTERACT", "MOVE_RIGHT"],
+                    },
+                },
             ),
-            patch(
-                "switchdoor_mvp.gate_validation._recompute_g4_split",
-                side_effect=self.fake_g4_report,
+        )
+        prompt = self.root / "temporal-prompt.txt"
+        prompt.write_text("Return ordered transitions.", encoding="utf-8")
+        target = {
+            "transitions": [
+                {
+                    "agent_moved": False,
+                    "red_door_change": "closed_to_open",
+                    "blue_door_change": "no_change",
+                },
+                {
+                    "agent_moved": True,
+                    "red_door_change": "no_change",
+                    "blue_door_change": "no_change",
+                },
+            ]
+        }
+        raw = json.dumps(target, separators=(",", ":"))
+        output = self.root / "g3t.jsonl"
+        evaluate_temporal_manifest(
+            backend=MockBackend(
+                {"temporal_calibration.frozen.tx": raw}
             ),
-        ):
-            written = write_gate_attestation(
-                output_path=perfect_path,
-                protocol=self.protocol,
-                prepared_root=self.prepared,
-                model_lock_dir=self.model_locks,
-                g3_predictions_path=self.g3_predictions,
-                g4_calibration_predictions_path=self.g4_calibration,
-                g4_dev_predictions_path=self.g4_dev,
-            )
-            self.assertEqual(written.recomputed_report["status"], "PASS")
-            evidence = _validate_gate_attestation(
-                path=perfect_path,
-                protocol=self.protocol,
-                protocol_path=self.protocol_path,
-                prepared=self.prepared,
-                model_lock_dir=self.model_locks,
-            )
-            self.assertEqual(
-                evidence["g3_predictions"],
-                self.g3_predictions,
-            )
+            protocol=self.protocol,
+            manifest_path=manifest,
+            public_root=self.public,
+            prompt_path=prompt,
+            output_path=output,
+        )
+        request = read_jsonl(output)[0]["request"]
+        text_items = [
+            item["text"]
+            for item in request["messages"][0]["content"]
+            if item["type"] == "text"
+        ]
+        self.assertIn(
+            "Action 0 (transforms Frame 0 into Frame 1): INTERACT",
+            text_items,
+        )
+        self.assertIn(
+            "Action 1 (transforms Frame 1 into Frame 2): MOVE_RIGHT",
+            text_items,
+        )
+        self.assertEqual(request["max_new_tokens"], 192)
+        self.assertEqual(len(request["allowed_completions"]), 324)
 
-            bad_rows = read_jsonl(self.g3_predictions)
-            for row in bad_rows:
-                row["raw_text"] = "{}"
-                row["completion_sha256"] = hashlib.sha256(b"{}").hexdigest()
-            bad_predictions = self.root / "g3-hashed-but-wrong.jsonl"
-            write_jsonl(bad_predictions, bad_rows)
-            forged = copy.deepcopy(read_json(perfect_path))
-            forged["gates"]["G3"]["predictions"] = {
-                "path": str(bad_predictions),
-                "sha256": sha256_file(bad_predictions),
-            }
-            # Self-reported PASS/counts remain untouched and the substituted
-            # file hash is internally correct; only independent rescoring can
-            # detect that every completion is semantically wrong.
-            forged_path = self.root / "forged-attestation.json"
-            atomic_write_json(forged_path, forged)
-            with self.assertRaisesRegex(ValueError, "G3 did not pass"):
-                _validate_gate_attestation(
-                    path=forged_path,
-                    protocol=self.protocol,
-                    protocol_path=self.protocol_path,
-                    prepared=self.prepared,
-                    model_lock_dir=self.model_locks,
-                )
+    def test_gate_cli_requires_both_single_frame_and_temporal_evidence(self) -> None:
+        parser = build_parser()
+        with self.assertRaises(SystemExit):
+            parser.parse_args(
+                [
+                    "build-gate-attestation",
+                    "--release",
+                    "/tmp/release",
+                    "--model-lock-dir",
+                    "/tmp/locks",
+                    "--g3-predictions",
+                    "/tmp/g3.jsonl",
+                    "--g4-calibration-predictions",
+                    "/tmp/g4c.jsonl",
+                    "--g4-dev-predictions",
+                    "/tmp/g4d.jsonl",
+                    "--output",
+                    "/tmp/out.json",
+                ]
+            )
+        parsed = parser.parse_args(
+            [
+                "build-gate-attestation",
+                "--release",
+                "/tmp/release",
+                "--model-lock-dir",
+                "/tmp/locks",
+                "--g3-predictions",
+                "/tmp/g3.jsonl",
+                "--g3t-predictions",
+                "/tmp/g3t.jsonl",
+                "--g4-calibration-predictions",
+                "/tmp/g4c.jsonl",
+                "--g4-dev-predictions",
+                "/tmp/g4d.jsonl",
+                "--output",
+                "/tmp/out.json",
+            ]
+        )
+        self.assertEqual(parsed.g3t_predictions, Path("/tmp/g3t.jsonl"))
 
 
 if __name__ == "__main__":

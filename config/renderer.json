@@ -1,11 +1,19 @@
 {
-  "renderer_id": "switchdoor-rgb-448-v1",
+  "renderer_id": "switchdoor-rgb-448-v2-visible-halo",
   "grid_size": 7,
   "width": 448,
   "height": 448,
   "cell_size": 64,
   "line_width": 2,
   "png_compression_level": 9,
+  "geometry": {
+    "switch_outline_radius": 28,
+    "switch_color_radius": 25,
+    "agent_radius": 16,
+    "agent_outline_width": 4,
+    "minimum_occupied_switch_visible_color_pixels": 1000,
+    "minimum_occupied_switch_visible_color_fraction": 0.6
+  },
   "palette": {
     "floor": [246, 246, 240],
     "grid_line": [188, 190, 194],
@@ -19,7 +27,7 @@
     "background": [235, 236, 232]
   },
   "symbols": {
-    "switch": "colored_floor_circle",
+    "switch": "colored_floor_circle_with_visible_halo_around_agent",
     "closed_door": "solid_colored_slab_with_black_bars",
     "open_door": "colored_frame_with_clear_center",
     "agent": "yellow_diamond_with_dark_outline",

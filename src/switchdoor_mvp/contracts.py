@@ -8,6 +8,12 @@ from typing import Any, Iterable, Mapping
 
 
 GRID_SIZE = 7
+PUBLIC_RGB_SCHEMA_VERSION = "switchdoor-rgb-v2"
+ORACLE_SCHEMA_VERSION = "switchdoor-oracle-history-v2"
+PERCEPTION_SCHEMA_VERSION = "switchdoor-perception-v2"
+TEMPORAL_SCHEMA_VERSION = "switchdoor-temporal-v2"
+PREDICTION_SCHEMA_VERSION = "switchdoor-prediction-v3-thinking"
+TRANSITION_INPUT_SCHEMA_VERSION = "switchdoor-transition-input-v2"
 
 
 class Color(str, Enum):
@@ -101,6 +107,67 @@ ALL_RULES: tuple[RuleConfig, ...] = (
     RuleConfig("C3", SwitchMapping.CROSS_COLOR, DoorResponse.TOGGLE),
 )
 RULE_BY_ID = {rule.config_id: rule for rule in ALL_RULES}
+
+
+def canonical_rule_completion(rule: RuleConfig) -> str:
+    """Return the one training/evaluation spelling of a rule JSON object."""
+
+    return (
+        '{"switch_mapping":"'
+        + rule.switch_mapping.value
+        + '","door_response":"'
+        + rule.door_response.value
+        + '"}'
+    )
+
+
+CANONICAL_RULE_COMPLETIONS: tuple[str, ...] = tuple(
+    canonical_rule_completion(rule) for rule in ALL_RULES
+)
+
+# These finite output vocabularies are model-interface contracts, not evaluator
+# implementation details.  Keeping all three beside the rule completions lets
+# the live Processor lock freeze the exact token sequence (including EOS) for
+# every scoreable completion without introducing an evaluation/backend import
+# cycle.
+PERCEPTION_COMPLETIONS: tuple[str, ...] = tuple(
+    (
+        '{"agent_on_switch":"'
+        + occupied
+        + '","red_door":"'
+        + red
+        + '","blue_door":"'
+        + blue
+        + '"}'
+    )
+    for occupied in ("red", "blue", "none")
+    for red in ("open", "closed")
+    for blue in ("open", "closed")
+)
+TEMPORAL_CHANGES: tuple[str, ...] = (
+    "closed_to_open",
+    "open_to_closed",
+    "no_change",
+)
+_TEMPORAL_EVENTS: tuple[str, ...] = tuple(
+    (
+        '{"agent_moved":'
+        + ("true" if moved else "false")
+        + ',"red_door_change":"'
+        + red
+        + '","blue_door_change":"'
+        + blue
+        + '"}'
+    )
+    for moved in (False, True)
+    for red in TEMPORAL_CHANGES
+    for blue in TEMPORAL_CHANGES
+)
+TEMPORAL_COMPLETIONS: tuple[str, ...] = tuple(
+    '{"transitions":[' + first + "," + second + "]}"
+    for first in _TEMPORAL_EVENTS
+    for second in _TEMPORAL_EVENTS
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,7 +301,7 @@ class Episode:
         if len(paths) != len(self.states):
             raise ValueError("frame path count must equal state count")
         return {
-            "schema_version": "switchdoor-rgb-v1",
+            "schema_version": PUBLIC_RGB_SCHEMA_VERSION,
             "episode_id": self.episode_id,
             "input": {
                 "frame_paths": list(paths),
@@ -274,3 +341,81 @@ def rule_from_mapping(value: Mapping[str, Any]) -> RuleConfig:
         if rule.switch_mapping is mapping and rule.door_response is response:
             return rule
     raise AssertionError("legal two-field rule was not in ALL_RULES")
+
+
+def position_from_mapping(value: Mapping[str, Any]) -> Position:
+    """Strictly deserialize one public/private position object."""
+
+    if set(value) != {"row", "col"}:
+        raise ValueError("serialized position fields differ")
+    return Position(row=value["row"], col=value["col"])
+
+
+def state_from_mapping(value: Mapping[str, Any]) -> WorldState:
+    """Strictly deserialize a state without accepting unknown fields."""
+
+    if set(value) != {"agent", "doors", "terminated"}:
+        raise ValueError("serialized state fields differ")
+    doors = value["doors"]
+    agent = value["agent"]
+    if not isinstance(doors, Mapping) or set(doors) != {"red", "blue"}:
+        raise ValueError("serialized door-state fields differ")
+    if doors["red"] not in {"open", "closed"} or doors["blue"] not in {
+        "open",
+        "closed",
+    }:
+        raise ValueError("serialized door state is invalid")
+    if not isinstance(agent, Mapping):
+        raise ValueError("serialized agent position is invalid")
+    if not isinstance(value["terminated"], bool):
+        raise ValueError("serialized terminated flag must be boolean")
+    return WorldState(
+        agent=position_from_mapping(agent),
+        red_door_open=doors["red"] == "open",
+        blue_door_open=doors["blue"] == "open",
+        terminated=value["terminated"],
+    )
+
+
+def spec_from_mapping(value: Mapping[str, Any]) -> WorldSpec:
+    """Strictly deserialize a complete, rule-free world specification."""
+
+    expected = {
+        "grid_size",
+        "walls",
+        "switches",
+        "doors",
+        "goal",
+        "agent_start",
+    }
+    if set(value) != expected or value["grid_size"] != GRID_SIZE:
+        raise ValueError("serialized world-spec fields or grid size differ")
+    switches = value["switches"]
+    doors = value["doors"]
+    walls = value["walls"]
+    goal = value["goal"]
+    agent_start = value["agent_start"]
+    if (
+        not isinstance(switches, Mapping)
+        or set(switches) != {"red", "blue"}
+        or not isinstance(doors, Mapping)
+        or set(doors) != {"red", "blue"}
+        or not isinstance(walls, list)
+        or any(not isinstance(item, Mapping) for item in walls)
+        or not isinstance(goal, Mapping)
+        or not isinstance(agent_start, Mapping)
+    ):
+        raise ValueError("serialized world-spec layout is invalid")
+    return WorldSpec(
+        walls=frozenset(position_from_mapping(item) for item in walls),
+        switches=tuple(
+            (color, position_from_mapping(switches[color.value]))
+            for color in (Color.RED, Color.BLUE)
+        ),
+        doors=tuple(
+            (color, position_from_mapping(doors[color.value]))
+            for color in (Color.RED, Color.BLUE)
+        ),
+        goal=position_from_mapping(goal),
+        agent_start=position_from_mapping(agent_start),
+    )

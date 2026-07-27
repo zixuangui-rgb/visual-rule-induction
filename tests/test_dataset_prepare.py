@@ -21,6 +21,7 @@ from switchdoor_mvp.artifacts import (
 from switchdoor_mvp.audits import PUBLIC_FORBIDDEN_KEYS, audit_prepared_tree
 from switchdoor_mvp.dataset import materialize_final_condition, prepare_dataset
 from switchdoor_mvp.evaluation import load_public_manifest
+from switchdoor_mvp.generator import build_formal_groups
 from switchdoor_mvp.orchestrator import (
     OrchestrationError,
     create_release_lock,
@@ -68,6 +69,10 @@ class DatasetPreparationTests(unittest.TestCase):
             require_formal_counts=False,
         )
         cls.root = cls.result.prepared_root
+        cls.expected_groups = build_formal_groups(
+            cls.protocol,
+            group_counts=SMALL_PREP_COUNTS,
+        )
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -84,6 +89,7 @@ class DatasetPreparationTests(unittest.TestCase):
             self.root,
             self.protocol,
             require_formal_counts=False,
+            expected_groups=self.expected_groups,
         )
         self.assertEqual(rerun["public_episode_counts"], EXPECTED_EPISODES)
         self.assertGreater(rerun["artifact_count"], 0)
@@ -92,6 +98,7 @@ class DatasetPreparationTests(unittest.TestCase):
         manifest = read_json(self.root / "manifests" / "dataset_manifest.json")
         self.assertFalse(manifest["public_normal_rgb_contains_labels"])
         self.assertEqual(manifest["perception_fixtures"], 32)
+        self.assertEqual(manifest["temporal_fixtures"], 16)
         for split, groups in SMALL_PREP_COUNTS.items():
             with self.subTest(split=split):
                 summary = manifest["split_summary"][split]
@@ -107,14 +114,62 @@ class DatasetPreparationTests(unittest.TestCase):
             self.root / "scorer_only" / "labels" / "perception.jsonl"
         )
         colocations = Counter()
+        target_cells = Counter()
         for row in labels:
             target = row["target"]
-            agent = target["agent"]
-            if agent == target["red_switch"]:
-                colocations["red"] += 1
-            if agent == target["blue_switch"]:
-                colocations["blue"] += 1
+            colocations[target["agent_on_switch"]] += 1
+            target_cells[
+                (
+                    target["agent_on_switch"],
+                    target["red_door"],
+                    target["blue_door"],
+                )
+            ] += 1
         self.assertEqual(colocations, Counter({"red": 16, "blue": 16}))
+        self.assertEqual(len(target_cells), 8)
+        self.assertEqual(set(target_cells.values()), {4})
+        self.assertEqual(len({row["layout_sha256"] for row in labels}), 32)
+        self.assertEqual(
+            len(
+                {
+                    row["image_integrity"]["png_sha256"]
+                    for row in labels
+                }
+            ),
+            32,
+        )
+
+    def test_temporal_gate_is_independent_and_balanced(self) -> None:
+        labels = read_jsonl(
+            self.root / "scorer_only" / "labels" / "temporal.jsonl"
+        )
+        perception_layouts = {
+            row["layout_sha256"]
+            for row in read_jsonl(
+                self.root / "scorer_only" / "labels" / "perception.jsonl"
+            )
+        }
+        formal_layouts = {
+            group.shell.layout_sha256 for group in self.expected_groups
+        }
+        temporal_layouts = {row["layout_sha256"] for row in labels}
+        self.assertEqual(len(labels), 16)
+        self.assertEqual(len(temporal_layouts), 16)
+        self.assertTrue(temporal_layouts.isdisjoint(perception_layouts))
+        self.assertTrue(temporal_layouts.isdisjoint(formal_layouts))
+        self.assertEqual(
+            Counter(row["rule_config_id"] for row in labels),
+            Counter({"C0": 4, "C1": 4, "C2": 4, "C3": 4}),
+        )
+        self.assertEqual(
+            Counter(
+                "interact_then_move"
+                if row["actions"][0] == "INTERACT"
+                else "move_then_interact"
+                for row in labels
+            ),
+            Counter({"interact_then_move": 8, "move_then_interact": 8}),
+        )
 
     def test_final_contains_at_least_two_groups_for_every_template(self) -> None:
         final_private = read_jsonl(
@@ -198,7 +253,10 @@ class DatasetPreparationTests(unittest.TestCase):
             set(selection["episode_ids"]),
         )
 
-    def test_every_episode_has_exactly_twenty_private_probes(self) -> None:
+    def test_every_episode_has_exactly_four_private_probes(self) -> None:
+        expected_probes = int(
+            self.protocol["probes"]["private_probes_per_episode"]
+        )
         for split, expected in EXPECTED_EPISODES.items():
             rows = read_jsonl(
                 self.root
@@ -208,10 +266,10 @@ class DatasetPreparationTests(unittest.TestCase):
             )
             self.assertEqual(len(rows), expected)
             for row in rows:
-                self.assertEqual(len(row["probes"]), 20)
+                self.assertEqual(len(row["probes"]), expected_probes)
                 self.assertEqual(
                     len({probe["probe_id"] for probe in row["probes"]}),
-                    20,
+                    expected_probes,
                 )
 
     def test_all_rgb_control_manifests_preserve_the_fixed_final_denominator(
@@ -340,7 +398,7 @@ class DatasetPreparationTests(unittest.TestCase):
         action: str,
     ) -> str:
         payload = {
-            "schema_version": "switchdoor-transition-input-v1",
+            "schema_version": "switchdoor-transition-input-v2",
             "world_spec": world_spec,
             "before_state": before_state,
             "action": action,
@@ -407,6 +465,56 @@ class DatasetPreparationTests(unittest.TestCase):
                     copied,
                     self.protocol,
                     require_formal_counts=False,
+                    expected_groups=self.expected_groups,
+                )
+
+    def test_on_disk_audit_rejects_an_unreachable_private_probe(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            copied = Path(temporary) / "private-unreachable"
+            shutil.copytree(self.root, copied)
+            split = "calibration"
+            episode_path = copied / "scorer_only" / "episodes" / f"{split}.jsonl"
+            probe_path = (
+                copied / "scorer_only" / "private_probes" / f"{split}.jsonl"
+            )
+            episodes = read_jsonl(episode_path)
+            probes = read_jsonl(probe_path)
+            episode = episodes[0]
+            row = probes[0]
+            before = json.loads(
+                json.dumps(row["probes"][0]["before_state"])
+            )
+            before["agent"] = episode["world_spec"]["goal"]
+            before["terminated"] = False
+            row["probes"][0]["before_state"] = before
+            row["probes"][0]["action"] = "INTERACT"
+            row["probes"][0]["expected_next_state"] = before
+            row["probes"][0]["transition_input_signature"] = (
+                self._transition_signature(
+                    episode["world_spec"],
+                    before,
+                    "INTERACT",
+                )
+            )
+            row["probe_set_sha256"] = hashlib.sha256(
+                json.dumps(
+                    row["probes"],
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            write_jsonl(probe_path, probes)
+            self._rehash_artifact(
+                copied,
+                f"scorer_only/private_probes/{split}.jsonl",
+            )
+            with self.assertRaisesRegex(ValueError, "reachable|on-switch"):
+                audit_prepared_tree(
+                    copied,
+                    self.protocol,
+                    require_formal_counts=False,
+                    expected_groups=self.expected_groups,
                 )
 
     def test_on_disk_audit_rejects_rule_use_history_overlap(self) -> None:
@@ -440,6 +548,140 @@ class DatasetPreparationTests(unittest.TestCase):
                     copied,
                     self.protocol,
                     require_formal_counts=False,
+                    expected_groups=self.expected_groups,
+                )
+
+    def test_rehashed_wrong_png_still_fails_semantic_binding(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            copied = Path(temporary) / "wrong-png"
+            shutil.copytree(self.root, copied)
+            integrity_path = copied / "scorer_only" / "frame_integrity.jsonl"
+            integrity_rows = read_jsonl(integrity_path)
+            first, second = integrity_rows[:2]
+            target_relative = first["frames"][0]["relative_path"]
+            source_relative = second["frames"][0]["relative_path"]
+            target_path = copied / "public" / target_relative
+            source_path = copied / "public" / source_relative
+            target_path.write_bytes(source_path.read_bytes())
+            first["frames"][0]["pixel_sha256"] = second["frames"][0][
+                "pixel_sha256"
+            ]
+            first["frames"][0]["png_sha256"] = second["frames"][0][
+                "png_sha256"
+            ]
+            write_jsonl(integrity_path, integrity_rows)
+            self._rehash_artifact(copied, f"public/{target_relative}")
+            self._rehash_artifact(copied, "scorer_only/frame_integrity.jsonl")
+            with self.assertRaisesRegex(ValueError, "PNG/state/hash binding"):
+                audit_prepared_tree(
+                    copied,
+                    self.protocol,
+                    require_formal_counts=False,
+                    expected_groups=self.expected_groups,
+                )
+
+    def test_rehashed_normal_frame_order_swap_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            copied = Path(temporary) / "swapped-normal-order"
+            shutil.copytree(self.root, copied)
+            manifest_path = copied / "public" / "manifests" / "calibration.jsonl"
+            rows = read_jsonl(manifest_path)
+            rows[0]["input"]["frame_paths"][0:2] = reversed(
+                rows[0]["input"]["frame_paths"][0:2]
+            )
+            write_jsonl(manifest_path, rows)
+            self._rehash_artifact(
+                copied,
+                "public/manifests/calibration.jsonl",
+            )
+            with self.assertRaisesRegex(ValueError, "frame order/path"):
+                audit_prepared_tree(
+                    copied,
+                    self.protocol,
+                    require_formal_counts=False,
+                    expected_groups=self.expected_groups,
+                )
+
+    def test_rehashed_normal_action_order_swap_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            copied = Path(temporary) / "swapped-normal-actions"
+            shutil.copytree(self.root, copied)
+            manifest_path = copied / "public" / "manifests" / "calibration.jsonl"
+            rows = read_jsonl(manifest_path)
+            actions = rows[0]["input"]["actions"]
+            other_index = next(
+                index
+                for index, action in enumerate(actions)
+                if action != actions[0]
+            )
+            actions[0], actions[other_index] = actions[other_index], actions[0]
+            write_jsonl(manifest_path, rows)
+            self._rehash_artifact(
+                copied,
+                "public/manifests/calibration.jsonl",
+            )
+            with self.assertRaisesRegex(ValueError, "action/schema binding"):
+                audit_prepared_tree(
+                    copied,
+                    self.protocol,
+                    require_formal_counts=False,
+                    expected_groups=self.expected_groups,
+                )
+
+    def test_oracle_without_world_spec_is_rejected_after_rehash(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            copied = Path(temporary) / "oracle-missing-world"
+            shutil.copytree(self.root, copied)
+            oracle_path = copied / "controls" / "oracle" / "calibration.jsonl"
+            rows = read_jsonl(oracle_path)
+            del rows[0]["input"]["world_spec"]
+            write_jsonl(oracle_path, rows)
+            self._rehash_artifact(
+                copied,
+                "controls/oracle/calibration.jsonl",
+            )
+            with self.assertRaisesRegex(ValueError, "oracle input"):
+                audit_prepared_tree(
+                    copied,
+                    self.protocol,
+                    require_formal_counts=False,
+                    expected_groups=self.expected_groups,
+                )
+
+    def test_temporal_frame_order_swap_is_rejected_after_rehash(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            copied = Path(temporary) / "swapped-temporal-order"
+            shutil.copytree(self.root, copied)
+            manifest_path = copied / "public" / "manifests" / "temporal.jsonl"
+            rows = read_jsonl(manifest_path)
+            rows[0]["input"]["frame_paths"][0:2] = reversed(
+                rows[0]["input"]["frame_paths"][0:2]
+            )
+            write_jsonl(manifest_path, rows)
+            self._rehash_artifact(copied, "public/manifests/temporal.jsonl")
+            with self.assertRaisesRegex(ValueError, "temporal frame order/path"):
+                audit_prepared_tree(
+                    copied,
+                    self.protocol,
+                    require_formal_counts=False,
+                    expected_groups=self.expected_groups,
+                )
+
+    def test_temporal_action_order_swap_is_rejected_after_rehash(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            copied = Path(temporary) / "swapped-temporal-actions"
+            shutil.copytree(self.root, copied)
+            manifest_path = copied / "public" / "manifests" / "temporal.jsonl"
+            rows = read_jsonl(manifest_path)
+            rows[0]["input"]["actions"].reverse()
+            write_jsonl(manifest_path, rows)
+            self._rehash_artifact(copied, "public/manifests/temporal.jsonl")
+            with self.assertRaisesRegex(ValueError, "actions/events"):
+                audit_prepared_tree(
+                    copied,
+                    self.protocol,
+                    require_formal_counts=False,
+                    expected_groups=self.expected_groups,
                 )
 
     def test_release_hashes_main_adapter_and_imported_helper_sources(self) -> None:

@@ -7,7 +7,7 @@ import unittest
 
 from support import protocol_copy
 
-from switchdoor_mvp.contracts import ALL_RULES
+from switchdoor_mvp.contracts import ALL_RULES, Color
 from switchdoor_mvp.generator import build_formal_groups
 from switchdoor_mvp.probes import (
     build_private_probes,
@@ -17,8 +17,12 @@ from switchdoor_mvp.probes import (
     transition_input_signature,
     visible_transition_input_signatures,
 )
-from switchdoor_mvp.renderer import render_png_bytes
-from switchdoor_mvp.world import step
+from switchdoor_mvp.renderer import (
+    load_renderer_config,
+    render_png_bytes,
+    switch_visibility_report,
+)
+from switchdoor_mvp.world import reachable_states, step
 
 
 ONE_GROUP = {
@@ -56,7 +60,8 @@ class RendererAndProbeTests(unittest.TestCase):
         }
         self.assertEqual(len(hashes), 1)
 
-    def test_each_episode_gets_exactly_twenty_deterministic_private_probes(self) -> None:
+    def test_each_episode_gets_exactly_four_reachable_deterministic_probes(self) -> None:
+        expected = int(self.protocol["probes"]["private_probes_per_episode"])
         for episode in self.group.episodes:
             with self.subTest(rule=episode.rule.config_id):
                 first = build_private_probes(
@@ -67,10 +72,10 @@ class RendererAndProbeTests(unittest.TestCase):
                     episode,
                     self.protocol,
                 )
-                self.assertEqual(len(first), 20)
+                self.assertEqual(len(first), expected)
                 self.assertEqual(
                     len({probe.probe_id for probe in first}),
-                    20,
+                    expected,
                 )
                 self.assertEqual(probe_set_sha256(first), probe_set_sha256(second))
                 signatures = {
@@ -90,6 +95,14 @@ class RendererAndProbeTests(unittest.TestCase):
                         visible_transition_input_signatures(episode)
                     )
                 )
+                reachable = reachable_states(episode.spec, episode.rule)
+                self.assertTrue(
+                    all(
+                        probe.before in reachable
+                        and not probe.before.terminated
+                        for probe in first
+                    )
+                )
 
     def test_probes_accept_gold_and_reject_every_wrong_rule(self) -> None:
         for episode in self.group.episodes:
@@ -104,7 +117,11 @@ class RendererAndProbeTests(unittest.TestCase):
                     probes,
                 )
             )
-            self.assertEqual(probe_score(episode.spec, episode.rule, probes), (20, 20))
+            expected = len(probes)
+            self.assertEqual(
+                probe_score(episode.spec, episode.rule, probes),
+                (expected, expected),
+            )
             for candidate in ALL_RULES:
                 if candidate == episode.rule:
                     continue
@@ -117,8 +134,46 @@ class RendererAndProbeTests(unittest.TestCase):
                         candidate,
                         probes,
                     )
-                    self.assertEqual(total, 20)
-                    self.assertLess(correct, total)
+                    self.assertEqual(total, expected)
+                    self.assertLessEqual(
+                        correct,
+                        int(
+                            self.protocol["probes"][
+                                "maximum_wrong_rule_correct"
+                            ]
+                        ),
+                    )
+
+    def test_occupied_switch_color_halo_exceeds_the_frozen_minimum(self) -> None:
+        for color in ("red", "blue"):
+            report = switch_visibility_report(
+                self.group.shell.spec,
+                Color(color),
+            )
+            self.assertGreaterEqual(
+                report["occupied_color_pixels"],
+                self.protocol["renderer"][
+                    "minimum_occupied_switch_visible_color_pixels"
+                ],
+            )
+
+    def test_old_style_occlusion_fails_the_visibility_threshold(self) -> None:
+        config = load_renderer_config()
+        config["geometry"] = dict(config["geometry"])
+        config["geometry"]["agent_radius"] = config["geometry"][
+            "switch_color_radius"
+        ]
+        report = switch_visibility_report(
+            self.group.shell.spec,
+            Color.RED,
+            config,
+        )
+        self.assertLess(
+            report["occupied_visible_fraction"],
+            self.protocol["renderer"][
+                "minimum_occupied_switch_visible_color_fraction"
+            ],
+        )
 
     def test_probe_panel_pairwise_distinguishes_all_rules(self) -> None:
         reference_episode = self.group.episodes[0]

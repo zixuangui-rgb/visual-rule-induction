@@ -27,6 +27,46 @@ def load_renderer_config(path: Path | None = None) -> dict[str, object]:
         raise ValueError("renderer grid and cell size changed")
     if value.get("text_overlay") is not False:
         raise ValueError("text overlay is forbidden")
+    if value.get("renderer_id") != "switchdoor-rgb-448-v2-visible-halo":
+        raise ValueError("formal renderer identity changed")
+    geometry = value.get("geometry")
+    if not isinstance(geometry, dict) or set(geometry) != {
+        "switch_outline_radius",
+        "switch_color_radius",
+        "agent_radius",
+        "agent_outline_width",
+        "minimum_occupied_switch_visible_color_pixels",
+        "minimum_occupied_switch_visible_color_fraction",
+    }:
+        raise ValueError("renderer geometry contract changed")
+    integer_fields = (
+        "switch_outline_radius",
+        "switch_color_radius",
+        "agent_radius",
+        "agent_outline_width",
+        "minimum_occupied_switch_visible_color_pixels",
+    )
+    if any(
+        isinstance(geometry.get(field), bool)
+        or not isinstance(geometry.get(field), int)
+        or int(geometry[field]) <= 0
+        for field in integer_fields
+    ):
+        raise ValueError("renderer geometry integer fields must be positive")
+    if not (
+        int(geometry["switch_outline_radius"])
+        > int(geometry["switch_color_radius"])
+        > int(geometry["agent_radius"])
+        > int(geometry["agent_outline_width"])
+    ):
+        raise ValueError("renderer radii must leave a visible switch halo")
+    minimum_fraction = geometry["minimum_occupied_switch_visible_color_fraction"]
+    if (
+        isinstance(minimum_fraction, bool)
+        or not isinstance(minimum_fraction, (int, float))
+        or not 0.0 < float(minimum_fraction) <= 1.0
+    ):
+        raise ValueError("renderer visibility fraction must be in (0,1]")
     return value
 
 
@@ -92,12 +132,15 @@ class Raster:
         radius: int,
         outline: RGB,
         fill: RGB,
+        outline_width: int = 4,
     ) -> None:
+        if not 0 < outline_width < radius:
+            raise ValueError("diamond outline width must be smaller than its radius")
         for dy in range(-radius, radius + 1):
             extent = radius - abs(dy)
             for dx in range(-extent, extent + 1):
                 self.set(cx + dx, cy + dy, outline)
-        inner = max(1, radius - 4)
+        inner = radius - outline_width
         for dy in range(-inner, inner + 1):
             extent = inner - abs(dy)
             for dx in range(-extent, extent + 1):
@@ -134,6 +177,13 @@ def render_rgb(
         name: _rgb(value, f"palette.{name}")
         for name, value in palette_raw.items()
     }
+    geometry_raw = active["geometry"]
+    if not isinstance(geometry_raw, dict):
+        raise TypeError("renderer geometry must be a JSON object")
+    switch_outline_radius = int(geometry_raw["switch_outline_radius"])
+    switch_color_radius = int(geometry_raw["switch_color_radius"])
+    agent_radius = int(geometry_raw["agent_radius"])
+    agent_outline_width = int(geometry_raw["agent_outline_width"])
     raster = Raster(width, height, palette["background"])
 
     for row in range(7):
@@ -157,8 +207,8 @@ def render_rgb(
     for color, position in spec.switches:
         cx, cy = _cell_center(position, cell)
         color_rgb = palette[color.value]
-        raster.circle(cx, cy, 21, palette["agent_outline"])
-        raster.circle(cx, cy, 17, color_rgb)
+        raster.circle(cx, cy, switch_outline_radius, palette["agent_outline"])
+        raster.circle(cx, cy, switch_color_radius, color_rgb)
 
     for color, position in spec.doors:
         x0, y0, x1, y1 = _cell_box(position, cell)
@@ -184,9 +234,10 @@ def render_rgb(
     raster.diamond(
         agent_x,
         agent_y,
-        22,
+        agent_radius,
         palette["agent_outline"],
         palette["agent"],
+        agent_outline_width,
     )
 
     grid_line = palette["grid_line"]
@@ -307,6 +358,73 @@ def renderer_fingerprint(
     return hashlib.sha256(
         json.dumps(active, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
+
+
+def cell_exact_color_pixel_count(
+    rgb: bytes,
+    *,
+    position: Position,
+    color: RGB,
+    config: Mapping[str, object] | None = None,
+) -> int:
+    """Count one exact RGB value inside one grid cell.
+
+    Restricting the count to the switch cell prevents a same-color door
+    elsewhere in the image from inflating the visibility measurement.
+    """
+
+    active = dict(config or load_renderer_config())
+    width = int(active["width"])
+    height = int(active["height"])
+    if len(rgb) != width * height * 3:
+        raise ValueError("RGB byte count differs from renderer dimensions")
+    cell = int(active["cell_size"])
+    x0, y0, x1, y1 = _cell_box(position, cell)
+    expected = bytes(color)
+    count = 0
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            offset = (y * width + x) * 3
+            count += int(rgb[offset : offset + 3] == expected)
+    return count
+
+
+def switch_visibility_report(
+    spec: WorldSpec,
+    color: Color,
+    config: Mapping[str, object] | None = None,
+) -> dict[str, float | int | str]:
+    """Measure the switch cue with and without an agent occupying the cell."""
+
+    active = dict(config or load_renderer_config())
+    palette_raw = active["palette"]
+    if not isinstance(palette_raw, dict):
+        raise TypeError("renderer palette must be a JSON object")
+    target_rgb = _rgb(palette_raw[color.value], f"palette.{color.value}")
+    target = spec.switch_map[color]
+    other = spec.switch_map[color.other]
+    unobstructed = render_rgb(spec, WorldState(agent=other), active)
+    occupied = render_rgb(spec, WorldState(agent=target), active)
+    unobstructed_count = cell_exact_color_pixel_count(
+        unobstructed,
+        position=target,
+        color=target_rgb,
+        config=active,
+    )
+    occupied_count = cell_exact_color_pixel_count(
+        occupied,
+        position=target,
+        color=target_rgb,
+        config=active,
+    )
+    if unobstructed_count <= 0:
+        raise ValueError("unobstructed switch has no exact color pixels")
+    return {
+        "color": color.value,
+        "unobstructed_color_pixels": unobstructed_count,
+        "occupied_color_pixels": occupied_count,
+        "occupied_visible_fraction": occupied_count / unobstructed_count,
+    }
 
 
 def frame_hashes(paths: Iterable[Path]) -> list[str]:

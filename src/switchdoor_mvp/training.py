@@ -26,7 +26,7 @@ from .artifacts import (
     read_jsonl,
     sha256_bytes,
 )
-from .contracts import rule_from_mapping
+from .contracts import canonical_rule_completion, rule_from_mapping
 from .evaluation import build_rgb_messages, load_public_manifest
 from .model_backend import (
     BackendError,
@@ -269,11 +269,7 @@ def validate_training_result_against_protocol(
 
 def _compact_target(target: Mapping[str, Any]) -> str:
     rule = rule_from_mapping(target)
-    return json.dumps(
-        rule.public_rule(),
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
+    return canonical_rule_completion(rule)
 
 
 def load_sft_examples(
@@ -545,6 +541,114 @@ def _seed_everything(seed: int) -> None:
         torch.backends.cudnn.benchmark = False
 
 
+def _enable_gradient_checkpointing_with_input_grads(model: Any) -> None:
+    """Enable checkpointing without disconnecting frozen input embeddings."""
+
+    enable_checkpointing = getattr(
+        model,
+        "gradient_checkpointing_enable",
+        None,
+    )
+    if not callable(enable_checkpointing):
+        raise BackendError(
+            "server requested gradient checkpointing but model lacks support"
+        )
+    enable_input_grads = getattr(model, "enable_input_require_grads", None)
+    if not callable(enable_input_grads):
+        raise BackendError(
+            "gradient checkpointing requires enable_input_require_grads; "
+            "refusing a potentially disconnected LoRA backward graph"
+        )
+    enable_checkpointing()
+    enable_input_grads()
+    if hasattr(model, "config"):
+        model.config.use_cache = False
+
+
+def _assert_trainable_lora_gradients_finite(
+    *,
+    torch: Any,
+    trainable_named_parameters: Sequence[tuple[str, Any]],
+    stage: str,
+) -> None:
+    """Fail closed unless every trainable LoRA tensor has a finite gradient."""
+
+    if not trainable_named_parameters:
+        raise BackendError(f"{stage}: no trainable LoRA parameters were found")
+    missing: list[str] = []
+    non_finite: list[str] = []
+    for name, parameter in trainable_named_parameters:
+        gradient = getattr(parameter, "grad", None)
+        if gradient is None:
+            missing.append(name)
+            continue
+        try:
+            is_finite = bool(torch.isfinite(gradient).all().item())
+        except Exception as exc:
+            raise BackendError(
+                f"{stage}: could not validate gradient for {name}"
+            ) from exc
+        if not is_finite:
+            non_finite.append(name)
+    if missing or non_finite:
+        details: list[str] = []
+        if missing:
+            details.append(
+                "missing=" + ",".join(missing[:8])
+                + (f",...(+{len(missing) - 8})" if len(missing) > 8 else "")
+            )
+        if non_finite:
+            details.append(
+                "non_finite=" + ",".join(non_finite[:8])
+                + (
+                    f",...(+{len(non_finite) - 8})"
+                    if len(non_finite) > 8
+                    else ""
+                )
+            )
+        raise BackendError(
+            f"{stage}: invalid LoRA gradients ({'; '.join(details)})"
+        )
+
+
+def _optimizer_step_with_gradient_contract(
+    *,
+    torch: Any,
+    optimizer: Any,
+    scheduler: Any,
+    trainable_named_parameters: Sequence[tuple[str, Any]],
+    max_grad_norm: float,
+    step: int,
+) -> None:
+    """Apply one optimizer step with checks immediately before and after it."""
+
+    trainable_parameters = [
+        parameter for _, parameter in trainable_named_parameters
+    ]
+    _assert_trainable_lora_gradients_finite(
+        torch=torch,
+        trainable_named_parameters=trainable_named_parameters,
+        stage=f"optimizer step {step} before gradient clipping",
+    )
+    torch.nn.utils.clip_grad_norm_(
+        trainable_parameters,
+        max_norm=max_grad_norm,
+    )
+    _assert_trainable_lora_gradients_finite(
+        torch=torch,
+        trainable_named_parameters=trainable_named_parameters,
+        stage=f"optimizer step {step} before optimizer.step",
+    )
+    optimizer.step()
+    _assert_trainable_lora_gradients_finite(
+        torch=torch,
+        trainable_named_parameters=trainable_named_parameters,
+        stage=f"optimizer step {step} after optimizer.step",
+    )
+    scheduler.step()
+    optimizer.zero_grad(set_to_none=True)
+
+
 def build_data_order(
     *,
     example_count: int,
@@ -794,17 +898,15 @@ def run_lora_training(
         target_lock=target_lock,
     )
     if gradient_checkpointing:
-        enable = getattr(model, "gradient_checkpointing_enable", None)
-        if not callable(enable):
-            raise BackendError(
-                "server requested gradient checkpointing but model lacks support"
-            )
-        enable()
-        if hasattr(model, "config"):
-            model.config.use_cache = False
+        _enable_gradient_checkpointing_with_input_grads(model)
     model.train()
+    trainable_named_parameters = tuple(
+        (name, parameter)
+        for name, parameter in model.named_parameters()
+        if parameter.requires_grad
+    )
     trainable_parameters = [
-        parameter for parameter in model.parameters() if parameter.requires_grad
+        parameter for _, parameter in trainable_named_parameters
     ]
     optimizer = torch.optim.AdamW(
         trainable_parameters,
@@ -885,13 +987,14 @@ def run_lora_training(
             output = model(**batch)
             loss = output.loss / gradient_accumulation_steps
             loss.backward()
-        torch.nn.utils.clip_grad_norm_(
-            trainable_parameters,
-            max_norm=float(lora["gradient_clipping"]),
+        _optimizer_step_with_gradient_contract(
+            torch=torch,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            trainable_named_parameters=trainable_named_parameters,
+            max_grad_norm=float(lora["gradient_clipping"]),
+            step=step,
         )
-        optimizer.step()
-        scheduler.step()
-        optimizer.zero_grad(set_to_none=True)
 
         if step % interval == 0:
             checkpoint = _save_adapter_checkpoint(

@@ -332,16 +332,64 @@ def assign_splits(
     )
     if set(counts) != set(SPLIT_ORDER):
         raise ValueError("group_counts must define calibration/train/dev/final")
-    if sum(counts.values()) != len(shells):
-        raise ValueError("group_counts total must equal shell count")
+    required_count = sum(counts.values())
+    if required_count > len(shells):
+        raise ValueError("candidate shell pool is smaller than the requested splits")
     ordered = list(shells)
     random.Random(protocol["data"]["seeds"]["split"]).shuffle(ordered)
+    available_extractors = {
+        "template_name": lambda shell: shell.template_name,
+        "first_switch_color": lambda shell: shell.first_switch_color.value,
+        "movement_delta": lambda shell: shell.movement_delta,
+        "action_trace_sha256": lambda shell: shell.action_trace_sha256,
+    }
+    balance_keys = tuple(protocol["data"]["repeated_nuisance_balance_keys"])
+    if set(balance_keys) != set(available_extractors):
+        raise ValueError("split nuisance balance keys differ from generator support")
+    factor_extractors = tuple(
+        available_extractors[key] for key in balance_keys
+    )
+    factor_levels = tuple(
+        tuple(sorted({extractor(shell) for shell in ordered}, key=str))
+        for extractor in factor_extractors
+    )
+
+    def balance_score(
+        selected: Sequence[ScenarioShell],
+        candidate: ScenarioShell,
+        candidate_order: int,
+    ) -> tuple[int, int, int]:
+        range_penalty = 0
+        square_penalty = 0
+        for extractor, levels in zip(
+            factor_extractors,
+            factor_levels,
+            strict=True,
+        ):
+            counts_by_level = {
+                level: sum(extractor(item) == level for item in selected)
+                for level in levels
+            }
+            counts_by_level[extractor(candidate)] += 1
+            values = tuple(counts_by_level.values())
+            range_penalty += max(values) - min(values)
+            square_penalty += sum(value * value for value in values)
+        return range_penalty, square_penalty, candidate_order
+
     result: list[ScenarioShell] = []
-    cursor = 0
     for split in SPLIT_ORDER:
-        for shell in ordered[cursor : cursor + counts[split]]:
-            result.append(replace(shell, split=split))
-        cursor += counts[split]
+        selected: list[ScenarioShell] = []
+        for _ in range(counts[split]):
+            best_index = min(
+                range(len(ordered)),
+                key=lambda index: balance_score(
+                    selected,
+                    ordered[index],
+                    index,
+                ),
+            )
+            selected.append(ordered.pop(best_index))
+        result.extend(replace(shell, split=split) for shell in selected)
     return tuple(result)
 
 
@@ -385,9 +433,14 @@ def build_formal_groups(
         if group_counts is not None
         else _formal_group_count(protocol)
     )
+    extra = int(
+        protocol["data"]["split_marginal_balance"]["candidate_pool_extra"]
+    )
+    if extra <= 0:
+        raise ValueError("split balancing requires a positive candidate reserve")
     shells = assign_splits(
         protocol,
-        build_accepted_shells(protocol, count=count),
+        build_accepted_shells(protocol, count=count + extra),
         group_counts=group_counts,
     )
     return tuple(

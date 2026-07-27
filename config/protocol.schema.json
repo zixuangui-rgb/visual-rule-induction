@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "qwen35-2b-switchdoor-rgb-lora-v1/protocol.schema.json",
-  "title": "Switch-Door Qwen MVP protocol",
-  "$comment": "This schema checks the stable section envelope. Exact nested scientific values and cross-field invariants are enforced by config/protocol.lock.json and switchdoor_mvp.protocol.validate_protocol; neither check may be skipped.",
+  "$id": "qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3/protocol.schema.json",
+  "title": "Switch-Door Qwen3.5-9B thinking-ablation protocol",
+  "$comment": "This schema checks the stable section envelope plus the model and thinking-ablation identity. Remaining exact nested scientific values and cross-field invariants are enforced by config/protocol.lock.json and switchdoor_mvp.protocol.validate_protocol; neither check may be skipped.",
   "type": "object",
   "required": [
     "protocol_id",
@@ -26,10 +26,10 @@
   ],
   "properties": {
     "protocol_id": {
-      "const": "qwen35-2b-switchdoor-rgb-lora-v1"
+      "const": "qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3"
     },
     "protocol_version": {
-      "const": 1
+      "const": 3
     },
     "status": {
       "type": "string"
@@ -54,16 +54,100 @@
           "const": false
         },
         "implementation_scope": {
-          "const": "Native RGB history to a fixed two-field hidden rule, frozen baseline followed by language-side LoRA."
+          "const": "Native RGB history to a fixed two-field hidden rule, paired frozen thinking ablation followed by off-mode language-side LoRA."
         }
       },
       "additionalProperties": false
     },
     "claim_boundary": {
-      "type": "object"
+      "type": "object",
+      "required": [
+        "primary_question",
+        "allowed_claim",
+        "forbidden_claims"
+      ],
+      "properties": {
+        "primary_question": {
+          "const": "Can Qwen3.5-9B infer two executable hidden Switch-Door parameters from a visibly solvable chronological RGB history; does native thinking improve the frozen held-out result relative to non-thinking; and does off-mode language-side LoRA improve held-out end-to-end and semantic performance?"
+        },
+        "allowed_claim": {
+          "const": "Interface-feasibility, paired thinking-ablation, and non-thinking language-side LoRA pilot evidence inside this fixed four-configuration synthetic environment."
+        },
+        "forbidden_claims": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "model": {
-      "type": "object"
+      "type": "object",
+      "required": [
+        "model_id",
+        "revision",
+        "official_task",
+        "processor_loader",
+        "model_loader",
+        "precision",
+        "quantization",
+        "trust_remote_code",
+        "vision_encoder_trainable",
+        "vision_connector_trainable",
+        "embedding_trainable",
+        "output_head_trainable",
+        "fallback_model_allowed",
+        "processor_contract"
+      ],
+      "properties": {
+        "model_id": {
+          "const": "Qwen/Qwen3.5-9B"
+        },
+        "revision": {
+          "const": "c202236235762e1c871ad0ccb60c8ee5ba337b9a"
+        },
+        "official_task": {
+          "const": "image-text-to-text"
+        },
+        "processor_loader": {
+          "const": "transformers.AutoProcessor"
+        },
+        "model_loader": {
+          "const": "transformers.AutoModelForMultimodalLM"
+        },
+        "precision": {
+          "const": "bfloat16"
+        },
+        "quantization": {
+          "const": "none"
+        },
+        "trust_remote_code": {
+          "const": false
+        },
+        "vision_encoder_trainable": {
+          "const": false
+        },
+        "vision_connector_trainable": {
+          "const": false
+        },
+        "embedding_trainable": {
+          "const": false
+        },
+        "output_head_trainable": {
+          "const": false
+        },
+        "fallback_model_allowed": {
+          "const": false
+        },
+        "processor_contract": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
     },
     "task": {
       "type": "object"
@@ -78,7 +162,101 @@
       "type": "object"
     },
     "decoding": {
-      "type": "object"
+      "type": "object",
+      "required": [
+        "thinking_strategy",
+        "frozen_rule_inference_modes",
+        "visual_calibration_mode",
+        "oracle_gate_mode",
+        "lora_training_mode",
+        "lora_checkpoint_eval_mode",
+        "lora_final_eval_mode",
+        "do_sample",
+        "num_beams",
+        "max_new_tokens_by_task",
+        "reasoning_max_new_tokens_by_task",
+        "retry_count",
+        "batch_size",
+        "fresh_context_per_episode"
+      ],
+      "properties": {
+        "thinking_strategy": {
+          "const": "free_reasoning_then_finite_answer"
+        },
+        "frozen_rule_inference_modes": {
+          "const": [
+            "off",
+            "on"
+          ]
+        },
+        "visual_calibration_mode": {
+          "const": "off"
+        },
+        "oracle_gate_mode": {
+          "const": "on"
+        },
+        "lora_training_mode": {
+          "const": "off"
+        },
+        "lora_checkpoint_eval_mode": {
+          "const": "off"
+        },
+        "lora_final_eval_mode": {
+          "const": "off"
+        },
+        "do_sample": {
+          "const": false
+        },
+        "num_beams": {
+          "const": 1
+        },
+        "max_new_tokens_by_task": {
+          "type": "object",
+          "required": [
+            "rule_inference",
+            "perception",
+            "temporal",
+            "next_state"
+          ],
+          "properties": {
+            "rule_inference": {
+              "const": 64
+            },
+            "perception": {
+              "const": 160
+            },
+            "temporal": {
+              "const": 192
+            },
+            "next_state": {
+              "const": 96
+            }
+          },
+          "additionalProperties": false
+        },
+        "reasoning_max_new_tokens_by_task": {
+          "type": "object",
+          "required": [
+            "rule_inference"
+          ],
+          "properties": {
+            "rule_inference": {
+              "const": 2048
+            }
+          },
+          "additionalProperties": false
+        },
+        "retry_count": {
+          "const": 0
+        },
+        "batch_size": {
+          "const": 1
+        },
+        "fresh_context_per_episode": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
     },
     "gates": {
       "type": "object"
@@ -87,19 +265,329 @@
       "type": "object"
     },
     "controls": {
-      "type": "object"
+      "type": "object",
+      "required": [
+        "conditions"
+      ],
+      "properties": {
+        "conditions": {
+          "const": [
+            "normal_rgb",
+            "oracle_symbolic",
+            "blank_image",
+            "final_frame_only",
+            "action_shuffle",
+            "cross_episode"
+          ]
+        }
+      }
     },
     "probes": {
-      "type": "object"
+      "type": "object",
+      "required": [
+        "private_probe_scope",
+        "qwen_rule_use_scope"
+      ],
+      "properties": {
+        "private_probe_scope": {
+          "type": "object",
+          "required": [
+            "frozen_thinking_modes",
+            "include_all_registered_lora_seeds",
+            "lora_thinking_mode"
+          ],
+          "properties": {
+            "frozen_thinking_modes": {
+              "const": [
+                "off",
+                "on"
+              ]
+            },
+            "include_all_registered_lora_seeds": {
+              "const": true
+            },
+            "lora_thinking_mode": {
+              "const": "off"
+            }
+          },
+          "additionalProperties": false
+        },
+        "qwen_rule_use_scope": {
+          "type": "object",
+          "required": [
+            "frozen_thinking_modes",
+            "include_all_registered_lora_seeds",
+            "lora_thinking_mode"
+          ],
+          "properties": {
+            "frozen_thinking_modes": {
+              "const": [
+                "off"
+              ]
+            },
+            "include_all_registered_lora_seeds": {
+              "const": true
+            },
+            "lora_thinking_mode": {
+              "const": "off"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
     },
     "metrics": {
-      "type": "object"
+      "type": "object",
+      "required": [
+        "primary",
+        "fixed_final_denominator",
+        "thinking_ablation",
+        "frozen_signal",
+        "lora_gain",
+        "ceiling_effect_threshold"
+      ],
+      "properties": {
+        "primary": {
+          "const": "final_frozen_normal_rgb_thinking_on_minus_off_rule_exact_match"
+        },
+        "fixed_final_denominator": {
+          "const": 128
+        },
+        "thinking_ablation": {
+          "type": "object",
+          "required": [
+            "primary_contrast",
+            "paired_on_same_episode",
+            "report_both_arms_without_selection",
+            "minimum_mean_exact_gain",
+            "paired_bootstrap_lower_bound_must_exceed"
+          ],
+          "properties": {
+            "primary_contrast": {
+              "const": "frozen_normal_rgb_thinking_on_minus_off_rule_exact_match"
+            },
+            "paired_on_same_episode": {
+              "const": true
+            },
+            "report_both_arms_without_selection": {
+              "const": true
+            },
+            "minimum_mean_exact_gain": {
+              "const": 0.1
+            },
+            "paired_bootstrap_lower_bound_must_exceed": {
+              "const": 0.0
+            }
+          },
+          "additionalProperties": false
+        },
+        "frozen_signal": {
+          "type": "object",
+          "required": [
+            "minimum_exact_match",
+            "minimum_margin_over_strongest_causal_negative_control"
+          ],
+          "properties": {
+            "minimum_exact_match": {
+              "const": 0.5
+            },
+            "minimum_margin_over_strongest_causal_negative_control": {
+              "const": 0.15
+            }
+          },
+          "additionalProperties": false
+        },
+        "lora_gain": {
+          "type": "object",
+          "required": [
+            "baseline_thinking_mode",
+            "minimum_seeds_improving",
+            "minimum_mean_exact_gain",
+            "paired_bootstrap_lower_bound_must_exceed",
+            "minimum_margin_over_strongest_causal_negative_control",
+            "minimum_private_probe_episode_gain"
+          ],
+          "properties": {
+            "baseline_thinking_mode": {
+              "const": "off"
+            },
+            "minimum_seeds_improving": {
+              "const": 2
+            },
+            "minimum_mean_exact_gain": {
+              "const": 0.15
+            },
+            "paired_bootstrap_lower_bound_must_exceed": {
+              "const": 0.0
+            },
+            "minimum_margin_over_strongest_causal_negative_control": {
+              "const": 0.15
+            },
+            "minimum_private_probe_episode_gain": {
+              "const": 0.1
+            }
+          },
+          "additionalProperties": false
+        },
+        "ceiling_effect_threshold": {
+          "const": 0.85
+        }
+      },
+      "additionalProperties": false
     },
     "statistics": {
-      "type": "object"
+      "type": "object",
+      "required": [
+        "independent_unit",
+        "bootstrap_resampling_unit",
+        "bootstrap_replicates",
+        "bootstrap_seed",
+        "confidence_level",
+        "require_frozen_exact_interval",
+        "require_paired_control_margin_interval",
+        "training_seed_inference_scope"
+      ],
+      "properties": {
+        "independent_unit": {
+          "const": "scenario_group"
+        },
+        "bootstrap_resampling_unit": {
+          "const": "scenario_group"
+        },
+        "bootstrap_replicates": {
+          "const": 10000
+        },
+        "bootstrap_seed": {
+          "const": 2026072420
+        },
+        "confidence_level": {
+          "const": 0.95
+        },
+        "require_frozen_exact_interval": {
+          "const": true
+        },
+        "require_paired_control_margin_interval": {
+          "const": true
+        },
+        "training_seed_inference_scope": {
+          "const": "three_registered_pilot_runs_only"
+        }
+      },
+      "additionalProperties": false
     },
     "execution": {
-      "type": "object"
+      "type": "object",
+      "required": [
+        "formal_order",
+        "stage_a_must_precede_any_optimizer_step",
+        "continue_to_g5_regardless_of_stage_a_accuracy",
+        "stage_a_paired_mode_run_order",
+        "core_prediction_budget",
+        "formal_prediction_retry_allowed",
+        "overwrite_completed_stage_allowed",
+        "resume_requires_matching_release_signature"
+      ],
+      "properties": {
+        "formal_order": {
+          "const": [
+            "STATIC_CHECKS",
+            "SERVER_PREFLIGHT",
+            "MODEL_COMPATIBILITY",
+            "PREPARE_DATA",
+            "G0_G2",
+            "G3_G4",
+            "FREEZE_RELEASE",
+            "STAGE_A_FROZEN",
+            "G5",
+            "STAGE_B_LORA",
+            "FINAL_EVALUATION",
+            "REPORT"
+          ]
+        },
+        "stage_a_must_precede_any_optimizer_step": {
+          "const": true
+        },
+        "continue_to_g5_regardless_of_stage_a_accuracy": {
+          "const": true
+        },
+        "stage_a_paired_mode_run_order": {
+          "type": "object",
+          "required": [
+            "unit",
+            "group_size",
+            "paired_arms_adjacent",
+            "final_scenario_groups",
+            "balance",
+            "order_seed_source",
+            "order_seed"
+          ],
+          "properties": {
+            "unit": {
+              "const": "scenario_group_block"
+            },
+            "group_size": {
+              "const": 4
+            },
+            "paired_arms_adjacent": {
+              "const": true
+            },
+            "final_scenario_groups": {
+              "const": 32
+            },
+            "balance": {
+              "const": "exact_half_off_first_exact_half_on_first"
+            },
+            "order_seed_source": {
+              "const": "data.seeds.run_order"
+            },
+            "order_seed": {
+              "const": 2026072407
+            }
+          },
+          "additionalProperties": false
+        },
+        "core_prediction_budget": {
+          "type": "object",
+          "required": [
+            "unit",
+            "upper_bound",
+            "excludes",
+            "thinking_on_two_stage_counts_as_one_prediction",
+            "not_low_level_generate_call_count"
+          ],
+          "properties": {
+            "unit": {
+              "const": "top_level_prediction"
+            },
+            "upper_bound": {
+              "const": 6480
+            },
+            "excludes": {
+              "const": [
+                "MODEL_COMPATIBILITY",
+                "T20"
+              ]
+            },
+            "thinking_on_two_stage_counts_as_one_prediction": {
+              "const": true
+            },
+            "not_low_level_generate_call_count": {
+              "const": true
+            }
+          },
+          "additionalProperties": false
+        },
+        "formal_prediction_retry_allowed": {
+          "const": false
+        },
+        "overwrite_completed_stage_allowed": {
+          "const": false
+        },
+        "resume_requires_matching_release_signature": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

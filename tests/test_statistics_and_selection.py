@@ -22,7 +22,9 @@ from switchdoor_mvp.scoring import (
     PairedBootstrap,
     RuleScore,
     classify_results,
+    classify_thinking_ablation,
     paired_group_bootstrap_mean_candidate,
+    paired_seed_group_bootstrap_mean_candidate,
     select_checkpoint,
 )
 from switchdoor_mvp.training import (
@@ -81,15 +83,15 @@ def rule_score(
                     predicted_rule.door_response is gold_rule.door_response
                 ),
                 private_probe_correct=(
-                    20 if index < probe_episode_count else 0
+                    4 if index < probe_episode_count else 0
                 ),
-                private_probe_total=20,
+                private_probe_total=4,
                 private_probe_episode_success=index < probe_episode_count,
                 parse_error=None,
             )
         )
     exact_count = len(exact_indices)
-    probe_correct = probe_episode_count * 20
+    probe_correct = probe_episode_count * 4
     return RuleScore(
         condition=condition,
         seed=seed,
@@ -99,7 +101,7 @@ def rule_score(
         switch_mapping_correct=sum(row.switch_mapping_correct for row in rows),
         door_response_correct=sum(row.door_response_correct for row in rows),
         private_probe_correct=probe_correct,
-        private_probe_total=total * 20,
+        private_probe_total=total * 4,
         private_probe_episode_success_count=probe_episode_count,
         confusion=confusion,
         parser_errors={},
@@ -150,6 +152,156 @@ def controls(exact: float, *, seed: int | None) -> dict[str, RuleScore]:
     }
 
 
+class ThinkingAblationGateTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.protocol = protocol_copy()
+        statistics = self.protocol["statistics"]
+        self.bootstrap_fields = {
+            "confidence_level": float(statistics["confidence_level"]),
+            "replicates": int(statistics["bootstrap_replicates"]),
+            "seed": int(statistics["bootstrap_seed"]),
+            "groups": 32,
+        }
+
+    def bootstrap(
+        self,
+        observed: float,
+        *,
+        lower: float = 0.01,
+    ) -> PairedBootstrap:
+        return PairedBootstrap(
+            observed_difference=observed,
+            lower=lower,
+            upper=max(observed + 0.05, lower),
+            **self.bootstrap_fields,
+        )
+
+    def classify(
+        self,
+        *,
+        off: float = 0.45,
+        on: float = 0.60,
+        control: float = 0.40,
+        gain_lower: float = 0.01,
+        control_lower: float = 0.01,
+    ) -> dict:
+        return classify_thinking_ablation(
+            protocol=self.protocol,
+            off_exact_match=off,
+            on_exact_match=on,
+            strongest_negative_control_name="cross_episode",
+            strongest_negative_control_exact_match=control,
+            on_minus_off_bootstrap=self.bootstrap(
+                on - off,
+                lower=gain_lower,
+            ),
+            on_control_margin_bootstrap=self.bootstrap(
+                on - control,
+                lower=control_lower,
+            ),
+        )
+
+    def test_complete_preregistered_gate_passes(self) -> None:
+        result = self.classify()
+        self.assertTrue(result["signal"])
+        self.assertEqual(result["thinking_off_exact_match"], 0.45)
+        self.assertEqual(result["thinking_on_exact_match"], 0.60)
+        self.assertAlmostEqual(result["thinking_on_control_margin"], 0.20)
+        self.assertTrue(result["report_both_arms_without_selection"])
+
+    def test_each_preregistered_gate_fails_independently(self) -> None:
+        cases = {
+            "minimum_mean_gain": {
+                "off": 0.51,
+                "on": 0.60,
+            },
+            "strictly_positive_gain_interval": {
+                "gain_lower": 0.0,
+            },
+            "thinking_on_absolute_floor": {
+                "off": 0.30,
+                "on": 0.49,
+                "control": 0.20,
+            },
+            "minimum_negative_control_margin": {
+                "control": 0.46,
+            },
+            "strictly_positive_control_margin_interval": {
+                "control_lower": 0.0,
+            },
+        }
+        for gate, overrides in cases.items():
+            with self.subTest(gate=gate):
+                self.assertFalse(self.classify(**overrides)["signal"])
+
+    def test_bootstrap_contrasts_and_contract_are_bound_to_scores(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError,
+            "on-minus-off bootstrap does not match",
+        ):
+            classify_thinking_ablation(
+                protocol=self.protocol,
+                off_exact_match=0.45,
+                on_exact_match=0.60,
+                strongest_negative_control_name="cross_episode",
+                strongest_negative_control_exact_match=0.40,
+                on_minus_off_bootstrap=self.bootstrap(0.10),
+                on_control_margin_bootstrap=self.bootstrap(0.20),
+            )
+        wrong_contract = PairedBootstrap(
+            observed_difference=0.15,
+            lower=0.01,
+            upper=0.20,
+            confidence_level=0.95,
+            replicates=9_999,
+            seed=int(self.protocol["statistics"]["bootstrap_seed"]),
+            groups=32,
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "differs from the frozen contract",
+        ):
+            classify_thinking_ablation(
+                protocol=self.protocol,
+                off_exact_match=0.45,
+                on_exact_match=0.60,
+                strongest_negative_control_name="cross_episode",
+                strongest_negative_control_exact_match=0.40,
+                on_minus_off_bootstrap=wrong_contract,
+                on_control_margin_bootstrap=self.bootstrap(0.20),
+            )
+
+
+def with_partial_probe_hits(
+    score: RuleScore,
+    *,
+    fully_correct_episodes: int,
+) -> RuleScore:
+    """Keep episode success fixed while adding 1/4, 2/4, and 3/4 hits."""
+
+    rows: list[EpisodeRuleScore] = []
+    for index, row in enumerate(score.per_episode):
+        if index < fully_correct_episodes:
+            correct = row.private_probe_total
+            episode_success = True
+        else:
+            correct = (index - fully_correct_episodes) % 3 + 1
+            episode_success = False
+        rows.append(
+            replace(
+                row,
+                private_probe_correct=correct,
+                private_probe_episode_success=episode_success,
+            )
+        )
+    return replace(
+        score,
+        private_probe_correct=sum(row.private_probe_correct for row in rows),
+        private_probe_episode_success_count=fully_correct_episodes,
+        per_episode=tuple(rows),
+    )
+
+
 class BootstrapTests(unittest.TestCase):
     def test_mean_candidate_is_averaged_over_seeds_before_group_resampling(
         self,
@@ -182,7 +334,40 @@ class BootstrapTests(unittest.TestCase):
         )
         self.assertAlmostEqual(first.observed_difference, 0.25)
         self.assertEqual(first, second)
-        self.assertEqual(first.groups, 2)
+
+    def test_two_level_bootstrap_resamples_seed_and_group_without_fake_episodes(
+        self,
+    ) -> None:
+        baseline = {f"e{i}": 0 for i in range(8)}
+        groups = {f"e{i}": f"g{i // 2}" for i in range(8)}
+        candidates = (
+            {f"e{i}": int(i < 4) for i in range(8)},
+            {f"e{i}": int(i >= 4) for i in range(8)},
+            {f"e{i}": 1 for i in range(8)},
+        )
+        first = paired_seed_group_bootstrap_mean_candidate(
+            baseline=baseline,
+            candidates=candidates,
+            episode_to_group=groups,
+            replicates=1_000,
+            seed=17,
+            confidence_level=0.95,
+        )
+        second = paired_seed_group_bootstrap_mean_candidate(
+            baseline=baseline,
+            candidates=candidates,
+            episode_to_group=groups,
+            replicates=1_000,
+            seed=17,
+            confidence_level=0.95,
+        )
+        self.assertEqual(first, second)
+        self.assertEqual(first.training_seeds, 3)
+        self.assertEqual(first.groups, 4)
+        self.assertEqual(
+            first.resampling_levels,
+            ("training_seed", "scenario_group"),
+        )
 
 
 class ClassificationGateTests(unittest.TestCase):
@@ -249,8 +434,49 @@ class ClassificationGateTests(unittest.TestCase):
             65 / 384,
         )
         self.assertAlmostEqual(
-            result["lora"]["mean_private_probe_fraction_gain"],
+            result["lora"]["mean_private_probe_episode_success_gain"],
             17 / 128,
+        )
+        self.assertIn(
+            "not independent evidence",
+            result["lora"]["private_probe_episode_success_evidence_role"],
+        )
+
+    def test_partial_probe_hits_do_not_satisfy_episode_success_gate(self) -> None:
+        fully_correct = self.frozen.private_probe_episode_success_count
+        partial_lora = tuple(
+            with_partial_probe_hits(
+                score,
+                fully_correct_episodes=fully_correct,
+            )
+            for score in self.lora
+        )
+        for score in partial_lora:
+            with self.subTest(seed=score.seed):
+                self.assertGreater(
+                    score.private_probe_accuracy
+                    - self.frozen.private_probe_accuracy,
+                    0.10,
+                )
+                self.assertEqual(
+                    score.private_probe_episode_success
+                    - self.frozen.private_probe_episode_success,
+                    0.0,
+                )
+
+        result = self.classify(lora=partial_lora)
+        self.assertFalse(result["lora_signal"])
+        self.assertEqual(
+            result["lora"]["private_probe_episode_success_gains_by_seed"],
+            [0.0, 0.0, 0.0],
+        )
+        self.assertEqual(
+            result["lora"]["mean_private_probe_episode_success_gain"],
+            0.0,
+        )
+        self.assertNotIn(
+            "mean_private_probe_fraction_gain",
+            result["lora"],
         )
 
     def test_bootstrap_control_margin_and_probe_gain_each_fail_closed(self) -> None:
@@ -317,7 +543,7 @@ class ClassificationGateTests(unittest.TestCase):
             )
             for score in self.lora
         )
-        with self.subTest(gate="mean-private-probe-fraction-gain"):
+        with self.subTest(gate="mean-private-probe-episode-success-gain"):
             self.assertFalse(
                 self.classify(lora=low_probe_lora)["lora_signal"]
             )

@@ -2,5 +2,12 @@ Apply the explicitly supplied Switch-Door rule to the supplied symbolic state an
 one action. INTERACT affects only the switch under the agent. Movement blocked by
 a wall or closed door is a no-op.
 
-Return only the next state JSON with agent row and column, red_door and blue_door
-as "open" or "closed", and terminated as true or false. Do not explain.
+The supplied Before state stores door values under doors.red and doors.blue. In
+the output, write those next-state values under the flat keys red_door and
+blue_door.
+
+Return exactly one JSON object. Its top-level keys, in this order, must be agent,
+red_door, blue_door, and terminated. The agent object must contain exactly row
+and col, in that order. Agent row and col must be integers from 0 through 6;
+each door must be "open" or "closed"; terminated must be true or false. Do not
+add Markdown, comments, extra keys, or explanation.

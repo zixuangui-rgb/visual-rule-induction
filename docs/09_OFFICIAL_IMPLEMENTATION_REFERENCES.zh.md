@@ -1,19 +1,19 @@
 # 官方实现依据与服务器兼容性检查
 
-> 核对日期：2026-07-24
+> 核对日期：2026-07-27
 > 用途：给服务器 Claude Code 提供“哪些接口来自官方资料、哪些必须在目标环境现场验证”的最小证据链。本文不是依赖版本锁；正式版本与文件身份由服务器预检和 release lock 记录。
 
-## 1. Qwen3.5-2B 的正式身份
+## 1. Qwen3.5-9B 的正式身份
 
 本实验固定使用：
 
 ```text
-model_id: Qwen/Qwen3.5-2B
-revision: 15852e8c16360a2fea060d615a32b45270f8a8fc
+model_id: Qwen/Qwen3.5-9B
+revision: c202236235762e1c871ad0ccb60c8ee5ba337b9a
 ```
 
 官方模型页把该 checkpoint 标记为 `Image-Text-to-Text`，模型概览写明它是带
-Vision Encoder 的因果语言模型，语言模型参数量为 2B。官方 Transformers 示例
+Vision Encoder 的因果语言模型，语言模型参数量为 9B。官方 Transformers 示例
 使用：
 
 ```python
@@ -26,8 +26,8 @@ return_dict=True, return_tensors="pt")`，再把得到的多模态张量传给
 
 官方链接：
 
-- [Qwen/Qwen3.5-2B 模型页](https://huggingface.co/Qwen/Qwen3.5-2B)
-- [本实验固定 revision 的文件页](https://huggingface.co/Qwen/Qwen3.5-2B/tree/15852e8c16360a2fea060d615a32b45270f8a8fc)
+- [Qwen/Qwen3.5-9B 模型页](https://huggingface.co/Qwen/Qwen3.5-9B)
+- [本实验固定 revision 的文件页](https://huggingface.co/Qwen/Qwen3.5-9B/tree/c202236235762e1c871ad0ccb60c8ee5ba337b9a)
 
 这只证明官方仓库在该 revision 上存在相应配置和权重，不证明服务器当前缓存
 完整，也不证明任意已安装版本的 Transformers 都兼容。`model-locks` 必须解析
@@ -56,19 +56,35 @@ block 被静默缩成一张图时，仅凭非空 `pixel_values` 仍会产生假�
 该要求只适用于消息中实际含图片的请求；Oracle-symbolic 等纯文本请求没有
 视觉张量是正常行为，不能因此失败。
 
+Qwen3.5 视觉模型还要求与 `input_ids` 等长的 `mm_token_type_ids` 来区分文本、
+图像和视频。Transformers 自回归生成在追加纯文本 token 时为该张量追加 0。
+本实验的两阶段 thinking continuation 必须复现这一语义，并对形状不匹配或
+未知的 prompt-aligned 张量 fail closed：
+
+- [Qwen3.5 模型接口](https://huggingface.co/docs/transformers/model_doc/qwen3_5)
+- [Transformers generation 更新逻辑](https://github.com/huggingface/transformers/blob/main/src/transformers/generation/utils.py)
+
 正式输入仍须满足：
 
 - 图片按 history 时间顺序出现；
 - 每两个相邻 frame 之间只有协议中的一个 action；
 - renderer 的 448×448 PNG 在进入 Processor 以前不由本项目预缩放；
 - `add_generation_prompt=true`；
-- non-thinking；
+- G3/G3T 和全部 LoRA 路径使用 hard-switch non-thinking；
+- G4 与 Stage A thinking-on 臂使用 hard-switch thinking；
 - 不截断；
 - `padding=longest`；
 - 不 packing；
 - 每条 episode 使用全新上下文。
 
 ## 3. 为什么不在本地猜死 Transformers/Torch 版本
+
+Qwen3.5-9B 官方模型卡说明模型默认会产生 `<think>…</think>`，并通过
+`chat_template_kwargs={"enable_thinking": false}` 提供 hard-switch
+non-thinking；同时官方给出了 sampling 推荐。当前 v3 为隔离 hard switch，
+两臂刻意固定 greedy、零 retry。Thinking-on 先生成到 `</think>`，然后沿
+同一自回归前缀进入四候选答案约束。该选择只支持 fixed-decoder 因果比较，
+不支持“官方最佳采样性能”声明。
 
 Qwen 官方模型页当前明确提示 Qwen3.5 需要较新的 Transformers 实现，并同时
 提示安装 torchvision 与 Pillow。另一方面，PyTorch/TorchVision 构建必须与
@@ -119,18 +135,19 @@ target lock hash、checkpoint tree hash 和重载结果。
 4. 多图按给定顺序产生视觉张量，图片数与请求一致；
 5. 图片—动作交错请求可完成一次 BF16 forward/generation，并实际覆盖协议
    最大 history：8 个 action、9 张 448×448 frame；
-6. non-thinking 严格 JSON smoke；
-7. 输入和 SFT target 超长时 fail closed，而不是静默截断；
-8. LoRA target discovery、一次性注入和 trainable 参数审计；
-9. 一次性注入进程销毁后，Stage A 从磁盘重载得到 adapter=0、
+6. hard-switch non-thinking 严格 JSON smoke；
+7. hard-switch thinking 能闭合 `</think>` 并沿同一前缀输出合法有限候选；
+8. 输入和 SFT target 超长时 fail closed，而不是静默截断；
+9. LoRA target discovery、一次性注入和 trainable 参数审计；
+10. 一次性注入进程销毁后，Stage A 从磁盘重载得到 adapter=0、
    trainable=0 的 base；
-10. 实际 Python、Torch、CUDA、Transformers、PEFT、Accelerate、
+11. 实际 Python、Torch、CUDA、Transformers、PEFT、Accelerate、
     Safetensors、TorchVision 和 Pillow 版本。
-11. 稳定 environment lock：依赖、Torch/CUDA/driver、BF16、GPU 能力、
+12. 稳定 environment lock：依赖、Torch/CUDA/driver、BF16、GPU 能力、
     runtime 配置和 formal-offline；节点 UUID/GPU 逻辑编号只留在原始
     preflight 证据，不用于阻止能力等价节点。
-12. G3/G4 backend identity：精确 model ID/revision 的 Hugging Face clean
-    base，无 adapter、无 trainable 参数、无 LoRA tensor。
+13. G3/G3T/G4 backend identity：精确 model ID/revision 的 Hugging Face clean
+    base，无 adapter、无 trainable 参数、无 LoRA tensor；G3/G3T 为 off，G4 为 on。
 
 任何一项缺失时，状态应是 `BLOCKED`，不能把“模型能 import”替代为
 “正式多图输入合同已通过”。

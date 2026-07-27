@@ -3,18 +3,15 @@
 这个目录只保留说明文件。正式 Switch-Door 数据应在服务器上根据冻结的
 `config/protocol.json` 和 release code 生成，不提交 Git。
 
-开发机曾用当前代码快照做过两次正式规模的临时生成验收，两次 semantic
-SHA-256 都是
-`a6902c4b47a4b988bc8776a846c8f4e1658a28ce0793392bd1042abf67ee1b8e`，
-artifact manifest SHA-256 都是
-`c621bcff2931447183a1c78998ade62de5e2b9098c80c8602830ebd6748555da`。
-这些临时目录没有放入本包，也不是服务器 release；服务器必须重新生成或对
-自身已存在的唯一候选 tree 做全量审计，不能只对照这两个 hash 就跳过步骤。
+开发机历史生成的 v1/v2 semantic 和 artifact hash 只保留在带版本边界的
+历史审计文档中。它们不是当前 v3 的服务器 release，也不能作为复用 prepared
+tree 的充分条件。服务器必须根据收到的精确 checkout 重新生成，或对自身
+已存在的唯一候选 tree 做完整 scientific-input binding 和 prepared audit。
 
 推荐形式：
 
 ```text
-prepared/switchdoor-v1-<semantic_hash_prefix>/
+prepared/switchdoor-v2-<semantic_hash_prefix>/
 ├── locks/
 ├── public/
 ├── trainer_only/
@@ -24,7 +21,12 @@ prepared/switchdoor-v1-<semantic_hash_prefix>/
 └── manifests/
 ```
 
-目录名是 `dataset_id`，由数据语义 hash 推导。它不等于 formal
+`switchdoor-v2-*` 是当前实现沿用的 prepared data artifact
+schema/dataset-ID 前缀，不是当前科学协议版本。唯一有效的当前协议是
+`qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3`；不能因为 prepared
+目录名含 `v2` 就复用历史 v2 release、prediction、attestation 或 checkpoint。
+
+目录名是 `dataset_id`，由数据语义 hash 推导。它也不等于 formal
 `release_signature`：formal signature 还要等模型/Processor interface、
 LoRA target lock、Prompt/Schema、prepared manifests、environment/
 compatibility evidence、adapter/helper 源码和 preparation-phase receipt

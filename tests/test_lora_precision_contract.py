@@ -19,6 +19,10 @@ from switchdoor_mvp.model_backend import (
     validate_locked_lora_trainable_contract,
 )
 from switchdoor_mvp.training import inject_locked_lora
+from switchdoor_mvp.training import (
+    _enable_gradient_checkpointing_with_input_grads,
+    _optimizer_step_with_gradient_contract,
+)
 
 
 TARGET = "language_model.layers.0.self_attn.q_proj"
@@ -35,6 +39,7 @@ class _Parameter:
         self.shape = shape
         self.dtype = dtype
         self.requires_grad = requires_grad
+        self.grad = None
 
     def numel(self) -> int:
         result = 1
@@ -75,6 +80,66 @@ class _Model:
     def eval(self) -> "_Model":
         self.training = False
         return self
+
+
+class _FiniteTensor:
+    def __init__(self, finite: bool = True) -> None:
+        self.finite = finite
+
+
+class _FiniteResult:
+    def __init__(self, value: bool) -> None:
+        self.value = value
+
+    def all(self) -> "_FiniteResult":
+        return self
+
+    def item(self) -> bool:
+        return self.value
+
+
+def _fake_torch(events: list[str]) -> SimpleNamespace:
+    def clip_grad_norm_(parameters, *, max_norm):
+        self_parameters = list(parameters)
+        if not self_parameters or max_norm <= 0:
+            raise AssertionError("invalid clipping invocation")
+        events.append("clip")
+
+    return SimpleNamespace(
+        isfinite=lambda tensor: _FiniteResult(tensor.finite),
+        nn=SimpleNamespace(
+            utils=SimpleNamespace(clip_grad_norm_=clip_grad_norm_)
+        ),
+    )
+
+
+class _Optimizer:
+    def __init__(
+        self,
+        events: list[str],
+        *,
+        poison_after_step: _Parameter | None = None,
+    ) -> None:
+        self.events = events
+        self.poison_after_step = poison_after_step
+
+    def step(self) -> None:
+        self.events.append("optimizer")
+        if self.poison_after_step is not None:
+            self.poison_after_step.grad = _FiniteTensor(False)
+
+    def zero_grad(self, *, set_to_none: bool) -> None:
+        if set_to_none is not True:
+            raise AssertionError("zero_grad must use set_to_none=True")
+        self.events.append("zero")
+
+
+class _Scheduler:
+    def __init__(self, events: list[str]) -> None:
+        self.events = events
+
+    def step(self) -> None:
+        self.events.append("scheduler")
 
 
 class LoraPrecisionContractTests(unittest.TestCase):
@@ -239,6 +304,94 @@ class LoraPrecisionContractTests(unittest.TestCase):
                 "autocast_adapter_dtype": False,
             },
         )
+
+    def test_checkpointing_explicitly_enables_input_gradients(self) -> None:
+        calls: list[str] = []
+
+        class _CheckpointModel:
+            def __init__(self) -> None:
+                self.config = SimpleNamespace(use_cache=True)
+
+            def gradient_checkpointing_enable(self) -> None:
+                calls.append("checkpointing")
+
+            def enable_input_require_grads(self) -> None:
+                calls.append("input_grads")
+
+        model = _CheckpointModel()
+        _enable_gradient_checkpointing_with_input_grads(model)
+        self.assertEqual(calls, ["checkpointing", "input_grads"])
+        self.assertFalse(model.config.use_cache)
+
+    def test_checkpointing_rejects_missing_input_gradient_support(self) -> None:
+        model = SimpleNamespace(
+            gradient_checkpointing_enable=lambda: None,
+            config=SimpleNamespace(use_cache=True),
+        )
+        with self.assertRaisesRegex(
+            BackendError,
+            "enable_input_require_grads",
+        ):
+            _enable_gradient_checkpointing_with_input_grads(model)
+        self.assertTrue(model.config.use_cache)
+
+    def test_optimizer_step_checks_gradients_before_and_after_update(self) -> None:
+        events: list[str] = []
+        parameter = _Parameter((2, 2), requires_grad=True)
+        parameter.grad = _FiniteTensor()
+        _optimizer_step_with_gradient_contract(
+            torch=_fake_torch(events),
+            optimizer=_Optimizer(events),
+            scheduler=_Scheduler(events),
+            trainable_named_parameters=(("lora_A.weight", parameter),),
+            max_grad_norm=1.0,
+            step=1,
+        )
+        self.assertEqual(events, ["clip", "optimizer", "scheduler", "zero"])
+
+    def test_optimizer_step_rejects_missing_gradient_before_update(self) -> None:
+        events: list[str] = []
+        parameter = _Parameter((2, 2), requires_grad=True)
+        with self.assertRaisesRegex(BackendError, "missing=lora_A.weight"):
+            _optimizer_step_with_gradient_contract(
+                torch=_fake_torch(events),
+                optimizer=_Optimizer(events),
+                scheduler=_Scheduler(events),
+                trainable_named_parameters=(("lora_A.weight", parameter),),
+                max_grad_norm=1.0,
+                step=1,
+            )
+        self.assertEqual(events, [])
+
+    def test_optimizer_step_rejects_non_finite_gradient_before_update(self) -> None:
+        events: list[str] = []
+        parameter = _Parameter((2, 2), requires_grad=True)
+        parameter.grad = _FiniteTensor(False)
+        with self.assertRaisesRegex(BackendError, "non_finite=lora_A.weight"):
+            _optimizer_step_with_gradient_contract(
+                torch=_fake_torch(events),
+                optimizer=_Optimizer(events),
+                scheduler=_Scheduler(events),
+                trainable_named_parameters=(("lora_A.weight", parameter),),
+                max_grad_norm=1.0,
+                step=1,
+            )
+        self.assertEqual(events, [])
+
+    def test_optimizer_step_rejects_non_finite_gradient_after_update(self) -> None:
+        events: list[str] = []
+        parameter = _Parameter((2, 2), requires_grad=True)
+        parameter.grad = _FiniteTensor()
+        with self.assertRaisesRegex(BackendError, "after optimizer.step"):
+            _optimizer_step_with_gradient_contract(
+                torch=_fake_torch(events),
+                optimizer=_Optimizer(events, poison_after_step=parameter),
+                scheduler=_Scheduler(events),
+                trainable_named_parameters=(("lora_B.weight", parameter),),
+                max_grad_norm=1.0,
+                step=2,
+            )
+        self.assertEqual(events, ["clip", "optimizer"])
 
 
 if __name__ == "__main__":

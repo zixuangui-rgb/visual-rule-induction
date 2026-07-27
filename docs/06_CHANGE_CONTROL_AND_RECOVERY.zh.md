@@ -27,7 +27,9 @@
 4. 保存环境锁；
 5. 继续同一 protocol。
 
-只有 `server.schema.json` 的封闭白名单字段可以这样处理。当前 v1 collator 实际只支持 `micro_batch_size=1`；其他拆分不是改配置即可生效，必须先实现并测试等价 collator。
+只有 `server.schema.json` 的封闭白名单字段可以这样处理。当前 v3 审计
+collator 实际只支持 `micro_batch_size=1`；其他拆分不是改配置即可生效，
+必须先实现并测试等价 collator。
 
 ### 2.2 IMPLEMENTATION_BUG
 
@@ -68,7 +70,8 @@
 - 允许 retry；
 - 先训练后裸测。
 
-处理方法：停止，写 `PROPOSED_PROTOCOL_V2.md`，等待明确审批。原 v1 不得被就地覆盖。
+处理方法：停止，写 `PROPOSED_PROTOCOL_V4.md`，等待明确审批。当前
+`qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3` 不得被就地覆盖。
 
 ## 3. 真值源与交叉验证
 
@@ -96,7 +99,7 @@ Release signature 至少绑定：
 - 默认 `reference_adapter.py`，以及任何经过审批的环境 wrapper/helper 源文件。
 - `SERVER_PREFLIGHT` 生成的稳定 environment lock；
 - 最大 9-frame compatibility report；
-- G0–G4 原始 evidence 与重算 attestation；
+- G0–G4（含 G3T）原始 evidence 与重算 attestation；
 - preparation phase root/signature 和 FREEZE 前 receipts 的 binding。
 
 Git commit/dirty 状态（若可得）写入 run manifest 作为审计元数据，不属于
@@ -117,7 +120,7 @@ helper 绝对路径和 SHA-256 的现场复核。这样被替换的自定义 Pyt
 ```json
 {
   "schema_version": 2,
-  "protocol_id": "qwen35-2b-switchdoor-rgb-lora-v1",
+  "protocol_id": "qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3",
   "stage": "STAGE_A_FROZEN",
   "status": "COMPLETED",
   "release_signature": "...",
@@ -208,7 +211,15 @@ overlay，使用因此变化的 preparation signature 从 `SERVER_PREFLIGHT` 新
 
 ### 7.2 Stage A 中断
 
-正式 request 零 retry。若进程在部分 final 后崩溃，不得静默只补剩余请求并称为无偏的一次运行。保留部分输出，登记 protocol deviation。由负责人决定：
+reasoning 未闭合、耗尽预算或有限答案无效是已预注册的模型输出失败，不属于
+Stage A 中断：原始失败输出保存在诊断元数据中，评分字段强制为空；它们必须
+生成固定分母内的错误行并继续，仍为零 retry。
+
+若 CUDA/OOM、Processor/张量合同、模型资产、进程崩溃等基础设施问题发生在
+部分 final 后，不得把它们记成模型答错，也不得静默只补剩余请求并称为无偏的
+一次运行。每个已经完整结束的四 episode arm 都有独立、原子、append-only
+journal；journal 仅供核查，明确不能评分或 resume。保留 partial attempt，
+登记 blocker/protocol deviation。由负责人决定：
 
 - 整个 Stage A 在新 run/release 上重新开始；或
 - 终止并报告固定分母失败。
@@ -225,7 +236,7 @@ base、固定 seed、相同 16 条和相同数据顺序从 step 0 重跑完整 s
 
 ### 7.4 Stage B 训练中断
 
-当前 v1 不实现 optimizer/scheduler/RNG 的 step-level resume。若是审计确认
+当前 v3 不实现 optimizer/scheduler/RNG 的 step-level resume。若是审计确认
 的可恢复环境中断，受影响 seed 必须从相同 base、seed、数据顺序和 step 0
 重跑；新输出写入新的 immutable attempt 目录，保留旧 partial artifacts。
 已完成并有有效 receipt 的整个 stage 不得重跑或覆盖。
@@ -273,7 +284,7 @@ BLOCKER_REPORT.md
 - 是否执行过 optimizer step；
 - 对科学协议的潜在影响；
 - 最小修复方案；
-- 是否需要 v2 审批；
+- 是否需要把当前 v3 判为 protocol deviation，或另行申请 v4 协议审批；
 - 保留的 artifact 路径和 hash。
 
 不得在 blocker 中泄露 secret/token。

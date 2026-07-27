@@ -58,6 +58,7 @@ from .orchestrator import (
 )
 from .protocol import (
     experiment_root,
+    generation_budget,
     load_protocol,
     load_server_config,
     validate_protocol,
@@ -390,6 +391,7 @@ def command_build_gate_attestation(args: argparse.Namespace) -> int:
         prepared_root=args.release.resolve(strict=True),
         model_lock_dir=args.model_lock_dir.resolve(strict=True),
         g3_predictions_path=args.g3_predictions.resolve(strict=True),
+        g3t_predictions_path=args.g3t_predictions.resolve(strict=True),
         g4_calibration_predictions_path=(
             args.g4_calibration_predictions.resolve(strict=True)
         ),
@@ -416,6 +418,7 @@ def _validate_gate_attestation(
     protocol_path: Path,
     prepared: Path,
     model_lock_dir: Path,
+    allow_test_backend: bool = False,
 ) -> dict[str, Path]:
     """Validate G0-G4 metrics and bind their underlying evidence files."""
 
@@ -427,7 +430,7 @@ def _validate_gate_attestation(
         "dataset",
         "model_locks",
         "gates",
-    } or value["schema_version"] != 1:
+    } or value["schema_version"] != 2:
         raise ValueError("G0-G4 attestation schema changed")
     if (
         value["protocol_id"] != protocol["protocol_id"]
@@ -462,6 +465,8 @@ def _validate_gate_attestation(
         protocol=protocol,
         prepared_root=prepared.resolve(strict=True),
         attestation_path=path.resolve(strict=True),
+        model_lock_dir=model_lock_dir.resolve(strict=True),
+        allow_test_backend=allow_test_backend,
     )
     if recomputed.recomputed_report.get("status") != "PASS":
         raise ValueError("independent G0-G4 recomputation did not pass")
@@ -624,6 +629,10 @@ def command_evaluate_rgb(args: argparse.Namespace) -> int:
     runtime = server["runtime"]
     adapter = args.adapter.resolve() if args.adapter else None
     if adapter is not None:
+        if args.thinking_mode != protocol["decoding"]["lora_final_eval_mode"]:
+            raise ValueError(
+                "adapter evaluation must use the protocol-locked LoRA final mode"
+            )
         if args.selected_checkpoints_manifest is None or args.target_lock is None:
             raise ValueError(
                 "adapter evaluation requires --selected-checkpoints-manifest "
@@ -642,6 +651,10 @@ def command_evaluate_rgb(args: argparse.Namespace) -> int:
             )
     elif args.selected_checkpoints_manifest is not None or args.target_lock is not None:
         raise ValueError("selected checkpoint arguments require --adapter")
+    elif args.thinking_mode not in set(
+        protocol["decoding"]["frozen_rule_inference_modes"]
+    ):
+        raise ValueError("frozen evaluation thinking mode is not registered")
     backend = HuggingFaceQwenBackend.load(
         protocol=protocol,
         cache_dir=paths["model_cache_dir"],
@@ -672,6 +685,7 @@ def command_evaluate_rgb(args: argparse.Namespace) -> int:
         output_path=args.output.resolve(),
         condition=args.condition,
         seed=args.seed,
+        thinking_mode=args.thinking_mode,
     )
     _print_json(
         {
@@ -728,7 +742,7 @@ def command_mock_smoke(args: argparse.Namespace) -> int:
             manifest,
             [
                 {
-                    "schema_version": "switchdoor-rgb-v1",
+                    "schema_version": "switchdoor-rgb-v2",
                     "episode_id": "opaque-smoke",
                     "input": {
                         "frame_paths": ["frames/opaque.png"],
@@ -753,7 +767,7 @@ def command_mock_smoke(args: argparse.Namespace) -> int:
                     "content": [{"type": "text", "text": "Mock wiring fixture"}],
                 },
             ),
-            max_new_tokens=int(protocol["decoding"]["max_new_tokens"]),
+            max_new_tokens=generation_budget(protocol, "rule_inference"),
         )
         generated = backend.generate(request)
         parsed = parse_rule_completion(generated.raw_text)
@@ -1081,7 +1095,7 @@ def command_resolve_blocker(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="switchdoor-mvp",
-        description="Auditable Qwen3.5-2B Switch-Door RGB/LoRA experiment",
+        description="Auditable Qwen3.5-9B Switch-Door thinking/LoRA experiment",
     )
     parser.add_argument(
         "--protocol",
@@ -1106,6 +1120,7 @@ def build_parser() -> argparse.ArgumentParser:
     gate_report.add_argument("--release", type=Path, required=True)
     gate_report.add_argument("--model-lock-dir", type=Path, required=True)
     gate_report.add_argument("--g3-predictions", type=Path, required=True)
+    gate_report.add_argument("--g3t-predictions", type=Path, required=True)
     gate_report.add_argument(
         "--g4-calibration-predictions",
         type=Path,
@@ -1133,6 +1148,12 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--prompt", type=Path, required=True)
     evaluate.add_argument("--output", type=Path, required=True)
     evaluate.add_argument("--condition", required=True)
+    evaluate.add_argument(
+        "--thinking-mode",
+        choices=("off", "on"),
+        required=True,
+        help="official Qwen chat-template hard switch; part of request identity",
+    )
     evaluate.add_argument("--seed", type=int)
     evaluate.add_argument("--adapter", type=Path)
     evaluate.add_argument("--processor-lock", type=Path, required=True)

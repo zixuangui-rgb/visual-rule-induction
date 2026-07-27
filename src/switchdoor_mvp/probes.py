@@ -4,23 +4,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
-import random
 from itertools import combinations
 from typing import Iterable, Mapping
 
 from .contracts import (
-    ACTION_DELTA,
     ALL_RULES,
+    TRANSITION_INPUT_SCHEMA_VERSION,
     Action,
     Color,
     Episode,
-    Position,
     RuleConfig,
     WorldSpec,
     WorldState,
 )
 from .protocol import canonical_json_bytes
-from .world import state_signature, step
+from .world import reachable_states, step
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +82,7 @@ def transition_input_signature(
     return hashlib.sha256(
         canonical_json_bytes(
             {
-                "schema_version": "switchdoor-transition-input-v1",
+                "schema_version": TRANSITION_INPUT_SCHEMA_VERSION,
                 "world_spec": spec.to_dict(),
                 "before_state": before.to_dict(),
                 "action": action.value,
@@ -104,40 +102,6 @@ def visible_transition_input_signatures(episode: Episode) -> frozenset[str]:
     )
 
 
-def _movement_before_actions(
-    spec: WorldSpec,
-    *,
-    seed: int,
-) -> list[tuple[WorldState, Action]]:
-    candidates: list[tuple[WorldState, Action]] = []
-    for row in range(1, 6):
-        for col in range(1, 6):
-            position = Position(row, col)
-            if position in spec.walls or spec.door_at(position) is not None:
-                continue
-            for action in ACTION_DELTA:
-                candidates.append(
-                    (
-                        WorldState(
-                            agent=position,
-                            red_door_open=True,
-                            blue_door_open=True,
-                        ),
-                        action,
-                    )
-                )
-    random.Random(seed).shuffle(candidates)
-    unique: list[tuple[WorldState, Action]] = []
-    seen: set[tuple[object, ...]] = set()
-    for before, action in candidates:
-        key = (*state_signature(before), action.value)
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append((before, action))
-    return unique
-
-
 def build_private_probes(
     episode: Episode,
     protocol: Mapping[str, object],
@@ -155,36 +119,75 @@ def build_private_probes(
     episode_id = episode.episode_id
     visible = visible_transition_input_signatures(episode)
     expected_count = int(probe_settings["private_probes_per_episode"])
-    raw: list[tuple[WorldState, Action, tuple[str, ...]]] = []
+    if expected_count != 4:
+        raise ValueError("v2 private rule probe panel must contain exactly four probes")
+    reachable = reachable_states(spec, rule)
+    candidates: list[tuple[WorldState, Action, tuple[str, ...]]] = []
     seen: set[str] = set()
-    interaction_candidates = (
-        (
-            before,
-            Action.INTERACT,
-            ("switch_mapping", "door_response"),
-        )
-        for before in _interaction_before_states(spec)
-    )
-    movement_candidates = (
-        (before, action, ("executor_movement",))
-        for before, action in _movement_before_actions(
-            spec,
-            seed=seed + int(episode_id[-8:], 16),
-        )
-    )
-    for before, action, diagnoses in (*interaction_candidates, *movement_candidates):
+    for before in _interaction_before_states(spec):
+        action = Action.INTERACT
         signature = transition_input_signature(spec, before, action)
-        if signature in visible or signature in seen:
+        outputs = {step(spec, before, action, candidate) for candidate in ALL_RULES}
+        if (
+            before not in reachable
+            or before.terminated
+            or before.agent == spec.goal
+            or spec.switch_at(before.agent) is None
+            or len(outputs) <= 1
+            or signature in visible
+            or signature in seen
+        ):
             continue
         seen.add(signature)
-        raw.append((before, action, diagnoses))
-        if len(raw) == expected_count:
-            break
-    if len(raw) != expected_count:
-        raise AssertionError(
-            "novel probe generator produced "
-            f"{len(raw)}, expected {expected_count}"
+        candidates.append(
+            (before, action, ("switch_mapping", "door_response"))
         )
+    if len(candidates) < expected_count:
+        raise AssertionError(
+            "reachable rule-sensitive probe generator produced "
+            f"{len(candidates)}, expected at least {expected_count}"
+        )
+
+    minimum_separation = int(probe_settings["minimum_pairwise_rule_separation"])
+    maximum_wrong_correct = int(probe_settings["maximum_wrong_rule_correct"])
+
+    def subset_quality(
+        subset: tuple[tuple[WorldState, Action, tuple[str, ...]], ...],
+    ) -> tuple[int, int, int, tuple[str, ...]]:
+        pairwise = [
+            sum(
+                step(spec, before, action, left)
+                != step(spec, before, action, right)
+                for before, action, _ in subset
+            )
+            for left, right in combinations(ALL_RULES, 2)
+        ]
+        wrong_correct = [
+            sum(
+                step(spec, before, action, candidate)
+                == step(spec, before, action, rule)
+                for before, action, _ in subset
+            )
+            for candidate in ALL_RULES
+            if candidate != rule
+        ]
+        signatures = tuple(
+            sorted(
+                transition_input_signature(spec, before, action)
+                for before, action, _ in subset
+            )
+        )
+        return (
+            min(pairwise),
+            -max(wrong_correct),
+            sum(pairwise),
+            tuple(reversed(signatures)),
+        )
+
+    raw = max(combinations(candidates, expected_count), key=subset_quality)
+    quality = subset_quality(raw)
+    if quality[0] < minimum_separation or -quality[1] > maximum_wrong_correct:
+        raise AssertionError("no private-probe subset satisfies the v2 separation gate")
     probes = tuple(
         PrivateProbe(
             probe_id=_probe_id(episode_id, index, seed),
@@ -206,6 +209,19 @@ def build_private_probes(
     if set(signatures) & visible:
         raise AssertionError("private probes overlap the visible episode history")
     for probe in probes:
+        if probe.before not in reachable:
+            raise AssertionError("private probe before-state is not reachable")
+        if probe.action is not Action.INTERACT:
+            raise AssertionError("private rule probe must use INTERACT")
+        if spec.switch_at(probe.before.agent) is None:
+            raise AssertionError("private rule probe is not on a switch")
+        if len(
+            {
+                step(spec, probe.before, probe.action, candidate)
+                for candidate in ALL_RULES
+            }
+        ) <= 1:
+            raise AssertionError("private probe transition is rule-insensitive")
         if step(spec, probe.before, probe.action, rule) != probe.expected_after:
             raise AssertionError("private probe gold executor output is inconsistent")
     if not probes_detect_every_wrong_rule(spec, rule, probes):
@@ -228,6 +244,13 @@ def build_private_probes(
             raise AssertionError(
                 "novel interaction probes do not reject every wrong rule"
             )
+        correct = sum(
+            step(spec, probe.before, probe.action, wrong_rule)
+            == probe.expected_after
+            for probe in probes
+        )
+        if correct > maximum_wrong_correct:
+            raise AssertionError("wrong rule scores above the v2 private-probe ceiling")
     return probes
 
 

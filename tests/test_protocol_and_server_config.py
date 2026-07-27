@@ -18,7 +18,9 @@ from switchdoor_mvp.cli import (
 )
 from switchdoor_mvp.protocol import (
     IMPLEMENTATION_SCOPE,
+    generation_budget,
     load_protocol,
+    reasoning_generation_budget,
     scientific_contract_sha256,
     validate_protocol,
     validate_provenance,
@@ -42,12 +44,32 @@ class ProtocolContractTests(unittest.TestCase):
         cursor[path[-1]] = value
         with self.subTest(path=".".join(path), value=value):
             with self.assertRaises((TypeError, ValueError)):
-                validate_protocol(mutated)
+                validate_protocol(mutated, enforce_release_lock=False)
 
     def test_repository_protocol_loads_and_preserves_the_claim_boundary(self) -> None:
         loaded = load_protocol()
-        self.assertEqual(loaded["model"]["model_id"], "Qwen/Qwen3.5-2B")
-        self.assertIn("JEPA is useful or unnecessary", loaded["claim_boundary"]["forbidden_claims"])
+        self.assertEqual(
+            loaded["protocol_id"],
+            "qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3",
+        )
+        self.assertEqual(loaded["protocol_version"], 3)
+        self.assertEqual(loaded["model"]["model_id"], "Qwen/Qwen3.5-9B")
+        self.assertEqual(
+            loaded["model"]["revision"],
+            "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+        )
+        self.assertIn(
+            "JEPA is useful or unnecessary",
+            loaded["claim_boundary"]["forbidden_claims"],
+        )
+        self.assertEqual(
+            loaded["provenance"]["implementation_scope"],
+            (
+                "Native RGB history to a fixed two-field hidden rule, paired "
+                "frozen thinking ablation followed by off-mode language-side "
+                "LoRA."
+            ),
+        )
         self.assertFalse(loaded["model"]["vision_encoder_trainable"])
         self.assertFalse(loaded["model"]["vision_connector_trainable"])
         self.assertEqual(
@@ -59,8 +81,375 @@ class ProtocolContractTests(unittest.TestCase):
             },
         )
 
+    def test_thinking_ablation_modes_and_two_stage_budgets_are_frozen(
+        self,
+    ) -> None:
+        validate_protocol(self.protocol, enforce_release_lock=False)
+        decoding = self.protocol["decoding"]
+        self.assertEqual(
+            decoding["thinking_strategy"],
+            "free_reasoning_then_finite_answer",
+        )
+        self.assertEqual(
+            decoding["frozen_rule_inference_modes"],
+            ["off", "on"],
+        )
+        self.assertEqual(decoding["visual_calibration_mode"], "off")
+        self.assertEqual(decoding["oracle_gate_mode"], "on")
+        self.assertEqual(decoding["lora_training_mode"], "off")
+        self.assertEqual(decoding["lora_checkpoint_eval_mode"], "off")
+        self.assertEqual(decoding["lora_final_eval_mode"], "off")
+        self.assertEqual(generation_budget(self.protocol, "rule_inference"), 64)
+        self.assertEqual(
+            reasoning_generation_budget(self.protocol, "rule_inference"),
+            2048,
+        )
+        with self.assertRaises(ValueError):
+            reasoning_generation_budget(self.protocol, "perception")
+
+        mutations = (
+            (("decoding", "thinking_strategy"), "finite_answer_only"),
+            (("decoding", "frozen_rule_inference_modes"), ["on", "off"]),
+            (("decoding", "visual_calibration_mode"), "on"),
+            (("decoding", "oracle_gate_mode"), "off"),
+            (("decoding", "lora_training_mode"), "on"),
+            (("decoding", "lora_checkpoint_eval_mode"), "on"),
+            (("decoding", "lora_final_eval_mode"), "on"),
+            (
+                (
+                    "decoding",
+                    "reasoning_max_new_tokens_by_task",
+                    "rule_inference",
+                ),
+                2047,
+            ),
+            (
+                ("decoding", "max_new_tokens_by_task", "rule_inference"),
+                65,
+            ),
+        )
+        for path, value in mutations:
+            self.assert_protocol_mutation_rejected(path, value)
+
+    def test_stage_a_paired_run_order_controls_and_budget_are_frozen(
+        self,
+    ) -> None:
+        validate_protocol(self.protocol, enforce_release_lock=False)
+        expected_conditions = [
+            "normal_rgb",
+            "oracle_symbolic",
+            "blank_image",
+            "final_frame_only",
+            "action_shuffle",
+            "cross_episode",
+        ]
+        self.assertEqual(
+            self.protocol["controls"]["conditions"],
+            expected_conditions,
+        )
+
+        paired_order = self.protocol["execution"][
+            "stage_a_paired_mode_run_order"
+        ]
+        self.assertEqual(
+            paired_order,
+            {
+                "unit": "scenario_group_block",
+                "group_size": 4,
+                "paired_arms_adjacent": True,
+                "final_scenario_groups": 32,
+                "balance": "exact_half_off_first_exact_half_on_first",
+                "order_seed_source": "data.seeds.run_order",
+                "order_seed": 2026072407,
+            },
+        )
+        self.assertEqual(
+            paired_order["group_size"],
+            self.protocol["data"]["episodes_per_group"],
+        )
+        self.assertEqual(
+            paired_order["final_scenario_groups"],
+            self.protocol["data"]["splits"]["final"]["groups"],
+        )
+        self.assertEqual(
+            paired_order["order_seed"],
+            self.protocol["data"]["seeds"]["run_order"],
+        )
+        self.assertEqual(
+            self.protocol["execution"]["core_prediction_budget"],
+            {
+                "unit": "top_level_prediction",
+                "upper_bound": 6480,
+                "excludes": ["MODEL_COMPATIBILITY", "T20"],
+                "thinking_on_two_stage_counts_as_one_prediction": True,
+                "not_low_level_generate_call_count": True,
+            },
+        )
+        self.assertEqual(
+            self.protocol["probes"]["private_probe_scope"],
+            {
+                "frozen_thinking_modes": ["off", "on"],
+                "include_all_registered_lora_seeds": True,
+                "lora_thinking_mode": "off",
+            },
+        )
+        self.assertEqual(
+            self.protocol["probes"]["qwen_rule_use_scope"],
+            {
+                "frozen_thinking_modes": ["off"],
+                "include_all_registered_lora_seeds": True,
+                "lora_thinking_mode": "off",
+            },
+        )
+
+        mutations = (
+            (("controls", "conditions"), list(reversed(expected_conditions))),
+            (
+                ("probes", "private_probe_scope", "frozen_thinking_modes"),
+                ["off"],
+            ),
+            (
+                (
+                    "probes",
+                    "private_probe_scope",
+                    "include_all_registered_lora_seeds",
+                ),
+                False,
+            ),
+            (
+                ("probes", "private_probe_scope", "lora_thinking_mode"),
+                "on",
+            ),
+            (
+                ("probes", "qwen_rule_use_scope", "frozen_thinking_modes"),
+                ["off", "on"],
+            ),
+            (
+                (
+                    "probes",
+                    "qwen_rule_use_scope",
+                    "include_all_registered_lora_seeds",
+                ),
+                False,
+            ),
+            (
+                ("probes", "qwen_rule_use_scope", "lora_thinking_mode"),
+                "on",
+            ),
+            (
+                ("execution", "stage_a_paired_mode_run_order", "unit"),
+                "episode",
+            ),
+            (
+                ("execution", "stage_a_paired_mode_run_order", "group_size"),
+                1,
+            ),
+            (
+                (
+                    "execution",
+                    "stage_a_paired_mode_run_order",
+                    "paired_arms_adjacent",
+                ),
+                False,
+            ),
+            (
+                (
+                    "execution",
+                    "stage_a_paired_mode_run_order",
+                    "final_scenario_groups",
+                ),
+                31,
+            ),
+            (
+                ("execution", "stage_a_paired_mode_run_order", "balance"),
+                "random_unbalanced",
+            ),
+            (
+                (
+                    "execution",
+                    "stage_a_paired_mode_run_order",
+                    "order_seed_source",
+                ),
+                "runtime_random",
+            ),
+            (
+                ("execution", "stage_a_paired_mode_run_order", "order_seed"),
+                2026072408,
+            ),
+            (
+                ("execution", "core_prediction_budget", "unit"),
+                "generate_call",
+            ),
+            (
+                ("execution", "core_prediction_budget", "upper_bound"),
+                6481,
+            ),
+            (
+                ("execution", "core_prediction_budget", "excludes"),
+                ["T20", "MODEL_COMPATIBILITY"],
+            ),
+            (
+                (
+                    "execution",
+                    "core_prediction_budget",
+                    "thinking_on_two_stage_counts_as_one_prediction",
+                ),
+                False,
+            ),
+            (
+                (
+                    "execution",
+                    "core_prediction_budget",
+                    "not_low_level_generate_call_count",
+                ),
+                False,
+            ),
+        )
+        for path, value in mutations:
+            self.assert_protocol_mutation_rejected(path, value)
+
+    def test_primary_claim_and_metrics_match_the_thinking_ablation(self) -> None:
+        self.assertIn(
+            "does native thinking improve",
+            self.protocol["claim_boundary"]["primary_question"],
+        )
+        self.assertEqual(
+            self.protocol["metrics"]["primary"],
+            "final_frozen_normal_rgb_thinking_on_minus_off_rule_exact_match",
+        )
+        self.assertEqual(
+            self.protocol["metrics"]["thinking_ablation"],
+            {
+                "primary_contrast": (
+                    "frozen_normal_rgb_thinking_on_minus_off_rule_exact_match"
+                ),
+                "paired_on_same_episode": True,
+                "report_both_arms_without_selection": True,
+                "minimum_mean_exact_gain": 0.1,
+                "paired_bootstrap_lower_bound_must_exceed": 0.0,
+            },
+        )
+        self.assertEqual(
+            self.protocol["metrics"]["lora_gain"],
+            {
+                "baseline_thinking_mode": "off",
+                "minimum_seeds_improving": 2,
+                "minimum_mean_exact_gain": 0.15,
+                "paired_bootstrap_lower_bound_must_exceed": 0.0,
+                "minimum_margin_over_strongest_causal_negative_control": 0.15,
+                "minimum_private_probe_episode_gain": 0.1,
+            },
+        )
+        self.assertEqual(
+            self.protocol["metrics"]["frozen_signal"],
+            {
+                "minimum_exact_match": 0.5,
+                "minimum_margin_over_strongest_causal_negative_control": 0.15,
+            },
+        )
+
+    def test_protocol_and_server_schemas_bind_the_v3_identity(self) -> None:
+        protocol_schema = json.loads(
+            (EXPERIMENT_ROOT / "config" / "protocol.schema.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        server_schema = json.loads(
+            (EXPERIMENT_ROOT / "config" / "server.schema.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        identity = "qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3"
+        self.assertEqual(
+            protocol_schema["$id"],
+            f"{identity}/protocol.schema.json",
+        )
+        self.assertEqual(
+            server_schema["$id"],
+            f"{identity}/server.schema.json",
+        )
+        self.assertEqual(
+            protocol_schema["properties"]["protocol_id"]["const"],
+            identity,
+        )
+        self.assertEqual(
+            protocol_schema["properties"]["model"]["properties"]["revision"][
+                "const"
+            ],
+            "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+        )
+        self.assertEqual(
+            protocol_schema["properties"]["decoding"]["properties"][
+                "frozen_rule_inference_modes"
+            ]["const"],
+            ["off", "on"],
+        )
+        self.assertEqual(
+            protocol_schema["properties"]["controls"]["properties"][
+                "conditions"
+            ]["const"],
+            [
+                "normal_rgb",
+                "oracle_symbolic",
+                "blank_image",
+                "final_frame_only",
+                "action_shuffle",
+                "cross_episode",
+            ],
+        )
+        probe_schema = protocol_schema["properties"]["probes"]["properties"]
+        self.assertEqual(
+            probe_schema["private_probe_scope"]["properties"][
+                "frozen_thinking_modes"
+            ]["const"],
+            ["off", "on"],
+        )
+        self.assertEqual(
+            probe_schema["qwen_rule_use_scope"]["properties"][
+                "frozen_thinking_modes"
+            ]["const"],
+            ["off"],
+        )
+        execution_schema = protocol_schema["properties"]["execution"]
+        self.assertEqual(
+            execution_schema["properties"]["stage_a_paired_mode_run_order"][
+                "properties"
+            ]["balance"]["const"],
+            "exact_half_off_first_exact_half_on_first",
+        )
+        self.assertEqual(
+            execution_schema["properties"]["core_prediction_budget"][
+                "properties"
+            ]["upper_bound"]["const"],
+            6480,
+        )
+        metric_schema = protocol_schema["properties"]["metrics"]["properties"]
+        self.assertEqual(
+            metric_schema["lora_gain"]["properties"][
+                "minimum_private_probe_episode_gain"
+            ]["const"],
+            0.1,
+        )
+        self.assertEqual(
+            metric_schema["frozen_signal"]["properties"][
+                "minimum_exact_match"
+            ]["const"],
+            0.5,
+        )
+        statistic_schema = protocol_schema["properties"]["statistics"][
+            "properties"
+        ]
+        self.assertEqual(
+            statistic_schema["bootstrap_replicates"]["const"],
+            10_000,
+        )
+        self.assertEqual(
+            statistic_schema["bootstrap_seed"]["const"],
+            2026072420,
+        )
+
     def test_scientific_contract_is_unchanged_by_provenance_packaging(self) -> None:
-        expected = "1c265672f2abafb542351a2715c0c849de18ddf67717f8d31515bcfa3addc1e3"
+        expected = "10bdd593f3d92aac706e132f70bbba09112021eeb2129916411a3acac80f137f"
         self.assertEqual(scientific_contract_sha256(self.protocol), expected)
         repackaged = deepcopy(self.protocol)
         repackaged["status"] = "OTHER_STATUS"
@@ -213,8 +602,72 @@ class ProtocolContractTests(unittest.TestCase):
                 ),
                 False,
             ),
+            (
+                ("metrics", "thinking_ablation", "paired_on_same_episode"),
+                False,
+            ),
+            (
+                (
+                    "metrics",
+                    "thinking_ablation",
+                    "report_both_arms_without_selection",
+                ),
+                False,
+            ),
+            (
+                ("metrics", "lora_gain", "baseline_thinking_mode"),
+                "on",
+            ),
+            (("metrics", "lora_gain", "minimum_seeds_improving"), 1),
+            (("metrics", "lora_gain", "minimum_mean_exact_gain"), 0.1),
+            (
+                (
+                    "metrics",
+                    "lora_gain",
+                    "paired_bootstrap_lower_bound_must_exceed",
+                ),
+                -0.1,
+            ),
+            (
+                (
+                    "metrics",
+                    "lora_gain",
+                    "minimum_margin_over_strongest_causal_negative_control",
+                ),
+                0.1,
+            ),
+            (
+                (
+                    "metrics",
+                    "lora_gain",
+                    "minimum_private_probe_episode_gain",
+                ),
+                0.0,
+            ),
+            (("metrics", "frozen_signal", "minimum_exact_match"), 0.4),
+            (
+                (
+                    "metrics",
+                    "frozen_signal",
+                    "minimum_margin_over_strongest_causal_negative_control",
+                ),
+                0.1,
+            ),
+            (("metrics", "ceiling_effect_threshold"), 0.9),
             (("statistics", "independent_unit"), "episode"),
             (("statistics", "bootstrap_resampling_unit"), "episode"),
+            (("statistics", "bootstrap_replicates"), 1_000),
+            (("statistics", "bootstrap_seed"), 7),
+            (("statistics", "confidence_level"), 0.9),
+            (("statistics", "require_frozen_exact_interval"), False),
+            (
+                ("statistics", "require_paired_control_margin_interval"),
+                False,
+            ),
+            (
+                ("statistics", "training_seed_inference_scope"),
+                "population",
+            ),
         )
         for path, value in mutations:
             self.assert_protocol_mutation_rejected(path, value)
@@ -223,11 +676,11 @@ class ProtocolContractTests(unittest.TestCase):
         missing = deepcopy(self.protocol)
         del missing["statistics"]
         with self.assertRaises(ValueError):
-            validate_protocol(missing)
+            validate_protocol(missing, enforce_release_lock=False)
         extra = deepcopy(self.protocol)
         extra["unapproved"] = {}
         with self.assertRaises(ValueError):
-            validate_protocol(extra)
+            validate_protocol(extra, enforce_release_lock=False)
 
 
 class ServerConfigTests(unittest.TestCase):

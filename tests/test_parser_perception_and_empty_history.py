@@ -1,4 +1,4 @@
-"""Strict JSON edges, seven-field perception, and final-frame controls."""
+"""Strict JSON edges, relevant-field perception, and final-frame controls."""
 
 from __future__ import annotations
 
@@ -12,19 +12,20 @@ from switchdoor_mvp.scoring import (
     NextStateParseError,
     PerceptionParseError,
     RuleParseError,
+    TemporalParseError,
     parse_next_state_completion,
     parse_perception_completion,
     parse_rule_completion,
+    parse_temporal_completion,
     score_perception_predictions,
+    score_temporal_predictions,
 )
 
 
 PERCEPTION_TARGET = {
-    "agent": {"row": 1, "col": 1},
-    "red_switch": {"row": 2, "col": 2},
-    "blue_switch": {"row": 2, "col": 3},
-    "red_door": {"row": 3, "col": 2, "state": "closed"},
-    "blue_door": {"row": 3, "col": 3, "state": "open"},
+    "agent_on_switch": "red",
+    "red_door": "closed",
+    "blue_door": "open",
 }
 
 
@@ -40,11 +41,8 @@ class StrictJSONEdgeTests(unittest.TestCase):
             (
                 PerceptionParseError,
                 parse_perception_completion,
-                '{"agent":{"row":1,"row":2,"col":1},'
-                '"red_switch":{"row":2,"col":2},'
-                '"blue_switch":{"row":2,"col":3},'
-                '"red_door":{"row":3,"col":2,"state":"closed"},'
-                '"blue_door":{"row":3,"col":3,"state":"open"}}',
+                '{"agent_on_switch":"red","agent_on_switch":"blue",'
+                '"red_door":"closed","blue_door":"open"}',
             ),
             (
                 NextStateParseError,
@@ -68,11 +66,8 @@ class StrictJSONEdgeTests(unittest.TestCase):
             (
                 PerceptionParseError,
                 parse_perception_completion,
-                '{"agent":{"row":NaN,"col":1},'
-                '"red_switch":{"row":2,"col":2},'
-                '"blue_switch":{"row":2,"col":3},'
-                '"red_door":{"row":3,"col":2,"state":"closed"},'
-                '"blue_door":{"row":3,"col":3,"state":"open"}}',
+                '{"agent_on_switch":NaN,"red_door":"closed",'
+                '"blue_door":"open"}',
             ),
             (
                 NextStateParseError,
@@ -88,16 +83,10 @@ class StrictJSONEdgeTests(unittest.TestCase):
 
 
 class PerceptionScoringTests(unittest.TestCase):
-    def test_scoring_uses_exactly_seven_fields_and_keeps_parse_failures(
+    def test_scoring_uses_exactly_three_fields_and_keeps_parse_failures(
         self,
     ) -> None:
-        wrong_red_state = {
-            **PERCEPTION_TARGET,
-            "red_door": {
-                **PERCEPTION_TARGET["red_door"],
-                "state": "open",
-            },
-        }
+        wrong_red_state = {**PERCEPTION_TARGET, "red_door": "open"}
         labels = [
             {"fixture_id": fixture_id, "target": PERCEPTION_TARGET}
             for fixture_id in ("correct", "one-wrong", "invalid")
@@ -118,21 +107,60 @@ class PerceptionScoringTests(unittest.TestCase):
             label_rows=labels,
         )
         expected_fields = {
-            "agent_pos",
-            "red_switch_pos",
-            "blue_switch_pos",
-            "red_door_pos",
-            "red_door_state",
-            "blue_door_pos",
-            "blue_door_state",
+            "agent_on_switch",
+            "red_door",
+            "blue_door",
         }
         self.assertEqual(set(score.field_correct), expected_fields)
         self.assertEqual(score.total, 3)
         self.assertEqual(score.parse_count, 2)
         self.assertEqual(score.exact_count, 1)
-        self.assertEqual(score.field_correct["red_door_state"], 1)
-        for field in expected_fields - {"red_door_state"}:
+        self.assertEqual(score.field_correct["red_door"], 1)
+        for field in expected_fields - {"red_door"}:
             self.assertEqual(score.field_correct[field], 2)
+
+
+class TemporalScoringTests(unittest.TestCase):
+    def test_ordered_joint_and_field_scores_are_kept_separate(self) -> None:
+        target = {
+            "transitions": [
+                {
+                    "agent_moved": False,
+                    "red_door_change": "closed_to_open",
+                    "blue_door_change": "no_change",
+                },
+                {
+                    "agent_moved": True,
+                    "red_door_change": "no_change",
+                    "blue_door_change": "no_change",
+                },
+            ]
+        }
+        wrong = json.loads(json.dumps(target))
+        wrong["transitions"][1]["agent_moved"] = False
+        score = score_temporal_predictions(
+            prediction_rows=[
+                {"fixture_id": "correct", "raw_text": json.dumps(target)},
+                {"fixture_id": "one-field", "raw_text": json.dumps(wrong)},
+                {"fixture_id": "invalid", "raw_text": "{}"},
+            ],
+            label_rows=[
+                {"fixture_id": key, "target": target}
+                for key in ("correct", "one-field", "invalid")
+            ],
+        )
+        self.assertEqual(score.total, 3)
+        self.assertEqual(score.parse_count, 2)
+        self.assertEqual(score.exact_count, 1)
+        self.assertEqual(score.field_correct["agent_moved"], 3)
+        self.assertEqual(score.field_correct["red_door_change"], 4)
+        self.assertEqual(score.field_correct["blue_door_change"], 4)
+        with self.assertRaises(TemporalParseError):
+            parse_temporal_completion(
+                '{"transitions":[{"agent_moved":false,'
+                '"red_door_change":"no_change",'
+                '"blue_door_change":"no_change"}]}'
+            )
 
 
 class EmptyHistoryControlTests(unittest.TestCase):
@@ -145,7 +173,7 @@ class EmptyHistoryControlTests(unittest.TestCase):
             frame.parent.mkdir(parents=True)
             frame.write_bytes(b"fixture")
             row = {
-                "schema_version": "switchdoor-rgb-v1",
+                "schema_version": "switchdoor-rgb-v2",
                 "episode_id": "opaque-episode",
                 "input": {
                     "frame_paths": ["frames/only.png"],

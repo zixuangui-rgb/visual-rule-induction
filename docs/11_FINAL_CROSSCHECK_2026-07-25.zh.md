@@ -1,5 +1,12 @@
 # 最终一致性核查记录（2026-07-25）
 
+> 历史文档警告：本文只记录 2026-07-25 的 v1 核查。2026-07-27 人工看图发现
+> agent 遮挡开关颜色，v1 prepared data、9,280-probe 设计、旧 G3、哈希和
+> 所有“已通过”记录均已废止。随后形成的 v2 也已被当前
+> `qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3` 取代。当前执行必须
+> 以 `config/protocol.json`、`config/protocol.lock.json` 和 `docs/13_...`
+> 为准；本文不得作为当前运行规范或 release 证据。
+
 ## 1. 核查结论
 
 截至 2026-07-25，本实验包已经完成一轮从研究问题、冻结协议、数据生成、

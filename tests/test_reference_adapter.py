@@ -31,7 +31,12 @@ from switchdoor_mvp.model_backend import (
     GenerationResult,
     HuggingFaceQwenBackend,
 )
-from switchdoor_mvp.evaluation import load_public_manifest
+from switchdoor_mvp.contracts import canonical_rule_completion, rule_from_mapping
+from switchdoor_mvp.evaluation import (
+    canonical_perception_completion,
+    canonical_temporal_completion,
+    load_public_manifest,
+)
 from switchdoor_mvp.orchestrator import (
     OrchestrationError,
     StageBlocked,
@@ -45,6 +50,7 @@ from switchdoor_mvp.reference_adapter import (
     STAGE_ARTIFACT_CONTRACTS,
     STAGES,
     _stable_environment_lock,
+    _write_g5_blocked_frozen_report,
     build_reference_handlers,
 )
 from switchdoor_mvp.training import (
@@ -65,13 +71,23 @@ class _PerfectBackend:
         return {"backend": "fake", "formal_model": True}
 
     def generate(self, request: GenerationRequest) -> GenerationResult:
-        prepared = next(self.runtime.prepared_parent.glob("switchdoor-v1-*"))
+        self.runtime.generation_requests.append(request)
+        prepared = next(self.runtime.prepared_parent.glob("switchdoor-v2-*"))
         if request.request_id.startswith("perception_calibration."):
             fixture_id = request.request_id.rsplit(".", 1)[1]
             labels = {
                 row["fixture_id"]: row["target"]
                 for row in read_jsonl(
                     prepared / "scorer_only" / "labels" / "perception.jsonl"
+                )
+            }
+            target = labels[fixture_id]
+        elif request.request_id.startswith("temporal_calibration."):
+            fixture_id = request.request_id.rsplit(".", 1)[1]
+            labels = {
+                row["fixture_id"]: row["target"]
+                for row in read_jsonl(
+                    prepared / "scorer_only" / "labels" / "temporal.jsonl"
                 )
             }
             target = labels[fixture_id]
@@ -106,7 +122,14 @@ class _PerfectBackend:
                     }
                 )
             target = labels[episode_id]
-        raw = json.dumps(target, separators=(",", ":"), sort_keys=True)
+        if request.request_id.startswith("perception_calibration."):
+            raw = canonical_perception_completion(target)
+        elif request.request_id.startswith("temporal_calibration."):
+            raw = canonical_temporal_completion(target)
+        elif request.allowed_completions is not None:
+            raw = canonical_rule_completion(rule_from_mapping(target))
+        else:
+            raw = json.dumps(target, separators=(",", ":"))
         return GenerationResult(
             request_id=request.request_id,
             raw_text=raw,
@@ -126,6 +149,7 @@ class _FakeRuntime:
         self.prepared_parent = prepared_parent
         self.training_callbacks_seen = 0
         self.model_asset_validations_seen = 0
+        self.generation_requests: list[GenerationRequest] = []
 
     def static_checks(self, *, project_root: Path) -> Mapping[str, Any]:
         return {"status": "PASS", "test_only": True}
@@ -420,6 +444,85 @@ class ReferenceAdapterTests(unittest.TestCase):
             self.assertEqual(set(STAGE_ARTIFACT_CONTRACTS), set(STAGES))
             self.assertTrue(all(STAGE_ARTIFACT_CONTRACTS[stage] for stage in STAGES))
 
+    def test_g5_failure_publishes_frozen_only_partial_report(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            server = self._server(root)
+            context = self._context(root, server)
+            context.phase_root.mkdir()
+            atomic_write_json(
+                context.phase_root / "run_manifest.json",
+                {
+                    "release_signature": "f" * 64,
+                    "runtime_facts": {"test_only": True},
+                },
+            )
+            stage_a_path = root / "stage_a_summary.json"
+            execution_order_path = root / "execution_order.json"
+            atomic_write_json(execution_order_path, {"status": "PASS"})
+            atomic_write_json(
+                stage_a_path,
+                {
+                    "status": "PASS",
+                    "scores": {"off": {"normal_rgb": {}}, "on": {"normal_rgb": {}}},
+                    "diagnostics": {"off": {}, "on": {}},
+                    "comparison_contract": {
+                        "primary": "thinking_on_minus_off",
+                        "paired_on_same_final_episodes": True,
+                    },
+                    "thinking_inference": {
+                        "status": "PASS",
+                        "computed_before_optimizer": True,
+                    },
+                    "execution_order": str(execution_order_path),
+                },
+            )
+            context.shared.update(
+                {
+                    "stage_a_summary": str(stage_a_path),
+                    "release": {"release_signature": "f" * 64},
+                }
+            )
+            attempt = root / "g5-attempt"
+            attempt.mkdir()
+            atomic_write_json(
+                attempt / "g5_result.json",
+                {"status": "FAILED", "reason": "tiny overfit missed"},
+            )
+            json_path, markdown_path = _write_g5_blocked_frozen_report(
+                context=context,
+                attempt=attempt,
+                gate={"status": "FAILED", "reason": "tiny overfit missed"},
+            )
+
+            summary = read_json(json_path)
+            self.assertEqual(summary["status"], "PARTIAL_G5_BLOCKED")
+            self.assertEqual(summary["validity"]["stage_a_frozen"], "PASS")
+            self.assertFalse(
+                summary["validity"]["lora_comparison_established"]
+            )
+            self.assertEqual(
+                summary["decision"]["lora_result"],
+                "NOT_ESTABLISHED",
+            )
+            self.assertEqual(
+                summary["metrics"]["thinking_inference"]["status"],
+                "PASS",
+            )
+            self.assertEqual(
+                set(summary["source_evidence"]),
+                {
+                    "stage_a_summary",
+                    "stage_a_execution_order",
+                    "g5_result",
+                },
+            )
+            self.assertTrue(markdown_path.is_file())
+            self.assertIn(
+                "PARTIAL_G5_BLOCKED",
+                markdown_path.read_text(encoding="utf-8"),
+            )
+
     def test_formal_source_precheck_rejects_other_checkout_before_import(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -629,7 +732,7 @@ class ReferenceAdapterTests(unittest.TestCase):
             external.write_text(
                 json.dumps(
                     {
-                        "schema_version": "switchdoor-rgb-v1",
+                        "schema_version": "switchdoor-rgb-v2",
                         "episode_id": "opaque",
                         "input": {
                             "frame_paths": ["frames/opaque.png"],
@@ -649,7 +752,7 @@ class ReferenceAdapterTests(unittest.TestCase):
             external.write_text(
                 json.dumps(
                     {
-                        "schema_version": "switchdoor-rgb-v1",
+                        "schema_version": "switchdoor-rgb-v2",
                         "episode_id": "opaque",
                         "input": {
                             "frame_paths": [str(root / "secret.png")],
@@ -802,6 +905,7 @@ class ReferenceAdapterTests(unittest.TestCase):
             self.assertTrue(
                 all(value == 32 for value in gates["gates"]["G3"]["field_correct"].values())
             )
+            self.assertEqual(gates["gates"]["G3T"]["exact_count"], 16)
             self.assertEqual(gates["gates"]["G4"]["calibration"]["exact_count"], 16)
             self.assertEqual(gates["gates"]["G4"]["dev"]["exact_count"], 64)
             release_path = Path(context.shared["release_lock_path"])
@@ -852,9 +956,326 @@ class ReferenceAdapterTests(unittest.TestCase):
             self.assertEqual(formal_runner.run(resume=False), formal_order)
             self.assertEqual(runtime.training_callbacks_seen, 4)
             self.assertGreaterEqual(runtime.model_asset_validations_seen, 3)
+            prepared = next(
+                Path(server["prepared_root"]).glob("switchdoor-v2-*")
+            )
+            final_episode_ids = [
+                str(row["episode_id"])
+                for row in read_jsonl(
+                    prepared / "public" / "manifests" / "final.jsonl"
+                )
+            ]
+            episode_to_group = {
+                str(row["episode_id"]): str(row["scenario_group_id"])
+                for row in read_jsonl(
+                    prepared / "scorer_only" / "episodes" / "final.jsonl"
+                )
+            }
+            final_id_set = set(final_episode_ids)
+            conditions = tuple(self.protocol["controls"]["conditions"])
+            stage_a_requests = [
+                request
+                for request in runtime.generation_requests
+                if request.request_id.split(".", 1)[0] in conditions
+                and request.request_id.rsplit(".", 1)[1] in final_id_set
+                and ".frozen." in request.request_id
+            ]
+            self.assertEqual(len(stage_a_requests), 6 * 32 * 2 * 4)
+            first_modes_by_condition: dict[str, list[str]] = {}
+            for condition in conditions:
+                condition_requests = [
+                    request
+                    for request in stage_a_requests
+                    if request.request_id.startswith(f"{condition}.")
+                ]
+                self.assertEqual(len(condition_requests), 256)
+                first_modes: list[str] = []
+                for start in range(0, 256, 8):
+                    paired = condition_requests[start : start + 8]
+                    first = paired[:4]
+                    second = paired[4:]
+                    self.assertEqual(
+                        len({request.thinking_mode for request in first}),
+                        1,
+                    )
+                    self.assertEqual(
+                        len({request.thinking_mode for request in second}),
+                        1,
+                    )
+                    first_mode = first[0].thinking_mode
+                    second_mode = second[0].thinking_mode
+                    self.assertEqual({first_mode, second_mode}, {"off", "on"})
+                    first_modes.append(first_mode)
+                    first_ids = [
+                        request.request_id.rsplit(".", 1)[1]
+                        for request in first
+                    ]
+                    second_ids = [
+                        request.request_id.rsplit(".", 1)[1]
+                        for request in second
+                    ]
+                    self.assertEqual(first_ids, second_ids)
+                    self.assertEqual(
+                        len({episode_to_group[value] for value in first_ids}),
+                        1,
+                    )
+                    requests_by_mode = {
+                        first_mode: first,
+                        second_mode: second,
+                    }
+                    for off_request, on_request in zip(
+                        requests_by_mode["off"],
+                        requests_by_mode["on"],
+                        strict=True,
+                    ):
+                        off_payload = off_request.to_dict()
+                        on_payload = on_request.to_dict()
+                        for key in (
+                            "request_id",
+                            "thinking_mode",
+                            "reasoning_max_new_tokens",
+                        ):
+                            off_payload.pop(key)
+                            on_payload.pop(key)
+                        self.assertEqual(off_payload, on_payload)
+                        self.assertIsNone(
+                            requests_by_mode["off"][0].reasoning_max_new_tokens
+                        )
+                        self.assertGreater(
+                            int(
+                                requests_by_mode["on"][
+                                    0
+                                ].reasoning_max_new_tokens
+                            ),
+                            0,
+                        )
+                self.assertEqual(first_modes.count("off"), 16)
+                self.assertEqual(first_modes.count("on"), 16)
+                first_modes_by_condition[str(condition)] = first_modes
+            self.assertTrue(
+                all(
+                    value == first_modes_by_condition[conditions[0]]
+                    for value in first_modes_by_condition.values()
+                )
+            )
+
+            execution_order = read_json(
+                Path(formal_context.shared["stage_a_execution_order"])
+            )
+            journal = execution_order["execution_journal"]
+            self.assertEqual(journal["completed_arm_entries"], 6 * 32 * 2)
+            self.assertEqual(
+                journal["expected_completed_arm_entries"],
+                6 * 32 * 2,
+            )
+            self.assertFalse(journal["scoring_source"])
+            self.assertFalse(journal["resume_source"])
+            journal_paths = sorted(
+                Path(journal["directory"]).glob("arm-*.json")
+            )
+            self.assertEqual(len(journal_paths), 6 * 32 * 2)
+            first_journal = read_json(journal_paths[0])
+            self.assertEqual(first_journal["status"], "COMPLETED_ARM")
+            self.assertEqual(first_journal["prediction_count"], 4)
+            self.assertFalse(first_journal["scoring_eligible"])
+            self.assertFalse(first_journal["resume_eligible"])
+            self.assertEqual(
+                execution_order["invariants"],
+                {
+                    "scenario_group_count": 32,
+                    "episodes_per_group": 4,
+                    "arms_are_adjacent": True,
+                    "off_first_groups": 16,
+                    "on_first_groups": 16,
+                    "paired_inputs_equal_except_thinking_and_reasoning_budget": True,
+                    "predictions_written_in_final_manifest_order": True,
+                    "rule_use_thinking_mode": "off",
+                },
+            )
+            self.assertEqual(len(execution_order["execution_blocks"]), 192)
+            self.assertEqual(
+                [
+                    arm["execution_block_index"]
+                    for block in execution_order["execution_blocks"]
+                    for arm in block["arms"]
+                ],
+                list(range(384)),
+            )
+            for block in execution_order["execution_blocks"]:
+                self.assertEqual(len(block["episode_ids"]), 4)
+                self.assertEqual(
+                    {arm["thinking_mode"] for arm in block["arms"]},
+                    {"off", "on"},
+                )
+                self.assertEqual(
+                    block["arms"][0]["thinking_mode"],
+                    block["first_mode"],
+                )
+                self.assertEqual(
+                    block["arms"][1]["thinking_mode"],
+                    block["second_mode"],
+                )
+                self.assertEqual(len(block["paired_input_sha256"]), 64)
+
+            for mode, panel_path in formal_context.shared[
+                "stage_a_panels"
+            ].items():
+                for condition in conditions:
+                    predictions = read_jsonl(
+                        Path(panel_path)
+                        / f"{condition}.predictions.jsonl"
+                    )
+                    self.assertEqual(len(predictions), 128)
+                    self.assertEqual(
+                        [str(row["episode_id"]) for row in predictions],
+                        final_episode_ids,
+                    )
+                    self.assertTrue(
+                        all(
+                            row["thinking_mode"] == mode
+                            for row in predictions
+                        )
+                    )
+            stage_a_summary = read_json(
+                Path(formal_context.shared["stage_a_summary"])
+            )
+            stage_a_inference = stage_a_summary["thinking_inference"]
+            self.assertEqual(stage_a_inference["status"], "PASS")
+            self.assertTrue(
+                stage_a_inference["computed_before_optimizer"]
+            )
+            self.assertIn("frozen_off", stage_a_inference)
+            self.assertIn("decision", stage_a_inference)
+            for mode in ("off", "on"):
+                self.assertTrue(
+                    all(
+                        score["denominator"] == 128
+                        for score in stage_a_summary["scores"][mode].values()
+                    )
+                )
+                self.assertTrue(
+                    all(
+                        score["private_probe_total"] == 128 * 4
+                        for score in stage_a_summary["scores"][mode].values()
+                    )
+                )
+            off_panel = Path(formal_context.shared["stage_a_panels"]["off"])
+            on_panel = Path(formal_context.shared["stage_a_panels"]["on"])
+            self.assertEqual(
+                len(read_jsonl(off_panel / "rule_use.predictions.jsonl")),
+                4 * 16,
+            )
+            self.assertFalse((on_panel / "rule_use.predictions.jsonl").exists())
+            self.assertFalse((on_panel / "rule_use.score.json").exists())
+
+            rule_use_requests = [
+                request
+                for request in runtime.generation_requests
+                if request.request_id.startswith("rule_use.")
+            ]
+            self.assertEqual(len(rule_use_requests), 4 * 4 * 16)
+            self.assertTrue(
+                all(request.thinking_mode == "off" for request in rule_use_requests)
+            )
+            expected_rule_use_seeds = {
+                None,
+                *(int(value) for value in self.protocol["lora"]["seeds"]),
+            }
+            self.assertEqual(
+                {request.seed for request in rule_use_requests},
+                expected_rule_use_seeds,
+            )
+            for seed in expected_rule_use_seeds:
+                self.assertEqual(
+                    sum(request.seed == seed for request in rule_use_requests),
+                    4 * 16,
+                )
             summary = read_json(Path(formal_context.shared["final_summary"]))
             self.assertEqual(summary["validity"]["fixed_final_denominator"], 128)
             self.assertTrue(summary["validity"]["all_six_conditions"])
+            self.assertEqual(
+                {
+                    mode: report["request_count"]
+                    for mode, report in summary["metrics"][
+                        "stage_a_generation"
+                    ].items()
+                },
+                {"off": 6 * 128, "on": 6 * 128},
+            )
+            self.assertEqual(
+                set(summary["metrics"]["stage_a_generation_by_condition"]),
+                set(conditions),
+            )
+            final_stage_a_audit = summary["metrics"][
+                "stage_a_execution_audit"
+            ]
+            self.assertEqual(
+                summary["metrics"]["thinking_ablation"],
+                stage_a_inference,
+            )
+            self.assertEqual(
+                final_stage_a_audit["infrastructure_failure_count"],
+                0,
+            )
+            self.assertEqual(
+                final_stage_a_audit["execution_journal"][
+                    "completed_arm_entries"
+                ],
+                6 * 32 * 2,
+            )
+            self.assertFalse(
+                final_stage_a_audit["execution_journal"][
+                    "scoring_source"
+                ]
+            )
+            self.assertFalse(
+                final_stage_a_audit["execution_journal"]["resume_source"]
+            )
+            self.assertTrue(
+                all(
+                    score["private_probe_total"] == 128 * 4
+                    for score in summary["metrics"]["lora_normal"]
+                )
+            )
+            self.assertTrue(
+                all(
+                    score["private_probe_total"] == 128 * 4
+                    for panel in summary["metrics"]["lora_controls"]
+                    for score in panel.values()
+                )
+            )
+            stage_b_training = summary["metrics"]["stage_b_training"]
+            self.assertEqual(stage_b_training["seed_count"], 3)
+            self.assertEqual(
+                len(
+                    stage_b_training["selected_checkpoints_manifest"][
+                        "sha256"
+                    ]
+                ),
+                64,
+            )
+            self.assertEqual(
+                len(stage_b_training["lora_target_lock"]["sha256"]),
+                64,
+            )
+            self.assertEqual(
+                [row["seed"] for row in stage_b_training["seeds"]],
+                self.protocol["lora"]["seeds"],
+            )
+            self.assertTrue(
+                all(
+                    row["selected_step"]
+                    == int(self.protocol["lora"]["eval_interval_steps"])
+                    and row["selected_dev"]["exact_match"] == 1.0
+                    and row["optimizer_contract"]["effective_batch_size"]
+                    == int(self.protocol["lora"]["effective_batch_size"])
+                    for row in stage_b_training["seeds"]
+                )
+            )
+            self.assertEqual(
+                stage_b_training["resource_telemetry"]["status"],
+                "NOT_RECORDED_IN_TRAINING_RESULT",
+            )
             report_dir = formal_context.phase_root / "stage_outputs" / "REPORT"
             self.assertTrue(any(report_dir.rglob("RESULTS.zh.md")))
 

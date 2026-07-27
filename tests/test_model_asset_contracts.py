@@ -37,7 +37,7 @@ class ModelAssetManifestTests(unittest.TestCase):
         revision = str(self.protocol["model"]["revision"])
         snapshot = (
             cache
-            / "models--Qwen--Qwen3.5-2B"
+            / "models--Qwen--Qwen3.5-9B"
             / "snapshots"
             / revision
         )

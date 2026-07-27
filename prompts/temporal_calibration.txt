@@ -1,0 +1,14 @@
+Read the following three Switch-Door images in chronological order. Each Action
+i transforms Frame i into Frame i+1.
+
+For each of the two transitions, report:
+- whether the yellow agent changed grid cell;
+- how the red door changed;
+- how the blue door changed.
+
+Door-change values must be exactly "closed_to_open", "open_to_closed", or
+"no_change". Return exactly one JSON object containing a two-element
+"transitions" array and no explanation.
+
+Example syntax only:
+{"transitions":[{"agent_moved":false,"red_door_change":"closed_to_open","blue_door_change":"no_change"},{"agent_moved":true,"red_door_change":"no_change","blue_door_change":"no_change"}]}

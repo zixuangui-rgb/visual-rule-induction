@@ -20,11 +20,124 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
 from .artifacts import atomic_write_json, canonical_json_text, read_json, sha256_bytes
+from .contracts import (
+    CANONICAL_RULE_COMPLETIONS,
+    PERCEPTION_COMPLETIONS,
+    TEMPORAL_COMPLETIONS,
+)
 from .protocol import sha256_file
 
 
 class BackendError(RuntimeError):
     """A backend cannot satisfy the frozen model contract."""
+
+
+class ModelOutputFailure(BackendError):
+    """A generated model continuation is unusable but remains scoreable.
+
+    This exception is deliberately narrower than :class:`BackendError`.
+    Evaluation may convert only this typed failure into one fixed-denominator
+    invalid prediction.  Processor, tensor, CUDA, request-binding, and other
+    backend/interface failures continue to propagate and fail the stage.
+    """
+
+    _REASONS = frozenset(
+        {
+            "reasoning_not_closed",
+            "reasoning_budget_exhausted",
+            "finite_answer_invalid",
+        }
+    )
+    _RESERVED_DIAGNOSTIC_KEYS = frozenset(
+        {
+            "kind",
+            "reason",
+            "message",
+            "raw_output_text",
+            "raw_output_sha256",
+            "scoreable_invalid",
+            "retry_count",
+        }
+    )
+
+    def __init__(
+        self,
+        *,
+        reason: str,
+        message: str,
+        raw_text: str,
+        prompt_tokens: int | None,
+        completion_tokens: int | None,
+        backend: str,
+        diagnostics: Mapping[str, Any],
+    ) -> None:
+        if reason not in self._REASONS:
+            raise ValueError(f"unsupported model-output failure reason: {reason!r}")
+        if not isinstance(message, str) or not message:
+            raise ValueError("model-output failure message must be non-empty text")
+        if not isinstance(raw_text, str):
+            raise ValueError("model-output failure raw_text must be text")
+        for label, value in (
+            ("prompt_tokens", prompt_tokens),
+            ("completion_tokens", completion_tokens),
+        ):
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or value < 0
+            ):
+                raise ValueError(
+                    f"model-output failure {label} must be non-negative or null"
+                )
+        if not isinstance(backend, str) or not backend:
+            raise ValueError("model-output failure backend must be non-empty text")
+        if not isinstance(diagnostics, Mapping):
+            raise ValueError("model-output failure diagnostics must be a mapping")
+        normalized = dict(diagnostics)
+        overlap = self._RESERVED_DIAGNOSTIC_KEYS & set(normalized)
+        if overlap:
+            raise ValueError(
+                "model-output failure diagnostics use reserved keys: "
+                f"{sorted(overlap)}"
+            )
+        # Fail at the source rather than discovering a non-serializable
+        # diagnostic only after an expensive panel has completed.
+        canonical_json_text(normalized)
+        super().__init__(message)
+        self.reason = reason
+        self.raw_text = raw_text
+        self.prompt_tokens = prompt_tokens
+        self.completion_tokens = completion_tokens
+        self.backend = backend
+        self.diagnostics = normalized
+
+    def with_diagnostics(self, **updates: Any) -> "ModelOutputFailure":
+        """Return the same failure enriched by a higher generation layer."""
+
+        diagnostics = {**self.diagnostics, **updates}
+        return ModelOutputFailure(
+            reason=self.reason,
+            message=str(self),
+            raw_text=self.raw_text,
+            prompt_tokens=self.prompt_tokens,
+            completion_tokens=self.completion_tokens,
+            backend=self.backend,
+            diagnostics=diagnostics,
+        )
+
+    def to_metadata(self) -> dict[str, Any]:
+        return {
+            "kind": "model_output_failure",
+            "reason": self.reason,
+            "message": str(self),
+            "raw_output_text": self.raw_text,
+            "raw_output_sha256": sha256_bytes(
+                self.raw_text.encode("utf-8")
+            ),
+            "scoreable_invalid": True,
+            "retry_count": 0,
+            **self.diagnostics,
+        }
 
 
 def local_image_content(path: str | Path) -> dict[str, str]:
@@ -91,7 +204,12 @@ def probe_processor_multimodal_contract(
     processor: Any,
     image_path: Path,
 ) -> dict[str, Any]:
-    """Exercise the exact local-file chat contract used in train and eval."""
+    """Exercise both Qwen thinking templates with the local-image contract.
+
+    Thinking is a chat-template property, not a backend-global switch.  Probe
+    both values so a release cannot attest only the non-thinking template and
+    later silently run the thinking template (or vice versa).
+    """
 
     resolved = image_path.resolve(strict=True)
     if not resolved.is_file():
@@ -105,41 +223,142 @@ def probe_processor_multimodal_contract(
             ],
         }
     ]
-    try:
-        encoded = processor.apply_chat_template(
-            messages,
-            tokenize=True,
-            add_generation_prompt=True,
-            return_dict=True,
-            return_tensors="pt",
-            enable_thinking=False,
-            truncation=False,
-            padding="longest",
+    tokenizer = getattr(processor, "tokenizer", processor)
+    decode = getattr(tokenizer, "decode", None)
+    if not callable(decode):
+        raise BackendError("processor visual probe tokenizer cannot decode prompts")
+    mode_contracts: dict[str, dict[str, Any]] = {}
+    prompt_token_rows: dict[str, tuple[int, ...]] = {}
+    prompt_texts: dict[str, str] = {}
+    for mode, enabled in (("off", False), ("on", True)):
+        try:
+            encoded = processor.apply_chat_template(
+                messages,
+                tokenize=True,
+                add_generation_prompt=True,
+                return_dict=True,
+                return_tensors="pt",
+                enable_thinking=enabled,
+                truncation=False,
+                padding="longest",
+            )
+        except (TypeError, ValueError, OSError) as exc:
+            raise BackendError(
+                f"processor rejected the frozen local-image {mode} thinking "
+                "chat contract"
+            ) from exc
+        if not isinstance(encoded, Mapping):
+            raise BackendError("processor visual probe did not return a mapping")
+        visual_keys = assert_visual_tensor_mapping(
+            encoded,
+            expected_image_count=1,
         )
-    except (TypeError, ValueError, OSError) as exc:
-        raise BackendError(
-            "processor rejected the frozen local-image chat contract"
-        ) from exc
-    if not isinstance(encoded, Mapping):
-        raise BackendError("processor visual probe did not return a mapping")
-    visual_keys = assert_visual_tensor_mapping(
-        encoded,
-        expected_image_count=1,
-    )
-    tensor_contract: dict[str, dict[str, Any]] = {}
-    for key in sorted(encoded):
-        value = encoded[key]
-        shape = getattr(value, "shape", None)
-        tensor_contract[key] = {
-            "shape": [int(item) for item in shape] if shape is not None else None,
-            "dtype": str(getattr(value, "dtype", type(value).__name__)),
+        input_ids = encoded["input_ids"]
+        shape = getattr(input_ids, "shape", None)
+        try:
+            dimensions = tuple(int(item) for item in shape)
+        except (TypeError, ValueError) as exc:
+            raise BackendError(
+                f"processor {mode} prompt input_ids has no tensor shape"
+            ) from exc
+        if len(dimensions) != 2 or dimensions[0] != 1 or dimensions[1] <= 0:
+            raise BackendError(
+                f"processor {mode} prompt must contain one non-empty token row"
+            )
+        try:
+            prompt_token_ids = tuple(
+                int(item) for item in input_ids[0].detach().cpu().tolist()
+            )
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise BackendError(
+                f"processor {mode} prompt is not a tensor-like token row"
+            ) from exc
+        if (
+            len(prompt_token_ids) != dimensions[1]
+            or any(isinstance(item, bool) for item in prompt_token_ids)
+        ):
+            raise BackendError(
+                f"processor {mode} prompt token row is malformed"
+            )
+        prompt_text = decode(
+            prompt_token_ids,
+            skip_special_tokens=False,
+            clean_up_tokenization_spaces=False,
+        )
+        if not isinstance(prompt_text, str) or not prompt_text:
+            raise BackendError(
+                f"processor {mode} prompt did not decode to non-empty text"
+            )
+        prompt_token_rows[mode] = prompt_token_ids
+        prompt_texts[mode] = prompt_text
+        tensor_contract: dict[str, dict[str, Any]] = {}
+        for key in sorted(encoded):
+            value = encoded[key]
+            shape = getattr(value, "shape", None)
+            tensor_contract[key] = {
+                "shape": [int(item) for item in shape] if shape is not None else None,
+                "dtype": str(getattr(value, "dtype", type(value).__name__)),
+            }
+        mode_contracts[mode] = {
+            "enable_thinking": enabled,
+            "input_keys": sorted(encoded),
+            "visual_tensor_keys": list(visual_keys),
+            "tensor_contract": tensor_contract,
+            "prompt_token_count": len(prompt_token_ids),
+            "prompt_token_sha256": sha256_bytes(
+                canonical_json_text(list(prompt_token_ids)).encode("utf-8")
+            ),
+            "prompt_text_sha256": sha256_bytes(prompt_text.encode("utf-8")),
+            "prompt_token_tail": list(prompt_token_ids[-32:]),
+            "decoded_prompt_tail": prompt_text[-256:],
         }
+    off_tokens = prompt_token_rows["off"]
+    on_tokens = prompt_token_rows["on"]
+    if off_tokens == on_tokens:
+        raise BackendError(
+            "enable_thinking on/off rendered identical prompt token sequences"
+        )
+    if prompt_texts["off"] == prompt_texts["on"]:
+        raise BackendError(
+            "enable_thinking on/off rendered identical decoded prompts"
+        )
+    if (
+        mode_contracts["off"]["decoded_prompt_tail"]
+        == mode_contracts["on"]["decoded_prompt_tail"]
+    ):
+        raise BackendError(
+            "enable_thinking on/off do not differ in the rendered prompt tail"
+        )
+    common_prefix_tokens = 0
+    for off_token, on_token in zip(off_tokens, on_tokens):
+        if off_token != on_token:
+            break
+        common_prefix_tokens += 1
+    if common_prefix_tokens <= 0:
+        raise BackendError(
+            "enable_thinking on/off prompts have no shared token prefix"
+        )
+    off_contract = mode_contracts["off"]
     return {
         "image_content_transport": "path",
         "image_size": [448, 448],
-        "input_keys": sorted(encoded),
-        "visual_tensor_keys": list(visual_keys),
-        "tensor_contract": tensor_contract,
+        # Preserve the original summary fields for existing lock readers while
+        # making the two independently exercised templates explicit.
+        "input_keys": off_contract["input_keys"],
+        "visual_tensor_keys": off_contract["visual_tensor_keys"],
+        "tensor_contract": off_contract["tensor_contract"],
+        "thinking_mode_contracts": mode_contracts,
+        "thinking_prompt_delta": {
+            "token_sequences_differ": True,
+            "decoded_prompt_tails_differ": True,
+            "common_prefix_token_count": common_prefix_tokens,
+            "off_divergent_suffix_token_count": (
+                len(off_tokens) - common_prefix_tokens
+            ),
+            "on_divergent_suffix_token_count": (
+                len(on_tokens) - common_prefix_tokens
+            ),
+        },
     }
 
 
@@ -632,6 +851,9 @@ class GenerationRequest:
     request_id: str
     messages: tuple[dict[str, Any], ...]
     max_new_tokens: int
+    thinking_mode: str = "off"
+    reasoning_max_new_tokens: int | None = None
+    allowed_completions: tuple[str, ...] | None = None
     do_sample: bool = False
     num_beams: int = 1
     seed: int | None = None
@@ -647,12 +869,48 @@ class GenerationRequest:
             raise ValueError("formal requests require num_beams=1")
         if self.max_new_tokens <= 0:
             raise ValueError("max_new_tokens must be positive")
+        if self.thinking_mode not in {"off", "on"}:
+            raise ValueError("thinking_mode must be exactly 'off' or 'on'")
+        if self.thinking_mode == "off":
+            if self.reasoning_max_new_tokens is not None:
+                raise ValueError(
+                    "reasoning_max_new_tokens must be null when thinking_mode is off"
+                )
+        elif (
+            isinstance(self.reasoning_max_new_tokens, bool)
+            or not isinstance(self.reasoning_max_new_tokens, int)
+            or self.reasoning_max_new_tokens <= 0
+        ):
+            raise ValueError(
+                "thinking_mode on requires a positive reasoning_max_new_tokens"
+            )
+        if self.allowed_completions is not None and (
+            not self.allowed_completions
+            or len(set(self.allowed_completions)) != len(self.allowed_completions)
+            or any(
+                not isinstance(value, str) or not value
+                for value in self.allowed_completions
+            )
+        ):
+            raise ValueError("allowed_completions must be unique non-empty text")
+        if self.thinking_mode == "on" and self.allowed_completions is None:
+            raise ValueError(
+                "thinking_mode on requires finite allowed_completions for the "
+                "second-stage answer"
+            )
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "request_id": self.request_id,
             "messages": self.messages,
             "max_new_tokens": self.max_new_tokens,
+            "thinking_mode": self.thinking_mode,
+            "reasoning_max_new_tokens": self.reasoning_max_new_tokens,
+            "allowed_completions": (
+                list(self.allowed_completions)
+                if self.allowed_completions is not None
+                else None
+            ),
             "do_sample": self.do_sample,
             "num_beams": self.num_beams,
             "seed": self.seed,
@@ -678,6 +936,231 @@ class GenerationResult:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def finite_completion_token_ids(
+    *,
+    processor: Any,
+    allowed_completions: Sequence[str],
+) -> dict[str, tuple[int, ...]]:
+    """Resolve every legal completion to live-tokenizer IDs including EOS.
+
+    This is the single tokenizer/round-trip implementation used both by the
+    runtime decoding trie and by ``processor_interface_lock.json``.  The latter
+    gives the independent formal gate a frozen, model-specific way to prove
+    that score-driving text and the recorded answer token trace are the same
+    answer.
+    """
+
+    if (
+        not isinstance(allowed_completions, Sequence)
+        or isinstance(allowed_completions, (str, bytes))
+        or not allowed_completions
+        or any(not isinstance(item, str) or not item for item in allowed_completions)
+        or len(set(allowed_completions)) != len(allowed_completions)
+    ):
+        raise BackendError(
+            "finite-choice completions must be distinct non-empty strings"
+        )
+    tokenizer = getattr(processor, "tokenizer", processor)
+    encode = getattr(tokenizer, "encode", None)
+    decode = getattr(tokenizer, "decode", None)
+    eos_token_id = getattr(tokenizer, "eos_token_id", None)
+    if (
+        not callable(encode)
+        or not callable(decode)
+        or isinstance(eos_token_id, bool)
+        or not isinstance(eos_token_id, int)
+        or eos_token_id < 0
+    ):
+        raise BackendError("processor tokenizer cannot support finite-choice decoding")
+    resolved: dict[str, tuple[int, ...]] = {}
+    for completion in allowed_completions:
+        raw_ids = encode(completion, add_special_tokens=False)
+        if (
+            not isinstance(raw_ids, Sequence)
+            or isinstance(raw_ids, (str, bytes))
+            or not raw_ids
+            or any(
+                isinstance(item, bool) or not isinstance(item, int)
+                for item in raw_ids
+            )
+        ):
+            raise BackendError("canonical completion did not tokenize to integer IDs")
+        token_ids = tuple(int(item) for item in raw_ids)
+        round_trip = decode(
+            token_ids,
+            skip_special_tokens=True,
+            clean_up_tokenization_spaces=False,
+        )
+        if round_trip != completion:
+            raise BackendError(
+                "canonical completion is not tokenizer round-trip exact"
+            )
+        resolved[completion] = (*token_ids, eos_token_id)
+    if len(set(resolved.values())) != len(resolved):
+        raise BackendError("different canonical completions tokenize identically")
+    return resolved
+
+
+def finite_completion_constraint(
+    *,
+    processor: Any,
+    allowed_completions: Sequence[str],
+    prompt_tokens: int,
+    max_new_tokens: int,
+) -> tuple[Callable[[int, Any], list[int]], dict[str, Any]]:
+    """Build a tokenizer-exact finite-choice decoding trie.
+
+    The same four canonical rule strings are used for the frozen baseline and
+    every LoRA seed. This removes JSON-format skill as a source of primary
+    rule-accuracy differences.
+    """
+
+    completion_ids = finite_completion_token_ids(
+        processor=processor,
+        allowed_completions=allowed_completions,
+    )
+    sequences = list(completion_ids.values())
+    token_lengths = [len(sequence) for sequence in sequences]
+    if max(token_lengths) > max_new_tokens:
+        raise BackendError(
+            "task completion budget cannot fit the longest legal output plus EOS"
+        )
+
+    def allowed_tokens(batch_id: int, input_ids: Any) -> list[int]:
+        if batch_id != 0:
+            raise BackendError("finite-choice decoding requires formal batch_size=1")
+        try:
+            suffix = tuple(
+                int(item)
+                for item in input_ids[prompt_tokens:].detach().cpu().tolist()
+            )
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise BackendError("generation prefix is not a tensor-like token row") from exc
+        candidates = {
+            sequence[len(suffix)]
+            for sequence in sequences
+            if len(sequence) > len(suffix)
+            and sequence[: len(suffix)] == suffix
+        }
+        if not candidates:
+            raise ModelOutputFailure(
+                reason="finite_answer_invalid",
+                message="generation left the finite completion trie",
+                raw_text="",
+                prompt_tokens=prompt_tokens,
+                completion_tokens=len(suffix),
+                backend="huggingface",
+                diagnostics={
+                    "finite_prefix_token_ids": list(suffix),
+                    "finite_prefix_tokens_generated": len(suffix),
+                    "allowed_completion_count": len(sequences),
+                },
+            )
+        return sorted(candidates)
+
+    return allowed_tokens, {
+        "mode": "finite_choice",
+        "choice_count": len(sequences),
+        "token_lengths_including_eos": token_lengths,
+        "maximum_token_length_including_eos": max(token_lengths),
+        "max_new_tokens": max_new_tokens,
+    }
+
+
+def runtime_marker_token_ids(
+    *,
+    processor: Any,
+    marker: str,
+) -> tuple[int, ...]:
+    """Resolve a control marker through the live tokenizer, never a fixed ID."""
+
+    if not isinstance(marker, str) or not marker:
+        raise BackendError("runtime marker must be non-empty text")
+    tokenizer = getattr(processor, "tokenizer", processor)
+    encode = getattr(tokenizer, "encode", None)
+    decode = getattr(tokenizer, "decode", None)
+    if not callable(encode) or not callable(decode):
+        raise BackendError("processor tokenizer cannot resolve a thinking marker")
+    raw_ids = encode(marker, add_special_tokens=False)
+    if (
+        not isinstance(raw_ids, Sequence)
+        or isinstance(raw_ids, (str, bytes))
+        or not raw_ids
+        or any(isinstance(item, bool) or not isinstance(item, int) for item in raw_ids)
+    ):
+        raise BackendError("thinking marker did not tokenize to integer IDs")
+    token_ids = tuple(int(item) for item in raw_ids)
+    round_trip = decode(
+        token_ids,
+        skip_special_tokens=False,
+        clean_up_tokenization_spaces=False,
+    )
+    if round_trip != marker:
+        raise BackendError("thinking marker is not tokenizer round-trip exact")
+    return token_ids
+
+
+def token_subsequence_end(
+    values: Sequence[int],
+    needle: Sequence[int],
+) -> int | None:
+    """Return the exclusive end of the first exact token subsequence."""
+
+    source = tuple(int(item) for item in values)
+    target = tuple(int(item) for item in needle)
+    if not target:
+        raise ValueError("token subsequence must not be empty")
+    limit = len(source) - len(target) + 1
+    for start in range(max(limit, 0)):
+        if source[start : start + len(target)] == target:
+            return start + len(target)
+    return None
+
+
+class _StopOnRuntimeTokenSequence:
+    """Transformers-compatible batch stopping criterion for one live marker."""
+
+    def __init__(
+        self,
+        *,
+        marker_token_ids: Sequence[int],
+        prompt_tokens: int,
+        torch_module: Any,
+    ) -> None:
+        if not marker_token_ids or prompt_tokens < 0:
+            raise BackendError("thinking stopping-criterion contract is invalid")
+        self.marker_token_ids = tuple(int(item) for item in marker_token_ids)
+        self.prompt_tokens = int(prompt_tokens)
+        self.torch = torch_module
+
+    def __call__(self, input_ids: Any, scores: Any, **_: Any) -> Any:
+        del scores
+        shape = getattr(input_ids, "shape", None)
+        if shape is None or len(shape) != 2:
+            raise BackendError("thinking stopping criterion requires rank-2 input IDs")
+        matches: list[bool] = []
+        for batch_index in range(int(shape[0])):
+            try:
+                generated = tuple(
+                    int(item)
+                    for item in input_ids[
+                        batch_index, self.prompt_tokens :
+                    ].detach().cpu().tolist()
+                )
+            except (AttributeError, TypeError, ValueError) as exc:
+                raise BackendError(
+                    "thinking stopping prefix is not a tensor-like token row"
+                ) from exc
+            matches.append(
+                token_subsequence_end(generated, self.marker_token_ids) is not None
+            )
+        return self.torch.tensor(
+            matches,
+            dtype=self.torch.bool,
+            device=getattr(input_ids, "device", None),
+        )
 
 
 class ModelBackend(Protocol):
@@ -716,6 +1199,11 @@ class MockBackend:
         if request.request_id not in self._responses:
             raise BackendError(f"no mock response for {request.request_id}")
         raw_text = self._responses[request.request_id]
+        if (
+            request.allowed_completions is not None
+            and raw_text not in set(request.allowed_completions)
+        ):
+            raise BackendError("mock response violates the finite output contract")
         return GenerationResult(
             request_id=request.request_id,
             raw_text=raw_text,
@@ -724,7 +1212,11 @@ class MockBackend:
             prompt_tokens=None,
             completion_tokens=None,
             backend="mock",
-            metadata={"formal_model": False},
+            metadata={
+                "formal_model": False,
+                "test_only": True,
+                "thinking_mode": request.thinking_mode,
+            },
         )
 
 
@@ -1171,6 +1663,7 @@ def build_processor_interface_lock(
     processor: Any,
     protocol: Mapping[str, Any],
     visual_probe: Mapping[str, Any],
+    finite_completion_sets: Mapping[str, Sequence[str]] | None = None,
 ) -> dict[str, Any]:
     """Capture the actual processor/chat/image interface used by all stages."""
 
@@ -1195,6 +1688,37 @@ def build_processor_interface_lock(
         "pad_token_id": getattr(tokenizer, "pad_token_id", None),
         "eos_token_id": getattr(tokenizer, "eos_token_id", None),
     }
+    completion_sets = (
+        {
+            "rule_inference": CANONICAL_RULE_COMPLETIONS,
+            "perception": PERCEPTION_COMPLETIONS,
+            "temporal": TEMPORAL_COMPLETIONS,
+        }
+        if finite_completion_sets is None
+        else dict(finite_completion_sets)
+    )
+    if (
+        not completion_sets
+        or any(not isinstance(task, str) or not task for task in completion_sets)
+    ):
+        raise BackendError("finite completion lock tasks must be non-empty names")
+    finite_tasks: dict[str, dict[str, Any]] = {}
+    for task in sorted(completion_sets):
+        resolved = finite_completion_token_ids(
+            processor=processor,
+            allowed_completions=completion_sets[task],
+        )
+        token_payload = {
+            completion: list(token_ids)
+            for completion, token_ids in resolved.items()
+        }
+        finite_tasks[task] = {
+            "choice_count": len(token_payload),
+            "completion_to_token_ids_including_eos": token_payload,
+            "completion_token_ids_sha256": sha256_bytes(
+                canonical_json_text(token_payload).encode("utf-8")
+            ),
+        }
     interface = {
         "processor_class": f"{type(processor).__module__}.{type(processor).__qualname__}",
         "chat_template_sha256": sha256_bytes(
@@ -1203,17 +1727,35 @@ def build_processor_interface_lock(
         "image_processor": image_config,
         "tokenizer": tokenizer_contract,
         "application": {
-            "enable_thinking": False,
+            "thinking_modes": {
+                "off": {
+                    "enable_thinking": False,
+                    "generation_route": "finite_choice",
+                },
+                "on": {
+                    "enable_thinking": True,
+                    "generation_route": "free_reasoning_then_finite_choice",
+                    "closing_marker": "</think>",
+                    "closing_marker_resolution": "live_tokenizer_round_trip",
+                    "answer_separator": "\n\n",
+                    "answer_separator_resolution": "live_tokenizer_round_trip",
+                },
+            },
             "truncation": False,
             "overflow_policy": "fail",
             "padding": "longest",
             "packing": False,
             "formal_batch_size": 1,
         },
+        "finite_completions": {
+            "includes_eos": True,
+            "tokenizer_source": "live_processor_tokenizer",
+            "tasks": finite_tasks,
+        },
         "visual_probe": dict(visual_probe),
     }
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "protocol_id": protocol["protocol_id"],
         "model_id": protocol["model"]["model_id"],
         "revision": protocol["model"]["revision"],
@@ -1230,11 +1772,13 @@ def write_processor_interface_lock(
     processor: Any,
     protocol: Mapping[str, Any],
     visual_probe: Mapping[str, Any],
+    finite_completion_sets: Mapping[str, Sequence[str]] | None = None,
 ) -> dict[str, Any]:
     lock = build_processor_interface_lock(
         processor=processor,
         protocol=protocol,
         visual_probe=visual_probe,
+        finite_completion_sets=finite_completion_sets,
     )
     if path.exists():
         existing = read_json(path)
@@ -1253,6 +1797,7 @@ def validate_processor_interface_lock(
     processor: Any,
     protocol: Mapping[str, Any],
     visual_probe_path: Path,
+    finite_completion_sets: Mapping[str, Sequence[str]] | None = None,
 ) -> dict[str, Any]:
     """Rebuild the processor lock from the live package and one public frame."""
 
@@ -1265,6 +1810,7 @@ def validate_processor_interface_lock(
         processor=processor,
         protocol=protocol,
         visual_probe=probe,
+        finite_completion_sets=finite_completion_sets,
     )
     if actual != expected:
         raise BackendError(
@@ -1641,14 +2187,21 @@ class HuggingFaceQwenBackend:
         )
         return cls(loaded, protocol=protocol, require_frozen=True)
 
-    def _prepare_inputs(self, messages: Sequence[Mapping[str, Any]]) -> Any:
+    def _prepare_inputs(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        thinking_mode: str = "off",
+    ) -> Any:
+        if thinking_mode not in {"off", "on"}:
+            raise BackendError("backend thinking_mode must be exactly 'off' or 'on'")
         processor = self.loaded.processor
         kwargs = {
             "tokenize": True,
             "add_generation_prompt": True,
             "return_dict": True,
             "return_tensors": "pt",
-            "enable_thinking": False,
+            "enable_thinking": thinking_mode == "on",
             "truncation": False,
             "padding": "longest",
         }
@@ -1697,24 +2250,125 @@ class HuggingFaceQwenBackend:
             for key, value in inputs.items()
         }
 
-    def generate(self, request: GenerationRequest) -> GenerationResult:
-        torch = importlib.import_module("torch")
-        if self.require_frozen:
-            assert_fully_frozen(self.loaded.model)
-        inputs = self._prepare_inputs(request.messages)
+    def _thinking_inputs(
+        self,
+        *,
+        inputs: Mapping[str, Any],
+        reasoning_ids: Any,
+        torch: Any,
+    ) -> dict[str, Any]:
+        """Append a closed thinking block while preserving multimodal tensors."""
+
+        prompt_ids = inputs["input_ids"]
+        if (
+            getattr(prompt_ids, "ndim", None) != 2
+            or getattr(reasoning_ids, "ndim", None) != 2
+            or int(prompt_ids.shape[0]) != 1
+            or int(reasoning_ids.shape[0]) != 1
+        ):
+            raise BackendError("thinking continuation requires one rank-2 token row")
+        result = dict(inputs)
+        result["input_ids"] = torch.cat((prompt_ids, reasoning_ids), dim=-1)
+        attention = inputs.get("attention_mask")
+        if attention is not None:
+            if (
+                getattr(attention, "ndim", None) != 2
+                or tuple(int(item) for item in attention.shape)
+                != tuple(int(item) for item in prompt_ids.shape)
+            ):
+                raise BackendError(
+                    "thinking continuation attention mask differs from input IDs"
+                )
+            extension = torch.ones(
+                (1, int(reasoning_ids.shape[-1])),
+                dtype=attention.dtype,
+                device=attention.device,
+            )
+            result["attention_mask"] = torch.cat((attention, extension), dim=-1)
+        mm_token_types = inputs.get("mm_token_type_ids")
+        if mm_token_types is not None:
+            if (
+                getattr(mm_token_types, "ndim", None) != 2
+                or tuple(int(item) for item in mm_token_types.shape)
+                != tuple(int(item) for item in prompt_ids.shape)
+            ):
+                raise BackendError(
+                    "thinking continuation mm_token_type_ids differs from input IDs"
+                )
+            text_extension = torch.zeros(
+                (1, int(reasoning_ids.shape[-1])),
+                dtype=mm_token_types.dtype,
+                device=mm_token_types.device,
+            )
+            result["mm_token_type_ids"] = torch.cat(
+                (mm_token_types, text_extension),
+                dim=-1,
+            )
+        for key, value in inputs.items():
+            if key in {"input_ids", "attention_mask", "mm_token_type_ids"}:
+                continue
+            shape = getattr(value, "shape", None)
+            if (
+                shape is not None
+                and len(shape) == 2
+                and int(shape[0]) == 1
+                and int(shape[-1]) == int(prompt_ids.shape[-1])
+            ):
+                raise BackendError(
+                    "cannot safely extend an unexpected prompt-aligned tensor "
+                    f"for thinking continuation: {key}"
+                )
+        return result
+
+    def _decode_reasoning(self, reasoning_ids: Any) -> tuple[str, tuple[int, ...]]:
+        tokenizer = getattr(
+            self.loaded.processor,
+            "tokenizer",
+            self.loaded.processor,
+        )
+        decode = getattr(tokenizer, "decode", None)
+        if not callable(decode):
+            raise BackendError("processor tokenizer cannot decode thinking tokens")
+        try:
+            token_ids = tuple(
+                int(item) for item in reasoning_ids[0].detach().cpu().tolist()
+            )
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise BackendError("reasoning output is not a tensor-like token row") from exc
+        text = decode(
+            token_ids,
+            skip_special_tokens=False,
+            clean_up_tokenization_spaces=False,
+        )
+        if not isinstance(text, str):
+            raise BackendError("processor tokenizer returned non-text reasoning")
+        return text, token_ids
+
+    def _generate_finite_answer(
+        self,
+        *,
+        inputs: Mapping[str, Any],
+        request: GenerationRequest,
+    ) -> tuple[Any, str, dict[str, Any]]:
         prompt_tokens = int(inputs["input_ids"].shape[-1])
-        generation_kwargs = {
-            "max_new_tokens": request.max_new_tokens,
-            "do_sample": False,
-            "num_beams": 1,
-        }
-        torch.cuda.reset_peak_memory_stats(self.loaded.device)
-        torch.cuda.synchronize(self.loaded.device)
-        started = time.perf_counter()
-        with torch.inference_mode():
-            output_ids = self.loaded.model.generate(**inputs, **generation_kwargs)
-        torch.cuda.synchronize(self.loaded.device)
-        latency_seconds = time.perf_counter() - started
+        constraint, output_contract = finite_completion_constraint(
+            processor=self.loaded.processor,
+            allowed_completions=request.allowed_completions or (),
+            prompt_tokens=prompt_tokens,
+            max_new_tokens=request.max_new_tokens,
+        )
+        try:
+            output_ids = self.loaded.model.generate(
+                **inputs,
+                max_new_tokens=request.max_new_tokens,
+                do_sample=False,
+                num_beams=1,
+                prefix_allowed_tokens_fn=constraint,
+            )
+        except ModelOutputFailure as exc:
+            raise exc.with_diagnostics(
+                thinking_mode=request.thinking_mode,
+            ) from exc
         completion_ids = output_ids[:, prompt_tokens:]
         decoded = self.loaded.processor.batch_decode(
             completion_ids,
@@ -1724,6 +2378,369 @@ class HuggingFaceQwenBackend:
         if len(decoded) != 1:
             raise BackendError("formal batch_size=1 produced multiple completions")
         raw_text = decoded[0]
+        if raw_text not in set(request.allowed_completions or ()):
+            try:
+                completion_tokens = int(completion_ids.shape[-1])
+            except (AttributeError, TypeError, ValueError) as exc:
+                raise BackendError(
+                    "finite answer does not expose a valid token count"
+                ) from exc
+            raise ModelOutputFailure(
+                reason="finite_answer_invalid",
+                message="finite-choice decoding returned a non-canonical output",
+                raw_text=raw_text,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                backend="huggingface",
+                diagnostics={
+                    "thinking_mode": request.thinking_mode,
+                    "allowed_completion_count": len(
+                        request.allowed_completions or ()
+                    ),
+                },
+            )
+        return completion_ids, raw_text, output_contract
+
+    def _with_failed_request_runtime(
+        self,
+        failure: ModelOutputFailure,
+        *,
+        started: float,
+        torch: Any,
+        thinking_mode: str,
+        prompt_tokens: int,
+    ) -> ModelOutputFailure:
+        """Attach the same runtime telemetry emitted by a successful request."""
+
+        torch.cuda.synchronize(self.loaded.device)
+        runtime = {
+            "device": self.loaded.device,
+            "latency_seconds": time.perf_counter() - started,
+            "peak_memory_allocated_bytes": int(
+                torch.cuda.max_memory_allocated(self.loaded.device)
+            ),
+            "thinking_mode": thinking_mode,
+        }
+        return ModelOutputFailure(
+            reason=failure.reason,
+            message=str(failure),
+            raw_text=failure.raw_text,
+            # For thinking-on finite-answer failures, the inner finite decoder
+            # sees the continued prefix.  Prediction telemetry must still use
+            # the original request prompt count, as successful requests do.
+            prompt_tokens=prompt_tokens,
+            completion_tokens=failure.completion_tokens,
+            backend=failure.backend,
+            diagnostics={
+                **failure.diagnostics,
+                "request_runtime": runtime,
+            },
+        )
+
+    def generate(self, request: GenerationRequest) -> GenerationResult:
+        torch = importlib.import_module("torch")
+        if self.require_frozen:
+            assert_fully_frozen(self.loaded.model)
+        inputs = self._prepare_inputs(
+            request.messages,
+            thinking_mode=request.thinking_mode,
+        )
+        prompt_tokens = int(inputs["input_ids"].shape[-1])
+        torch.cuda.reset_peak_memory_stats(self.loaded.device)
+        torch.cuda.synchronize(self.loaded.device)
+        started = time.perf_counter()
+        reasoning_metadata: dict[str, Any] | None = None
+        with torch.inference_mode():
+            if request.thinking_mode == "on":
+                if (
+                    request.reasoning_max_new_tokens is None
+                    or request.allowed_completions is None
+                ):
+                    raise BackendError("thinking request lost its two-stage contract")
+                closing_marker = "</think>"
+                closing_ids = runtime_marker_token_ids(
+                    processor=self.loaded.processor,
+                    marker=closing_marker,
+                )
+                answer_separator = "\n\n"
+                answer_separator_ids = runtime_marker_token_ids(
+                    processor=self.loaded.processor,
+                    marker=answer_separator,
+                )
+                transformers = importlib.import_module("transformers")
+                stopping_list_type = getattr(
+                    transformers,
+                    "StoppingCriteriaList",
+                    None,
+                )
+                if stopping_list_type is None:
+                    raise BackendError(
+                        "installed Transformers has no StoppingCriteriaList"
+                    )
+                stopper = _StopOnRuntimeTokenSequence(
+                    marker_token_ids=closing_ids,
+                    prompt_tokens=prompt_tokens,
+                    torch_module=torch,
+                )
+                reasoning_output = self.loaded.model.generate(
+                    **inputs,
+                    max_new_tokens=request.reasoning_max_new_tokens,
+                    do_sample=False,
+                    num_beams=1,
+                    stopping_criteria=stopping_list_type([stopper]),
+                )
+                reasoning_ids = reasoning_output[:, prompt_tokens:]
+                reasoning_text, reasoning_token_ids = self._decode_reasoning(
+                    reasoning_ids
+                )
+                closing_end = token_subsequence_end(
+                    reasoning_token_ids,
+                    closing_ids,
+                )
+                if closing_end is None:
+                    budget_exhausted = (
+                        len(reasoning_token_ids)
+                        >= request.reasoning_max_new_tokens
+                    )
+                    reason = (
+                        "reasoning_budget_exhausted"
+                        if budget_exhausted
+                        else "reasoning_not_closed"
+                    )
+                    failure = ModelOutputFailure(
+                        reason=reason,
+                        message=(
+                            "thinking generation exhausted its budget without a "
+                            "token-exact </think> closure"
+                            if budget_exhausted
+                            else "thinking generation ended without a token-exact "
+                            "</think> closure"
+                        ),
+                        raw_text="",
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=0,
+                        backend="huggingface",
+                        diagnostics={
+                            "thinking_mode": "on",
+                            "reasoning_closed": False,
+                            "budget_exhausted": budget_exhausted,
+                            "reasoning_max_new_tokens": (
+                                request.reasoning_max_new_tokens
+                            ),
+                            "reasoning_tokens_generated": len(
+                                reasoning_token_ids
+                            ),
+                            "reasoning_text": reasoning_text,
+                            "reasoning_token_ids": list(reasoning_token_ids),
+                            "reasoning_token_ids_sha256": sha256_bytes(
+                                canonical_json_text(
+                                    list(reasoning_token_ids)
+                                ).encode("utf-8")
+                            ),
+                            "reasoning_sha256": sha256_bytes(
+                                reasoning_text.encode("utf-8")
+                            ),
+                        },
+                    )
+                    raise self._with_failed_request_runtime(
+                        failure,
+                        started=started,
+                        torch=torch,
+                        thinking_mode="on",
+                        prompt_tokens=prompt_tokens,
+                    )
+                if closing_end != len(reasoning_token_ids):
+                    raise BackendError(
+                        "thinking generation continued after the first </think> "
+                        "closure"
+                    )
+                separator_tensor = torch.tensor(
+                    [list(answer_separator_ids)],
+                    dtype=reasoning_ids.dtype,
+                    device=reasoning_ids.device,
+                )
+                reasoning_and_separator_ids = torch.cat(
+                    (reasoning_ids, separator_tensor),
+                    dim=-1,
+                )
+                continued_inputs = self._thinking_inputs(
+                    inputs=inputs,
+                    reasoning_ids=reasoning_and_separator_ids,
+                    torch=torch,
+                )
+                try:
+                    completion_ids, raw_text, answer_contract = (
+                        self._generate_finite_answer(
+                            inputs=continued_inputs,
+                            request=request,
+                        )
+                    )
+                except ModelOutputFailure as exc:
+                    failure = exc.with_diagnostics(
+                        thinking_mode="on",
+                        reasoning_closed=True,
+                        budget_exhausted=False,
+                        reasoning_max_new_tokens=(
+                            request.reasoning_max_new_tokens
+                        ),
+                        reasoning_tokens_generated=len(reasoning_token_ids),
+                        reasoning_text=reasoning_text,
+                        reasoning_token_ids=list(reasoning_token_ids),
+                        reasoning_token_ids_sha256=sha256_bytes(
+                            canonical_json_text(
+                                list(reasoning_token_ids)
+                            ).encode("utf-8")
+                        ),
+                        reasoning_sha256=sha256_bytes(
+                            reasoning_text.encode("utf-8")
+                        ),
+                    )
+                    raise self._with_failed_request_runtime(
+                        failure,
+                        started=started,
+                        torch=torch,
+                        thinking_mode="on",
+                        prompt_tokens=prompt_tokens,
+                    ) from exc
+                try:
+                    answer_token_ids = tuple(
+                        int(item)
+                        for item in completion_ids[0].detach().cpu().tolist()
+                    )
+                except (AttributeError, TypeError, ValueError) as exc:
+                    raise BackendError(
+                        "finite answer is not a tensor-like token row"
+                    ) from exc
+                full_generation_payload = {
+                    "reasoning_token_ids": list(reasoning_token_ids),
+                    "answer_token_ids": list(answer_token_ids),
+                }
+                full_continuation_payload = {
+                    "reasoning_token_ids": list(reasoning_token_ids),
+                    "answer_separator_token_ids": list(answer_separator_ids),
+                    "answer_token_ids": list(answer_token_ids),
+                }
+                reasoning_metadata = {
+                    "closing_marker": closing_marker,
+                    "closing_marker_token_count": len(closing_ids),
+                    "reasoning_tokens_including_closure": len(
+                        reasoning_token_ids
+                    ),
+                    "reasoning_content_tokens": (
+                        len(reasoning_token_ids) - len(closing_ids)
+                    ),
+                    "reasoning_text": reasoning_text,
+                    "reasoning_token_ids": list(reasoning_token_ids),
+                    "answer_token_ids": list(answer_token_ids),
+                    "reasoning_sha256": sha256_bytes(
+                        reasoning_text.encode("utf-8")
+                    ),
+                    "reasoning_hash_basis": (
+                        "live-tokenizer decode with special tokens preserved"
+                    ),
+                    "answer_separator": answer_separator,
+                    "answer_separator_token_ids": list(answer_separator_ids),
+                    "answer_separator_token_count": len(answer_separator_ids),
+                    "answer_separator_token_sha256": sha256_bytes(
+                        canonical_json_text(list(answer_separator_ids)).encode(
+                            "utf-8"
+                        )
+                    ),
+                    "answer_separator_hash_basis": (
+                        "canonical JSON of live-tokenizer token IDs"
+                    ),
+                    "full_generation_tokens": (
+                        len(reasoning_token_ids) + len(answer_token_ids)
+                    ),
+                    "full_generation_sha256": sha256_bytes(
+                        canonical_json_text(full_generation_payload).encode(
+                            "utf-8"
+                        )
+                    ),
+                    "full_generation_hash_basis": (
+                        "canonical JSON of reasoning_token_ids and answer_token_ids"
+                    ),
+                    "full_continuation_tokens": (
+                        len(reasoning_token_ids)
+                        + len(answer_separator_ids)
+                        + len(answer_token_ids)
+                    ),
+                    "full_continuation_sha256": sha256_bytes(
+                        canonical_json_text(full_continuation_payload).encode(
+                            "utf-8"
+                        )
+                    ),
+                    "full_continuation_hash_basis": (
+                        "canonical JSON of reasoning, separator, and answer token IDs"
+                    ),
+                }
+                output_contract = {
+                    **answer_contract,
+                    "mode": "thinking_then_finite_choice",
+                    "thinking_mode": "on",
+                    "reasoning_closed": True,
+                    "reasoning_max_new_tokens": (
+                        request.reasoning_max_new_tokens
+                    ),
+                    **reasoning_metadata,
+                }
+            elif request.allowed_completions is not None:
+                try:
+                    completion_ids, raw_text, output_contract = (
+                        self._generate_finite_answer(
+                            inputs=inputs,
+                            request=request,
+                        )
+                    )
+                except ModelOutputFailure as exc:
+                    raise self._with_failed_request_runtime(
+                        exc,
+                        started=started,
+                        torch=torch,
+                        thinking_mode="off",
+                        prompt_tokens=prompt_tokens,
+                    ) from exc
+                output_contract = {
+                    **output_contract,
+                    "thinking_mode": "off",
+                }
+            else:
+                output_ids = self.loaded.model.generate(
+                    **inputs,
+                    max_new_tokens=request.max_new_tokens,
+                    do_sample=False,
+                    num_beams=1,
+                )
+                completion_ids = output_ids[:, prompt_tokens:]
+                decoded = self.loaded.processor.batch_decode(
+                    completion_ids,
+                    skip_special_tokens=True,
+                    clean_up_tokenization_spaces=False,
+                )
+                if len(decoded) != 1:
+                    raise BackendError(
+                        "formal batch_size=1 produced multiple completions"
+                    )
+                raw_text = decoded[0]
+                output_contract = {
+                    "mode": "free_text",
+                    "thinking_mode": "off",
+                }
+        try:
+            returned_answer_token_ids = [
+                int(item)
+                for item in completion_ids[0].detach().cpu().tolist()
+            ]
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise BackendError(
+                "answer completion is not a tensor-like token row"
+            ) from exc
+        output_contract = {
+            **output_contract,
+            "answer_token_ids": returned_answer_token_ids,
+        }
+        torch.cuda.synchronize(self.loaded.device)
+        latency_seconds = time.perf_counter() - started
         metadata = dict(self.environment_report)
         metadata["request_runtime"] = {
             "device": self.loaded.device,
@@ -1731,7 +2748,9 @@ class HuggingFaceQwenBackend:
             "peak_memory_allocated_bytes": int(
                 torch.cuda.max_memory_allocated(self.loaded.device)
             ),
+            "thinking_mode": request.thinking_mode,
         }
+        metadata["output_contract"] = output_contract
         return GenerationResult(
             request_id=request.request_id,
             raw_text=raw_text,

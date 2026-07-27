@@ -51,7 +51,7 @@ def render_results_report(
     validity = result_summary.get("validity", {})
     decisions = result_summary.get("decision", {})
     lines = [
-        "# Qwen3.5-2B Switch-Door RGB/LoRA 实验结果",
+        "# Qwen3.5-9B Switch-Door Thinking/LoRA 实验结果",
         "",
         f"- 协议：`{protocol['protocol_id']}`",
         f"- Release signature：`{run_manifest.get('release_signature', 'UNKNOWN')}`",

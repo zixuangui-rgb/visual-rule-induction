@@ -3,8 +3,8 @@
 ## 1. 唯一正式 checkpoint
 
 ```text
-model_id: Qwen/Qwen3.5-2B
-revision: 15852e8c16360a2fea060d615a32b45270f8a8fc
+model_id: Qwen/Qwen3.5-9B
+revision: c202236235762e1c871ad0ccb60c8ee5ba337b9a
 official_task: image-text-to-text
 processor: transformers.AutoProcessor
 model: transformers.AutoModelForMultimodalLM
@@ -49,6 +49,21 @@ Processor 合同固定为：
 - padding 使用 `longest`；
 - packing 关闭。
 
+`processor_interface_lock.json` 的 schema v2 还必须由服务器上的 live
+tokenizer 冻结三类有限输出集合（rule inference、perception、temporal）中
+每个 canonical completion 对应的完整 token ID 序列，且序列必须包含 EOS。
+每类映射及整个 interface 都做 SHA-256。正式 G3/G3T/G4 gate 不只检查
+`raw_text` 属于合法集合，还从这份实际、attestation 绑定的 lock 复核：
+
+```text
+raw_text -> lock 中唯一 token IDs（含 EOS）
+         == prediction.output_contract.answer_token_ids
+```
+
+文本、completion hash 与 token trace 即使被一起改成另一合法答案，只要不与
+lock 映射一致，也必须 fail closed。thinking 输出失败时，reasoning 文本和
+reasoning token IDs 分别哈希；同长度 token ID 篡改同样必须被拒绝。
+
 Processor 内部按官方配置进行视觉预处理是模型合同的一部分；禁止的是在 Processor 之前由实验代码另行缩放、裁剪或压缩图片。
 
 视觉张量检查必须与请求内容对应：Normal-RGB、perception 等含图片请求必须
@@ -68,7 +83,7 @@ Processor 内部按官方配置进行视觉预处理是模型合同的一部分�
 
 - Auto 类的合法参数名差异；
 - multi-image content block 的具体 Python 结构；
-- non-thinking 模式的等价开关；
+- 官方 hard-switch thinking/non-thinking 的等价接口；
 - attention backend；
 - device placement；
 - 本地 cache 与 offline 加载。
@@ -166,19 +181,39 @@ Parser 接受 JSON 合法的空白与字段顺序差异，但拒绝：
 
 解析失败在固定分母中计错，不进行 regex 抢救、模型自修复或人工修复。保存 raw response，以便区分格式失败和语义失败。
 
-## 5. 固定解码
+## 5. 固定解码与 Thinking 配对
 
 ```text
-thinking mode: off
+frozen modes: thinking_off, thinking_on
 do_sample: false
 num_beams: 1
-max_new_tokens: 64
 retry_count: 0
 batch_size: 1
 fresh_context_per_episode: true
 ```
 
-若当前模型接口没有名为 `thinking_mode` 的字段，服务器可以使用官方语义等价的 non-thinking 方法，但必须在 environment lock 中记录实际参数和 chat template。不得开启隐式 sampling。
+Thinking-off 使用 `enable_thinking=false`，从首个生成 token 起直接进入
+tokenizer-exact 四候选 JSON 解码。
+
+Thinking-on 使用 `enable_thinking=true`，并严格分成同一自回归序列的两段：
+
+1. 在协议冻结的 reasoning budget 内自由生成，必须出现闭合 `</think>`；
+2. 保留原 prompt 与全部已生成 reasoning token，沿同一前缀继续生成，答案段
+   只允许与 off 完全相同的四个合法 JSON。
+
+不得从第一个 token 就对 thinking-on 使用四候选 trie，否则会阻断 reasoning；
+不得把 reasoning 文本丢弃后重新问第二次，也不得把它改写、总结或作为新 user
+message。第二段手工续接时，Qwen3.5 Processor 返回的 `mm_token_type_ids`
+必须与新增 reasoning/分隔符同步扩展；新增 token 都是文本类型 0，dtype/device
+保持不变，未知的 prompt-aligned 张量继续 fail closed。
+
+未闭合、耗尽预算或有限答案无效按固定分母记错并保存 raw trace，零 retry。
+CUDA/OOM、Processor/张量合同和模型资产等基础设施错误必须中止，不能记成模型
+答案错误。
+
+两种模式都使用 greedy，目的只是隔离官方 hard switch 的影响。Qwen 官方模型
+页推荐 sampling；因此本实验不得宣称测得 Qwen3.5-9B 的最佳可能性能，只能
+声明固定 greedy decoder 下的 hard-switch 配对结果。
 
 ## 6. Stage A 冻结证明
 
@@ -199,7 +234,7 @@ optimizer step。必须保存 child PID、return code 和参数审计，等待�
 退出后才算 smoke 完成。Stage A 随后必须在正式进程中从磁盘重新加载 base，
 重新执行上述审计；不能复用注入过 adapter 的 Python 对象或进程。
 
-Stage A 不允许：
+Stage A 两种 frozen mode 都不允许：
 
 - SFT/LoRA；
 - demonstration；
@@ -210,8 +245,9 @@ Stage A 不允许：
 - 跨 episode 对话；
 - 根据输出重试。
 
-G3/G4 虽然发生在 release freeze 以前，也必须使用同一精确 revision 的干净
-Hugging Face base：`backend=huggingface`、`formal_model=true`、无 adapter
+G3/G3T/G4 虽然发生在 release freeze 以前，也必须使用同一精确 revision 的干净
+Hugging Face base：G3/G3T 固定 thinking-off，G4 固定 thinking-on；
+`backend=huggingface`、`formal_model=true`、无 adapter
 路径、trainable parameter 为 0、adapter/LoRA tensor 为 0。测试 runtime
 只能用于无模型合同测试，必须显式标记 `test_only`；由它产生的 release 带
 测试 marker，formal CLI 会拒绝使用。
@@ -247,12 +283,15 @@ trainable contract，逐 tensor 保存 name、shape、dtype、numel，并保存�
 
 ## 9. 训练样本和 loss
 
-训练输入与 Normal-RGB 完全相同，assistant target 是 ground-truth 两字段 JSON。Loss 只计算 assistant 目标 JSON token：
+训练输入与 frozen thinking-off 的 Normal-RGB 完全相同，chat template 明确
+使用 `enable_thinking=false`，assistant target 是 ground-truth 两字段 JSON。
+Loss 只计算 assistant 目标 JSON token：
 
 - 图片和视觉 token 不计语言 loss；
 - system/user Prompt 不计 loss；
 - padding 不计 loss；
 - 不训练 chain-of-thought；
+- 不训练、蒸馏、伪造或缓存 thinking trace；
 - 不加入 rule-use、next-state 或 private probe 样本；
 - 不混入 JEPA latent。
 
@@ -294,6 +333,12 @@ eval_interval_steps: 20
 转换会把 FP16/BF16 adapter 提升为 FP32。训练前的 trainable contract 和正式
 adapter 重载都必须现场验证 LoRA tensor 仅为 `torch.bfloat16`。
 
+服务器启用 gradient checkpointing 时，训练实现必须同时调用
+`gradient_checkpointing_enable()` 与 `enable_input_require_grads()`，避免
+冻结 embedding 使 LoRA 反向图断开；任一 API 缺失立即阻塞。每个 optimizer
+step 在裁剪前、`optimizer.step()` 前后都逐项检查全部可训练 LoRA gradient
+存在且 finite，缺失、NaN 或 Inf 均不得继续 scheduler 或清梯度。
+
 服务器显存只允许改变 micro batch 与 accumulation 的拆分，乘积必须等于 16。不能通过增加 GPU 数改变 effective batch 或优化步数。
 
 训练数据先在 scenario group block 层用固定 seed 洗牌，每个 block 内依次为 C0、C1、C2、C3。这样保留配对结构并避免把相邻样本顺序与标签混淆。每个 seed 的 world size 固定为 1；三个 seed 可以并行成三个独立单卡 job，但同一 seed 不做 DDP。
@@ -330,24 +375,29 @@ eval every: 10
 
 1. 从相同 base revision 独立加载；
 2. 注入相同 target 清单；
-3. 使用相同 train/dev；
+3. 使用相同 non-thinking train/dev；
 4. 使用相同配方；
 5. 独立保存 checkpoints 和日志；
 6. 用 dev 选择一个 checkpoint；
 7. 在 final 上一次性运行。
 
+每个 checkpoint 的 dev 选择和 final 六条件推理都必须
+`enable_thinking=false`。LoRA 只与 frozen thinking-off 配对计算增益；不得
+与 frozen thinking-on 比较为训练收益，也不得看 final 后选择基线。若未来要
+训练 thinking-mode LoRA，必须另建协议并定义合法 reasoning supervision。
+
 三个 seed 可以作为三个 `world_size=1` 的独立 job 并行放在不同 GPU，也可以串行。不能让某个 seed 因设备差异使用不同 dtype、batch 或代码。
 
-当前 formal v1 必须完成三个 seed。若资源只允许一个 seed，只能在 formal
+当前 formal v3 必须完成三个 seed。若资源只允许一个 seed，只能在 formal
 开始以前另开并预先声明一个独立的 engineering/exploratory phase，使用不同
 run root/signature，不能在当前 frozen formal release 内删减。另外开的单
 seed 结果不能满足“三 seed 稳定增益”判据，也不能写成 formal LoRA 结论。
-若 formal v1 已开始后才出现资源中断，应保留为 `PARTIAL/INVALID`，不能事后
+若 formal v3 已开始后才出现资源中断，应保留为 `PARTIAL/INVALID`，不能事后
 把同一 run 改名为 pilot。
 
 ## 13. Checkpoint 选择
 
-主指标：
+Checkpoint 选择主指标（只用于 dev 选点，不是 final 科学主指标）：
 
 ```text
 dev_rule_exact_match
@@ -424,7 +474,8 @@ validation callback 产生的原始预测和 snapshot 由冻结源码生成，�
 - 超过 200 steps；
 - 按 final 选择 checkpoint。
 
-当前 formal v1 的 12 个 stage、三个 seed、六条件和 16 条 rule-use 都是冻结
+当前 formal v3 的 12 个 stage、双 frozen 六条件、三个 non-thinking seed
+六条件，以及 frozen-off 加三个 LoRA seed 的 rule-use 都是冻结
 合同，不能因为 1–2 天不足而在同一 release 中延期、删减或改分母。若只想先做
 单 seed 或不含 rule-use 的工程摸底，必须在 formal 前另开、预先声明为
-exploratory/engineering phase；它不能套用本 v1 的正式稳定性判据或结论。
+exploratory/engineering phase；它不能套用本 v3 的正式稳定性判据或结论。

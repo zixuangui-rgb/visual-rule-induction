@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "switchdoor-qwen-mvp"
 version = "0.1.0"
-description = "Auditable Qwen3.5-2B native-vision hidden-rule baseline and LoRA pilot."
+description = "Auditable Qwen3.5-9B native-vision thinking ablation and LoRA pilot."
 requires-python = ">=3.10"
 dependencies = []
 

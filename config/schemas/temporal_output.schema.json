@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["transitions"],
+  "properties": {
+    "transitions": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/transition"
+      }
+    }
+  },
+  "$defs": {
+    "transition": {
+      "type": "object",
+      "required": [
+        "agent_moved",
+        "red_door_change",
+        "blue_door_change"
+      ],
+      "properties": {
+        "agent_moved": {
+          "type": "boolean"
+        },
+        "red_door_change": {
+          "enum": ["closed_to_open", "open_to_closed", "no_change"]
+        },
+        "blue_door_change": {
+          "enum": ["closed_to_open", "open_to_closed", "no_change"]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

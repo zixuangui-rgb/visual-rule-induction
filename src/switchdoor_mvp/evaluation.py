@@ -9,19 +9,99 @@ from __future__ import annotations
 
 from pathlib import Path
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
-from .artifacts import read_jsonl, sha256_bytes, write_jsonl
-from .contracts import Action
+from .artifacts import canonical_json_text, read_jsonl, sha256_bytes, write_jsonl
+from .contracts import (
+    CANONICAL_RULE_COMPLETIONS,
+    ORACLE_SCHEMA_VERSION,
+    PERCEPTION_COMPLETIONS,
+    PERCEPTION_SCHEMA_VERSION,
+    PREDICTION_SCHEMA_VERSION,
+    PUBLIC_RGB_SCHEMA_VERSION,
+    TEMPORAL_CHANGES,
+    TEMPORAL_COMPLETIONS,
+    TEMPORAL_SCHEMA_VERSION,
+    Action,
+    spec_from_mapping,
+    state_from_mapping,
+)
 from .model_backend import (
     GenerationRequest,
     GenerationResult,
+    ModelOutputFailure,
     ModelBackend,
     local_image_content,
 )
+from .protocol import generation_budget, reasoning_generation_budget
 
 
-PUBLIC_SCHEMA_VERSION = "switchdoor-rgb-v1"
+def canonical_perception_completion(target: Mapping[str, Any]) -> str:
+    """Serialize one perception target in the finite-decoder spelling."""
+
+    if set(target) != {"agent_on_switch", "red_door", "blue_door"}:
+        raise ValueError("perception target fields differ")
+    occupied = target["agent_on_switch"]
+    red = target["red_door"]
+    blue = target["blue_door"]
+    if (
+        occupied not in {"red", "blue", "none"}
+        or red not in {"open", "closed"}
+        or blue not in {"open", "closed"}
+    ):
+        raise ValueError("perception target values differ")
+    completion = (
+        '{"agent_on_switch":"'
+        + str(occupied)
+        + '","red_door":"'
+        + str(red)
+        + '","blue_door":"'
+        + str(blue)
+        + '"}'
+    )
+    if completion not in PERCEPTION_COMPLETIONS:
+        raise AssertionError("canonical perception completion is not registered")
+    return completion
+
+
+def canonical_temporal_completion(target: Mapping[str, Any]) -> str:
+    """Serialize two ordered transitions in the finite-decoder spelling."""
+
+    if set(target) != {"transitions"}:
+        raise ValueError("temporal target fields differ")
+    transitions = target["transitions"]
+    if not isinstance(transitions, list) or len(transitions) != 2:
+        raise ValueError("temporal target must contain exactly two transitions")
+    events: list[str] = []
+    for transition in transitions:
+        if not isinstance(transition, Mapping) or set(transition) != {
+            "agent_moved",
+            "red_door_change",
+            "blue_door_change",
+        }:
+            raise ValueError("temporal transition fields differ")
+        moved = transition["agent_moved"]
+        red = transition["red_door_change"]
+        blue = transition["blue_door_change"]
+        if (
+            not isinstance(moved, bool)
+            or red not in TEMPORAL_CHANGES
+            or blue not in TEMPORAL_CHANGES
+        ):
+            raise ValueError("temporal transition values differ")
+        events.append(
+            '{"agent_moved":'
+            + ("true" if moved else "false")
+            + ',"red_door_change":"'
+            + str(red)
+            + '","blue_door_change":"'
+            + str(blue)
+            + '"}'
+        )
+    completion = '{"transitions":[' + ",".join(events) + "]}"
+    if completion not in TEMPORAL_COMPLETIONS:
+        raise AssertionError("canonical temporal completion is not registered")
+    return completion
 
 
 def _validate_generation_result(
@@ -37,6 +117,51 @@ def _validate_generation_result(
     expected_completion = sha256_bytes(result.raw_text.encode("utf-8"))
     if result.completion_sha256 != expected_completion:
         raise ValueError("backend returned a mismatched completion SHA-256")
+
+
+def _invalid_prediction_from_model_output_failure(
+    *,
+    backend: ModelBackend,
+    request: GenerationRequest,
+    episode_id: str,
+    condition: str,
+    seed: int | None,
+    thinking_mode: str,
+    failure: ModelOutputFailure,
+) -> dict[str, Any]:
+    """Preserve one failed model attempt as a scoreable invalid prediction."""
+
+    failure_mode = failure.diagnostics.get("thinking_mode")
+    if failure_mode is not None and failure_mode != thinking_mode:
+        raise ValueError(
+            "model-output failure thinking mode differs from panel identity"
+        )
+    environment = backend.environment_report
+    if not isinstance(environment, Mapping):
+        raise ValueError("backend environment report must be a mapping")
+    metadata = dict(environment)
+    metadata["model_output_failure"] = failure.to_metadata()
+    # Never expose a nearly-canonical failed answer to the scoring parser:
+    # whitespace or key-order differences could otherwise be parsed as a
+    # correct rule.  The exact failed output remains in diagnostic metadata.
+    raw_text = ""
+    return {
+        "schema_version": PREDICTION_SCHEMA_VERSION,
+        "episode_id": episode_id,
+        "condition": condition,
+        "thinking_mode": thinking_mode,
+        "seed": seed,
+        "raw_text": raw_text,
+        "request": request.to_dict(),
+        "request_sha256": request.request_sha256,
+        "completion_sha256": sha256_bytes(raw_text.encode("utf-8")),
+        "generation": {
+            "prompt_tokens": failure.prompt_tokens,
+            "completion_tokens": failure.completion_tokens,
+            "backend": failure.backend,
+            "metadata": metadata,
+        },
+    }
 
 
 def _require_public_path(path: Path, public_root: Path) -> Path:
@@ -72,7 +197,7 @@ def validate_public_episode(
 
     if set(row) != {"schema_version", "episode_id", "input"}:
         raise ValueError("public episode must contain only schema_version/id/input")
-    if row["schema_version"] != PUBLIC_SCHEMA_VERSION:
+    if row["schema_version"] != PUBLIC_RGB_SCHEMA_VERSION:
         raise ValueError("unsupported public episode schema")
     episode_id = row["episode_id"]
     if not isinstance(episode_id, str) or not episode_id:
@@ -97,7 +222,7 @@ def validate_public_episode(
         str(_resolve_frame_path(raw, public_root=public_root)) for raw in raw_paths
     ]
     return {
-        "schema_version": PUBLIC_SCHEMA_VERSION,
+        "schema_version": PUBLIC_RGB_SCHEMA_VERSION,
         "episode_id": episode_id,
         "input": {"frame_paths": frame_paths, "actions": actions},
     }
@@ -151,18 +276,21 @@ def build_rgb_messages(
         # Transformers' multimodal chat-content contract uses ``path`` for a
         # local image.  ``image`` is not a portable AutoProcessor input key and
         # can silently produce a text-only batch on some versions.
-        content.append(local_image_content(frame_path))
         content.append(
             {
                 "type": "text",
-                "text": f"Frame {index}.",
+                "text": f"Frame {index}:",
             }
         )
+        content.append(local_image_content(frame_path))
         if index < len(actions):
             content.append(
                 {
                     "type": "text",
-                    "text": f"Action {index}: {Action(actions[index]).value}",
+                    "text": (
+                        f"Action {index} (transforms Frame {index} into "
+                        f"Frame {index + 1}): {Action(actions[index]).value}"
+                    ),
                 }
             )
     return ({"role": "user", "content": content},)
@@ -175,25 +303,39 @@ def requests_from_public_rows(
     protocol: Mapping[str, Any],
     condition: str,
     seed: int | None,
+    thinking_mode: str,
 ) -> tuple[GenerationRequest, ...]:
     decoding = protocol["decoding"]
     if decoding.get("retry_count") != 0:
         raise ValueError("formal evaluation requires zero retry")
+    if thinking_mode not in {"off", "on"}:
+        raise ValueError("thinking_mode must be 'off' or 'on'")
+    reasoning_budget = (
+        reasoning_generation_budget(protocol, "rule_inference")
+        if thinking_mode == "on"
+        else None
+    )
     requests: list[GenerationRequest] = []
     for row in rows:
         inputs = row["input"]
         requests.append(
             GenerationRequest(
-                request_id=f"{condition}.{seed if seed is not None else 'frozen'}.{row['episode_id']}",
+                request_id=(
+                    f"{condition}.thinking_{thinking_mode}."
+                    f"{seed if seed is not None else 'frozen'}.{row['episode_id']}"
+                ),
                 messages=build_rgb_messages(
                     prompt_text=prompt_text,
                     frame_paths=inputs["frame_paths"],
                     actions=inputs["actions"],
                 ),
-                max_new_tokens=int(decoding["max_new_tokens"]),
+                max_new_tokens=generation_budget(protocol, "rule_inference"),
+                allowed_completions=CANONICAL_RULE_COMPLETIONS,
                 do_sample=False,
                 num_beams=1,
                 seed=seed,
+                thinking_mode=thinking_mode,
+                reasoning_max_new_tokens=reasoning_budget,
             )
         )
     return tuple(requests)
@@ -206,22 +348,48 @@ def evaluate_requests(
     episode_ids: Sequence[str],
     condition: str,
     seed: int | None,
+    thinking_mode: str,
 ) -> tuple[dict[str, Any], ...]:
-    """Evaluate once per request; backend errors propagate with no retry."""
+    """Evaluate once per request, preserving only typed output failures.
+
+    A :class:`ModelOutputFailure` represents one completed model attempt whose
+    continuation is not a legal finite answer.  It becomes one invalid row so
+    the frozen denominator is retained.  All other backend, interface, request
+    binding, and artifact errors propagate with no retry.
+    """
 
     if len(requests) != len(episode_ids):
         raise ValueError("request and episode denominators differ")
     if len(set(episode_ids)) != len(episode_ids):
         raise ValueError("episode IDs must be unique")
+    if thinking_mode not in {"off", "on"}:
+        raise ValueError("thinking_mode must be 'off' or 'on'")
     rows: list[dict[str, Any]] = []
     for request, episode_id in zip(requests, episode_ids, strict=True):
-        result = backend.generate(request)
+        if request.thinking_mode != thinking_mode:
+            raise ValueError("request thinking mode differs from panel identity")
+        try:
+            result = backend.generate(request)
+        except ModelOutputFailure as failure:
+            rows.append(
+                _invalid_prediction_from_model_output_failure(
+                    backend=backend,
+                    request=request,
+                    episode_id=episode_id,
+                    condition=condition,
+                    seed=seed,
+                    thinking_mode=thinking_mode,
+                    failure=failure,
+                )
+            )
+            continue
         _validate_generation_result(request, result)
         rows.append(
             {
-                "schema_version": "switchdoor-prediction-v1",
+                "schema_version": PREDICTION_SCHEMA_VERSION,
                 "episode_id": episode_id,
                 "condition": condition,
+                "thinking_mode": thinking_mode,
                 "seed": seed,
                 "raw_text": result.raw_text,
                 "request": request.to_dict(),
@@ -238,6 +406,134 @@ def evaluate_requests(
     return tuple(rows)
 
 
+def evaluate_paired_request_block(
+    *,
+    backend: ModelBackend,
+    off_requests: Sequence[GenerationRequest],
+    on_requests: Sequence[GenerationRequest],
+    episode_ids: Sequence[str],
+    condition: str,
+    seed: int | None,
+    first_mode: str,
+    completed_arm_callback: (
+        Callable[[str, tuple[dict[str, Any], ...]], None] | None
+    ) = None,
+) -> tuple[
+    tuple[dict[str, Any], ...],
+    tuple[dict[str, Any], ...],
+    dict[str, Any],
+]:
+    """Run one four-episode scenario group as two adjacent thinking arms.
+
+    The caller controls which arm runs first, but may not change any model
+    input or decoding field other than the thinking mechanism and its dedicated
+    reasoning budget.  Predictions are returned by arm, independent of the
+    execution order, so callers can restore the frozen manifest order.
+    """
+
+    if first_mode not in {"off", "on"}:
+        raise ValueError("first_mode must be exactly 'off' or 'on'")
+    if len(episode_ids) != 4:
+        raise ValueError("paired execution requires exactly four group episodes")
+    if len(off_requests) != 4 or len(on_requests) != 4:
+        raise ValueError("both paired arms require exactly four requests")
+    if len(set(episode_ids)) != 4:
+        raise ValueError("paired group episode IDs must be unique")
+
+    def scientific_payload(request: GenerationRequest) -> dict[str, Any]:
+        value = request.to_dict()
+        return {
+            key: item
+            for key, item in value.items()
+            if key
+            not in {
+                "request_id",
+                "thinking_mode",
+                "reasoning_max_new_tokens",
+            }
+        }
+
+    paired_payloads: list[dict[str, Any]] = []
+    for episode_id, off_request, on_request in zip(
+        episode_ids,
+        off_requests,
+        on_requests,
+        strict=True,
+    ):
+        if off_request.thinking_mode != "off":
+            raise ValueError("off arm contains a non-off request")
+        if on_request.thinking_mode != "on":
+            raise ValueError("on arm contains a non-on request")
+        if off_request.reasoning_max_new_tokens is not None:
+            raise ValueError("off arm unexpectedly has a reasoning budget")
+        if (
+            not isinstance(on_request.reasoning_max_new_tokens, int)
+            or on_request.reasoning_max_new_tokens <= 0
+        ):
+            raise ValueError("on arm lacks a positive reasoning budget")
+        off_payload = scientific_payload(off_request)
+        on_payload = scientific_payload(on_request)
+        if off_payload != on_payload:
+            raise ValueError(
+                "paired arms differ outside thinking mechanism/reasoning budget"
+            )
+        if not off_request.request_id.endswith(f".{episode_id}"):
+            raise ValueError("off request ID is not bound to its episode")
+        if not on_request.request_id.endswith(f".{episode_id}"):
+            raise ValueError("on request ID is not bound to its episode")
+        paired_payloads.append(off_payload)
+
+    requests_by_mode = {
+        "off": tuple(off_requests),
+        "on": tuple(on_requests),
+    }
+    predictions_by_mode: dict[str, tuple[dict[str, Any], ...]] = {}
+    mode_order = (first_mode, "on" if first_mode == "off" else "off")
+    for mode in mode_order:
+        predictions_by_mode[mode] = evaluate_requests(
+            backend=backend,
+            requests=requests_by_mode[mode],
+            episode_ids=episode_ids,
+            condition=condition,
+            seed=seed,
+            thinking_mode=mode,
+        )
+        if completed_arm_callback is not None:
+            completed_arm_callback(mode, predictions_by_mode[mode])
+
+    return (
+        predictions_by_mode["off"],
+        predictions_by_mode["on"],
+        {
+            "first_mode": first_mode,
+            "second_mode": mode_order[1],
+            "episode_ids": list(episode_ids),
+            "paired_input_sha256": sha256_bytes(
+                canonical_json_text(paired_payloads).encode("utf-8")
+            ),
+            "arms": [
+                {
+                    "thinking_mode": mode,
+                    "request_ids": [
+                        request.request_id for request in requests_by_mode[mode]
+                    ],
+                    "request_sha256": [
+                        request.request_sha256
+                        for request in requests_by_mode[mode]
+                    ],
+                    "answer_max_new_tokens": requests_by_mode[mode][
+                        0
+                    ].max_new_tokens,
+                    "reasoning_max_new_tokens": requests_by_mode[mode][
+                        0
+                    ].reasoning_max_new_tokens,
+                }
+                for mode in mode_order
+            ],
+        },
+    )
+
+
 def evaluate_public_manifest(
     *,
     backend: ModelBackend,
@@ -248,6 +544,7 @@ def evaluate_public_manifest(
     output_path: Path,
     condition: str,
     seed: int | None,
+    thinking_mode: str,
     allow_external_manifest: bool = False,
 ) -> tuple[dict[str, Any], ...]:
     """Run a fixed panel and atomically write one raw completion per episode."""
@@ -267,6 +564,7 @@ def evaluate_public_manifest(
         protocol=protocol,
         condition=condition,
         seed=seed,
+        thinking_mode=thinking_mode,
     )
     predictions = evaluate_requests(
         backend=backend,
@@ -274,6 +572,7 @@ def evaluate_public_manifest(
         episode_ids=[str(row["episode_id"]) for row in rows],
         condition=condition,
         seed=seed,
+        thinking_mode=thinking_mode,
     )
     write_jsonl(output_path, predictions)
     return predictions
@@ -285,14 +584,16 @@ def make_mock_predictions(
     raw_text: str,
     condition: str = "mock",
     seed: int | None = None,
+    thinking_mode: str = "off",
 ) -> tuple[dict[str, Any], ...]:
     """Tiny helper used only by local plumbing tests."""
 
     return tuple(
         {
-            "schema_version": "switchdoor-prediction-v1",
+            "schema_version": PREDICTION_SCHEMA_VERSION,
             "episode_id": str(row["episode_id"]),
             "condition": condition,
+            "thinking_mode": thinking_mode,
             "seed": seed,
             "raw_text": raw_text,
             "request": None,
@@ -312,12 +613,25 @@ def make_mock_predictions(
 def build_oracle_messages(
     *,
     prompt_text: str,
+    world_spec: Mapping[str, Any],
     states: Sequence[Mapping[str, Any]],
     actions: Sequence[str],
 ) -> tuple[dict[str, Any], ...]:
     if len(states) != len(actions) + 1:
         raise ValueError("oracle states/actions are not temporally aligned")
-    lines = [prompt_text.strip(), "", "History:"]
+    lines = [
+        prompt_text.strip(),
+        "",
+        "World specification:",
+        __import__("json").dumps(
+            world_spec,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
+        "",
+        "History:",
+    ]
     for index, state in enumerate(states):
         lines.append(
             f"State {index}: "
@@ -339,17 +653,78 @@ def load_oracle_manifest(path: Path) -> tuple[dict[str, Any], ...]:
     for row in rows:
         if set(row) != {"schema_version", "episode_id", "input"}:
             raise ValueError("oracle row has unsupported fields")
-        if row["schema_version"] != "switchdoor-oracle-history-v1":
+        if row["schema_version"] != ORACLE_SCHEMA_VERSION:
             raise ValueError("oracle schema version changed")
         inputs = row["input"]
-        if not isinstance(inputs, dict) or set(inputs) != {"states", "actions"}:
+        if not isinstance(inputs, dict) or set(inputs) != {
+            "world_spec",
+            "states",
+            "actions",
+        }:
             raise ValueError("oracle input contract changed")
-        if len(inputs["states"]) != len(inputs["actions"]) + 1:
+        if (
+            not isinstance(inputs["world_spec"], Mapping)
+            or not isinstance(inputs["states"], list)
+            or not isinstance(inputs["actions"], list)
+            or len(inputs["states"]) != len(inputs["actions"]) + 1
+        ):
             raise ValueError("oracle history is misaligned")
+        spec = spec_from_mapping(inputs["world_spec"])
+        states = tuple(
+            state_from_mapping(state)
+            for state in inputs["states"]
+            if isinstance(state, Mapping)
+        )
+        actions = tuple(Action(action) for action in inputs["actions"])
+        if len(states) != len(inputs["states"]):
+            raise ValueError("oracle history contains a non-object state")
+        if states[0].agent != spec.agent_start:
+            raise ValueError("oracle initial state differs from world specification")
         result.append(dict(row))
     if not result or len({row["episode_id"] for row in result}) != len(result):
         raise ValueError("oracle manifest is empty or has duplicate IDs")
     return tuple(result)
+
+
+def requests_from_oracle_rows(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    prompt_text: str,
+    protocol: Mapping[str, Any],
+    condition: str,
+    seed: int | None,
+    thinking_mode: str,
+) -> tuple[GenerationRequest, ...]:
+    if thinking_mode not in {"off", "on"}:
+        raise ValueError("thinking_mode must be 'off' or 'on'")
+    reasoning_budget = (
+        reasoning_generation_budget(protocol, "rule_inference")
+        if thinking_mode == "on"
+        else None
+    )
+    return tuple(
+        GenerationRequest(
+            request_id=(
+                f"{condition}.thinking_{thinking_mode}."
+                f"{seed if seed is not None else 'frozen'}."
+                f"{row['episode_id']}"
+            ),
+            messages=build_oracle_messages(
+                prompt_text=prompt_text,
+                world_spec=row["input"]["world_spec"],
+                states=row["input"]["states"],
+                actions=row["input"]["actions"],
+            ),
+            max_new_tokens=generation_budget(protocol, "rule_inference"),
+            allowed_completions=CANONICAL_RULE_COMPLETIONS,
+            do_sample=False,
+            num_beams=1,
+            seed=seed,
+            thinking_mode=thinking_mode,
+            reasoning_max_new_tokens=reasoning_budget,
+        )
+        for row in rows
+    )
 
 
 def evaluate_oracle_manifest(
@@ -361,28 +736,19 @@ def evaluate_oracle_manifest(
     output_path: Path,
     condition: str = "oracle_symbolic",
     seed: int | None = None,
+    thinking_mode: str = "off",
 ) -> tuple[dict[str, Any], ...]:
     if output_path.exists():
         raise FileExistsError(output_path)
     rows = load_oracle_manifest(manifest_path)
     prompt_text = prompt_path.read_text(encoding="utf-8")
-    requests = tuple(
-        GenerationRequest(
-            request_id=(
-                f"{condition}.{seed if seed is not None else 'frozen'}."
-                f"{row['episode_id']}"
-            ),
-            messages=build_oracle_messages(
-                prompt_text=prompt_text,
-                states=row["input"]["states"],
-                actions=row["input"]["actions"],
-            ),
-            max_new_tokens=int(protocol["decoding"]["max_new_tokens"]),
-            do_sample=False,
-            num_beams=1,
-            seed=seed,
-        )
-        for row in rows
+    requests = requests_from_oracle_rows(
+        rows,
+        prompt_text=prompt_text,
+        protocol=protocol,
+        condition=condition,
+        seed=seed,
+        thinking_mode=thinking_mode,
     )
     predictions = evaluate_requests(
         backend=backend,
@@ -390,6 +756,7 @@ def evaluate_oracle_manifest(
         episode_ids=[str(row["episode_id"]) for row in rows],
         condition=condition,
         seed=seed,
+        thinking_mode=thinking_mode,
     )
     write_jsonl(output_path, predictions)
     return predictions
@@ -406,7 +773,7 @@ def load_perception_manifest(
     for row in rows:
         if set(row) != {"schema_version", "fixture_id", "image_path"}:
             raise ValueError("perception fixture exposes unsupported fields")
-        if row["schema_version"] != "switchdoor-perception-v1":
+        if row["schema_version"] != PERCEPTION_SCHEMA_VERSION:
             raise ValueError("perception fixture schema changed")
         fixture_id = row["fixture_id"]
         if not isinstance(fixture_id, str) or not fixture_id:
@@ -426,6 +793,34 @@ def load_perception_manifest(
     return tuple(result)
 
 
+def requests_from_perception_rows(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    prompt_text: str,
+    protocol: Mapping[str, Any],
+) -> tuple[GenerationRequest, ...]:
+    return tuple(
+        GenerationRequest(
+            request_id=f"perception_calibration.frozen.{row['fixture_id']}",
+            messages=(
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt_text.strip()},
+                        local_image_content(row["image_path"]),
+                    ],
+                },
+            ),
+            max_new_tokens=generation_budget(protocol, "perception"),
+            allowed_completions=PERCEPTION_COMPLETIONS,
+            do_sample=False,
+            num_beams=1,
+            thinking_mode="off",
+        )
+        for row in rows
+    )
+
+
 def evaluate_perception_manifest(
     *,
     backend: ModelBackend,
@@ -439,23 +834,10 @@ def evaluate_perception_manifest(
         raise FileExistsError(output_path)
     rows = load_perception_manifest(manifest_path, public_root=public_root)
     prompt_text = prompt_path.read_text(encoding="utf-8").strip()
-    requests = tuple(
-        GenerationRequest(
-            request_id=f"perception_calibration.frozen.{row['fixture_id']}",
-            messages=(
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt_text},
-                        local_image_content(row["image_path"]),
-                    ],
-                },
-            ),
-            max_new_tokens=int(protocol["decoding"]["max_new_tokens"]),
-            do_sample=False,
-            num_beams=1,
-        )
-        for row in rows
+    requests = requests_from_perception_rows(
+        rows,
+        prompt_text=prompt_text,
+        protocol=protocol,
     )
     generated = evaluate_requests(
         backend=backend,
@@ -463,6 +845,7 @@ def evaluate_perception_manifest(
         episode_ids=[str(row["fixture_id"]) for row in rows],
         condition="perception_calibration",
         seed=None,
+        thinking_mode="off",
     )
     perception_rows: list[dict[str, Any]] = []
     for item in generated:
@@ -471,6 +854,111 @@ def evaluate_perception_manifest(
         row["fixture_id"] = fixture_id
         perception_rows.append(row)
     predictions = tuple(perception_rows)
+    write_jsonl(output_path, predictions)
+    return predictions
+
+
+def load_temporal_manifest(
+    path: Path,
+    *,
+    public_root: Path,
+) -> tuple[dict[str, Any], ...]:
+    manifest = _require_public_path(path, public_root)
+    rows = read_jsonl(manifest)
+    result: list[dict[str, Any]] = []
+    for row in rows:
+        if set(row) != {"schema_version", "fixture_id", "input"}:
+            raise ValueError("temporal fixture exposes unsupported fields")
+        if row["schema_version"] != TEMPORAL_SCHEMA_VERSION:
+            raise ValueError("temporal fixture schema changed")
+        fixture_id = row["fixture_id"]
+        inputs = row["input"]
+        if (
+            not isinstance(fixture_id, str)
+            or not fixture_id
+            or not isinstance(inputs, Mapping)
+            or set(inputs) != {"frame_paths", "actions"}
+            or not isinstance(inputs["frame_paths"], list)
+            or not isinstance(inputs["actions"], list)
+            or len(inputs["frame_paths"]) != 3
+            or len(inputs["actions"]) != 2
+        ):
+            raise ValueError("temporal fixture input contract differs")
+        result.append(
+            {
+                "schema_version": TEMPORAL_SCHEMA_VERSION,
+                "fixture_id": fixture_id,
+                "input": {
+                    "frame_paths": [
+                        str(_resolve_frame_path(raw, public_root=public_root))
+                        for raw in inputs["frame_paths"]
+                    ],
+                    "actions": [
+                        Action(action).value for action in inputs["actions"]
+                    ],
+                },
+            }
+        )
+    if not result or len({row["fixture_id"] for row in result}) != len(result):
+        raise ValueError("temporal fixture panel is empty or duplicated")
+    return tuple(result)
+
+
+def requests_from_temporal_rows(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    prompt_text: str,
+    protocol: Mapping[str, Any],
+) -> tuple[GenerationRequest, ...]:
+    return tuple(
+        GenerationRequest(
+            request_id=f"temporal_calibration.frozen.{row['fixture_id']}",
+            messages=build_rgb_messages(
+                prompt_text=prompt_text,
+                frame_paths=row["input"]["frame_paths"],
+                actions=row["input"]["actions"],
+            ),
+            max_new_tokens=generation_budget(protocol, "temporal"),
+            allowed_completions=TEMPORAL_COMPLETIONS,
+            do_sample=False,
+            num_beams=1,
+            thinking_mode="off",
+        )
+        for row in rows
+    )
+
+
+def evaluate_temporal_manifest(
+    *,
+    backend: ModelBackend,
+    protocol: Mapping[str, Any],
+    manifest_path: Path,
+    public_root: Path,
+    prompt_path: Path,
+    output_path: Path,
+) -> tuple[dict[str, Any], ...]:
+    if output_path.exists():
+        raise FileExistsError(output_path)
+    rows = load_temporal_manifest(manifest_path, public_root=public_root)
+    requests = requests_from_temporal_rows(
+        rows,
+        prompt_text=prompt_path.read_text(encoding="utf-8"),
+        protocol=protocol,
+    )
+    generated = evaluate_requests(
+        backend=backend,
+        requests=requests,
+        episode_ids=[str(row["fixture_id"]) for row in rows],
+        condition="temporal_calibration",
+        seed=None,
+        thinking_mode="off",
+    )
+    output_rows: list[dict[str, Any]] = []
+    for item in generated:
+        row = dict(item)
+        row["fixture_id"] = row.pop("episode_id")
+        output_rows.append(row)
+    predictions = tuple(output_rows)
     write_jsonl(output_path, predictions)
     return predictions
 
@@ -639,10 +1127,11 @@ def build_rule_use_plans(
                         action=str(row["action"]),
                         supplied_rule=supplied,
                     ),
-                    max_new_tokens=int(protocol["decoding"]["max_new_tokens"]),
+                    max_new_tokens=generation_budget(protocol, "next_state"),
                     do_sample=False,
                     num_beams=1,
                     seed=seed,
+                    thinking_mode="off",
                 )
             plans.append(
                 RuleUsePlan(

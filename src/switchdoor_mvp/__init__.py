@@ -1,4 +1,4 @@
-"""Qwen3.5-2B Switch-Door native-vision and LoRA MVP."""
+"""Qwen3.5-9B Switch-Door thinking ablation and LoRA MVP."""
 
 from .protocol import PROTOCOL_ID, experiment_root, load_protocol
 

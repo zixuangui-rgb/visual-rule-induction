@@ -194,7 +194,7 @@ final       32
 
 ```json
 {
-  "schema_version": "switchdoor-rgb-v1",
+  "schema_version": "switchdoor-rgb-v2",
   "episode_id": "opaque-token",
   "input": {
     "frame_paths": ["opaque/000.png", "opaque/001.png"],
@@ -242,14 +242,16 @@ Scorer/auditor 可以读取：
 服务器先生成按数据语义寻址的 prepared dataset：
 
 ```text
-prepared/switchdoor-v1-<semantic_hash_prefix>/
+prepared/switchdoor-v2-<semantic_hash_prefix>/
 ├── locks/
 │   ├── config/
 │   └── prompts/
 ├── public/
 │   ├── frames/
 │   ├── control_assets/
-│   └── manifests/{calibration,train,dev,final,perception}.jsonl
+│   ├── perception/
+│   ├── temporal/
+│   └── manifests/{calibration,train,dev,final,perception,temporal}.jsonl
 ├── trainer_only/
 │   ├── labels/{train,dev}.jsonl
 │   ├── group_membership/{train,dev}.jsonl
@@ -271,13 +273,23 @@ prepared/switchdoor-v1-<semantic_hash_prefix>/
     └── artifact_manifest.json
 ```
 
+这里的 `switchdoor-v2-*` 是 prepared data artifact 的 schema/dataset-ID
+前缀，沿用可解性修复后的数据格式；它不表示当前科学协议仍是 v2。当前正式
+协议是 `qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3`，其 release
+必须重新绑定当前 protocol、模型、接口、prepared tree 和运行证据。
+
 这里的 `dataset_id`/semantic hash 只绑定数据生成语义和 prepared artifacts，
 不是 formal release signature。后者还必须绑定实际模型/Processor interface、
-LoRA target lock、稳定 environment/compatibility evidence、G0–G4 evidence、
+LoRA target lock、稳定 environment/compatibility evidence、G0–G4（含 G3T）evidence、
 adapter/helper 源码、原 preparation phase/receipts binding 和其他科学输入，
-只能在 `FREEZE_RELEASE` 阶段形成。上图对应当前 v1 实现；若服务器只做环境
-适配却改变了内部文件名，必须同步 manifest 与本文，并证明访问边界和 hash
-关系没有改变。
+只能在 `FREEZE_RELEASE` 阶段形成。上图对应当前 v3 使用的 v2 prepared
+artifact schema；若服务器只做环境适配却改变了内部文件名，必须同步
+manifest 与本文，并证明访问边界和 hash 关系没有改变。
+
+每次生成或复用 prepared tree，审计还必须将当前 checkout 的 13 份
+protocol/lock/renderer/schema/provenance/prompt 输入，与 `locks/` 下副本及
+`dataset_manifest.json.scientific_input_hashes` 三方逐字节核对。只匹配
+`protocol_id`、目录名或 manifest 自报哈希不构成可复用证据。
 
 ## 13. Controls 的数据合同
 
@@ -301,7 +313,7 @@ scenario-group block 的顺序；每个 block 内四配置通过确定性轮转�
 
 ## 14. Private probes
 
-每条 episode 固定 20 个 scorer-only 状态—动作探针。探针集合必须：
+每条 episode 固定 4 个 scorer-only 状态—动作探针。探针集合必须：
 
 - 包含区分 same/cross 的交互；
 - 包含区分 open_only/toggle 的重复触发状态；
@@ -312,9 +324,9 @@ scenario-group block 的顺序；每个 block 内四配置通过确定性轮转�
 这里的“不出现”有唯一机器定义：
 
 ```text
-transition_input_signature_v1 =
+transition_input_signature_v2 =
 SHA256(canonical_json({
-  schema_version: "switchdoor-transition-input-v1",
+  schema_version: "switchdoor-transition-input-v2",
   world_spec,
   before_state,
   action
@@ -323,11 +335,13 @@ SHA256(canonical_json({
 
 对可见 history 的每个 `(s_i, a_i)` 计算 signature；每个 private probe 的
 signature 必须与该集合完全不相交。signature 不包含 gold rule 或
-expected-next-state。生成器先过滤 8 个交互候选，再从固定 seed 打乱的完整
-movement 候选池补到恰好 20；不得用重复 probe 补数。生成和落盘 G2 审计都
-必须验证 `overlap=0`、`duplicate=0`、gold executor 一致和四规则两两可分。
+expected-next-state。before state 必须可达、未终止，动作必须是在开关上的
+`INTERACT`，并且至少两条规则产生不同结果。选择器穷举四探针子集，要求任意
+两规则至少分离 2/4、任意错误规则最多答对 2/4。生成和落盘 G2 审计都必须
+验证 `overlap=0`、`duplicate=0`、可达性、规则敏感性、gold executor 一致
+和四规则两两可分。
 
-20 个 probe 是同一 episode 内的重复测量。先求 episode score，再平均同
+4 个 probe 是同一 episode 内的重复测量。先求 episode score，再平均同
 scenario group 的四配置；统计和 bootstrap 单位仍是 scenario group，不能
 把 probes 当成独立样本。
 
@@ -361,7 +375,7 @@ scenario group 的四配置；统计和 bootstrap 单位仍是 scenario group，
 - [ ] split disjoint keys 无交叉；
 - [ ] controls corruption 和 donor map 有效；
 - [ ] private probes 两两区分四规则；
-- [ ] 464 条 episode 的 9,280 个 private probes 均为 signature overlap=0、
+- [ ] 464 条 episode 的 1,856 个 private probes 均为 signature overlap=0、
   duplicate=0；
 - [ ] rule-use subset 满足 16 组、4/config；
 - [ ] 16 条 rule-use transition 与各自 history 的 signature overlap=0；

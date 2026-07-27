@@ -2,66 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "required": [
-    "agent",
-    "red_switch",
-    "blue_switch",
+    "agent_on_switch",
     "red_door",
     "blue_door"
   ],
   "properties": {
-    "agent": {
-      "$ref": "#/$defs/position"
-    },
-    "red_switch": {
-      "$ref": "#/$defs/position"
-    },
-    "blue_switch": {
-      "$ref": "#/$defs/position"
+    "agent_on_switch": {
+      "enum": ["red", "blue", "none"]
     },
     "red_door": {
-      "$ref": "#/$defs/door"
+      "enum": ["open", "closed"]
     },
     "blue_door": {
-      "$ref": "#/$defs/door"
-    }
-  },
-  "$defs": {
-    "position": {
-      "type": "object",
-      "required": ["row", "col"],
-      "properties": {
-        "row": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 6
-        },
-        "col": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 6
-        }
-      },
-      "additionalProperties": false
-    },
-    "door": {
-      "type": "object",
-      "required": ["row", "col", "state"],
-      "properties": {
-        "row": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 6
-        },
-        "col": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 6
-        },
-        "state": {
-          "enum": ["open", "closed"]
-        }
-      },
-      "additionalProperties": false
+      "enum": ["open", "closed"]
     }
   },
   "additionalProperties": false

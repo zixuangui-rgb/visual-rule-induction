@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "qwen35-2b-switchdoor-rgb-lora-v1/server.schema.json",
+  "$id": "qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3/server.schema.json",
   "type": "object",
   "required": [
     "schema_version",

@@ -2,23 +2,26 @@
 
 ## 1. 研究问题与最小因果比较
 
-本实验回答两个主问题：
+本实验回答三个主问题：
 
-**RQ1，冻结裸测：** 完全不训练的 Qwen3.5-2B 能否根据按动作对齐的 RGB history，在四个已知候选中选出唯一隐藏规则？
+**RQ1，冻结裸测：** 完全不训练的 Qwen3.5-9B 能否根据按动作对齐的 RGB history，在四个已知候选中选出唯一隐藏规则？
 
-**RQ2，LoRA 增益：** 当视觉 encoder、视觉连接路径、embedding 和 output head 都冻结时，语言主干 LoRA 能否提高同一 final holdout 上的规则 Exact Match？
+**RQ2，Thinking 配对：** 在同一 checkpoint、输入、Prompt、greedy decoder
+和 scorer 下，官方 hard-switch thinking-on 是否优于 thinking-off？
 
-唯一主要干预变量是：
+**RQ3，LoRA 增益：** 当视觉 encoder、视觉连接路径、embedding 和 output
+head 都冻结，且训练/dev/final 均使用 non-thinking 时，语言主干 LoRA 能否
+相对 frozen thinking-off 提高同一 final holdout 上的规则 Exact Match？
 
 ```text
-同一 checkpoint、同一视觉输入、同一 Prompt、同一数据、同一评分器
+冻结模式效应：frozen thinking-on − frozen thinking-off
 
-完全冻结
-versus
-仅语言主干 LoRA
+训练效应：LoRA non-thinking − frozen thinking-off
 ```
 
-因此 LoRA 成功表示“冻结视觉路径中已有信号可以被语言侧轻量适配更好利用”，不表示视觉 encoder 被训练或改进。
+两个比较不能混用。LoRA 的基线预先固定为 frozen-off，不能从两种 frozen
+mode 中择低或择优。LoRA 成功只表示冻结视觉路径中已有信号可被语言侧轻量
+适配更好利用，不表示视觉 encoder 被训练或改进。
 
 ## 2. 实验单位和设计
 
@@ -65,7 +68,8 @@ versus
 
 ### 4.2 主要干预
 
-- `frozen`；
+- `frozen_thinking_off`；
+- `frozen_thinking_on`；
 - `lora_seed_2026072411`；
 - `lora_seed_2026072412`；
 - `lora_seed_2026072413`。
@@ -137,7 +141,9 @@ receipt 完成以后，从正式 G5 的前 50 step 计时获得，不能额外�
 
 ### 5.4 PREPARE_DATA
 
-按 protocol seeds 生成 116 个 scenario group、464 条 episode 与 32 张 perception fixture，写入内容寻址的 prepared release。生成器还要冻结：
+按 protocol seeds 生成 116 个 scenario group、464 条 episode、32 张独立
+perception fixture 与 16 组三帧 temporal fixture，写入内容寻址的 prepared
+release。生成器还要冻结：
 
 - public manifests；
 - trainer-only labels；
@@ -171,28 +177,35 @@ receipt 完成以后，从正式 G5 的前 50 step 计时获得，不能额外�
 - history 长度、动作数、模板和终端状态不编码标签；
 - controls 的 corruption 真正发生且 donor 映射合规。
 
-### 5.6 G3–G4
+### 5.6 G3、G3T 与 G4
 
-**G3 单帧视觉校准**
+**G3 单帧视觉校准（thinking-off）**
 
-使用 32 张独立 fixture。它们不是容易的“agent 在空白地板”图：16 张把
-agent 放在红开关上，16 张放在蓝开关上，并在两种 agent—switch 共位条件下
-平衡四种门状态。这直接覆盖正式 `INTERACT` 帧的遮挡/图层构念。七个评分
-字段分别是 agent 位置、红开关位置、蓝开关位置、红门位置、红门状态、蓝门
-位置、蓝门状态；每个字段都必须至少 `29/32` 正确。若失败，只允许在
+使用 32 张独立 layout：16 张把 agent 放在红开关上，16 张放在蓝开关上，
+并平衡四种门状态。renderer 必须让被 agent 占据的开关颜色仍至少可见
+1000 像素且比例至少 0.60。只评分三个直接可见且与正式任务相关的字段：
+`agent_on_switch`、`red_door`、`blue_door`。parse 至少 31/32，各字段至少
+30/32，三字段联合 exact 至少 29/32。若失败，只允许在
 calibration 阶段调整 renderer 或等价输入接口；改动后所有受影响数据和
 gates 必须重建。
 
-**G4 Oracle-symbolic**
+**G3T 三帧时序校准（thinking-off）**
+
+使用 16 个与正式数据及 G3 都不相交的 layout；每题三帧、两个动作，恰好
+包含一次移动和一次门变化，并平衡两种先后顺序。三个 transition 字段各至少
+30/32，联合 exact 至少 14/16，parse 至少 15/16。
+
+**G4 Oracle-symbolic（thinking-on）**
 
 给同一 Qwen 无损符号 history 和动作，但不提供规则答案。要求 calibration `≥15/16`，dev `≥58/64`。失败说明任务说明、序列化、解析或语言推理链路尚不可靠，不能把 RGB 失败归因于视觉。
 
-G0–G4 attestation 必须由 reference adapter 或 `build-gate-attestation` 从
-prepared tree 与原始 G3/G4 prediction evidence 生成，不允许人工填写 PASS、
+G0–G4（含 G3T）attestation 必须由 reference adapter 或 `build-gate-attestation` 从
+prepared tree 与原始 G3/G3T/G4 prediction evidence 生成，不允许人工填写 PASS、
 计数或分母。Freeze 时还会独立重算一次。
 
-G3/G4 prediction evidence 必须来自精确 model ID/revision 的 Hugging Face
-clean base，并证明无 adapter、无 trainable 参数、无 LoRA tensor。注入式
+G3/G3T/G4 prediction evidence 必须来自精确 model ID/revision 的 Hugging Face
+clean base，并证明无 adapter、无 trainable 参数、无 LoRA tensor。G3/G3T
+只接受 thinking-off evidence，G4 只接受 thinking-on evidence。注入式
 test runtime 必须标记 `test_only`，其 release 不能进入 formal。
 
 ### 5.7 FREEZE_RELEASE
@@ -207,7 +220,7 @@ test runtime 必须标记 `test_only`，其 release 不能进入 formal。
 - LoRA target module 清单、配方和三个 seed；
 - run order、解码、指标和决策规则。
 - stable environment lock 与最大 history compatibility report；
-- G0–G4 原始 evidence/重算 attestation；
+- G0–G4（含 G3T）原始 evidence/重算 attestation；
 - 全部 adapter/helper 源码；
 - 原 preparation phase root/signature 和 FREEZE 前 receipts binding。
 
@@ -231,11 +244,17 @@ records、prepared/model locks、当前 checkout 执行源码和 adapter/helper
 - 无 optimizer；
 - 每条请求新上下文；
 - 无带答案 demonstration、检索、memory、工具或 self-reflection；
-- 按固定顺序执行 frozen final Normal 和预注册 controls；
+- 对同一 final 六条件依次执行 `frozen_thinking_off` 与
+  `frozen_thinking_on`，两臂预测规则都经固定 executor 计算 private probes；
+- Qwen rule-use 只在 frozen-off 运行，并作为后续 non-thinking LoRA 的同模式
+  诊断基线；本轮不把 rule-use 扩成第二个 thinking 因子；
+- thinking-on 先在冻结预算内生成到 `</think>`，随后沿同一自回归前缀进入
+  与 off 相同的 tokenizer-exact 四候选 JSON；两种模式均 greedy、无
+  sampling、零 retry；
 - 保存 raw request、raw response、parse 与运行元数据；
 - 零 retry。
 
-完成并封存 Stage A receipt 后，才可以执行 G5。
+两种 frozen mode 的 Stage A receipt 均完成并封存后，才可以执行 G5。
 
 ### 5.9 G5
 
@@ -250,7 +269,8 @@ records、prepared/model locks、当前 checkout 执行源码和 adapter/helper
 
 ### 5.10 STAGE_B_LORA
 
-三个 seed 分别从同一 base revision 初始化，使用 train 训练、dev 选 checkpoint：
+三个 seed 分别从同一 base revision 初始化，使用 non-thinking train 训练、
+non-thinking dev 选 checkpoint：
 
 - 每个 seed `world_size=1`，不使用 DDP；
 - 以 scenario group block 为 shuffle 单位，组内顺序固定 C0、C1、C2、C3；
@@ -271,12 +291,16 @@ runtime 的“完成”字段本身不构成证据。
 
 ### 5.11 FINAL_EVALUATION
 
-每个选定 LoRA checkpoint 在与 frozen 完全相同的 final manifest、条件、Prompt、Schema 和解码上各运行一次。随后运行：
+每个选定 LoRA checkpoint 在与 frozen thinking-off 完全相同的 final
+manifest、条件、Prompt、Schema 和 non-thinking 解码上各运行一次。随后运行：
 
-- 固定 executor 的每 episode 20 个 private probes；
+- 固定 executor 的每 episode 4 个可达、规则敏感 private probes；
 - 16 个不同 scenario group 的 rule-use subset；
 - group-level paired bootstrap；
 - 决策规则和失败诊断。
+
+LoRA 的正式增益只计算 `LoRA non-thinking − frozen thinking-off`。不得与
+frozen thinking-on 比，也不得根据 final 选择 frozen 基线。
 
 ### 5.12 REPORT
 
@@ -300,7 +324,7 @@ runtime 的“完成”字段本身不构成证据。
 | LoRA | 2026072411–2026072413 |
 | bootstrap | 2026072420 |
 
-当前 renderer v1 完全确定，不消费随机数；`renderer=2026072404` 是协议中
+当前 renderer v2 完全确定，不消费随机数；`renderer=2026072404` 是协议中
 冻结但未使用的预留 seed，不能据此声称图像做过随机增强或渲染随机化。
 
 `run_order=2026072407` 只用于把 final 的 scenario group block 做一次固定、
@@ -309,12 +333,23 @@ C0–C3。它不是 condition/checkpoint/GPU 间的拉丁方或完整顺序平�
 声称消除了所有时间或设备效应。若并行执行，应记录每条预测实际使用的设备
 和时间用于诊断，但不得据此删样本。
 
+Stage A 中同一 `scenario_group × condition` 的 thinking-off/on 是组内配对
+测量，必须使用冻结的平衡顺序（半数组 off→on，半数组 on→off）且相邻执行；
+不得先完整跑完一个 mode、观察结果后再决定是否运行另一个 mode。
+
 ## 7. 缺失、错误与 retry
 
-- JSON parse failure：主指标计 0；
-- private probe 对应的规则 parse failure：该 episode 20 个 probe 全记 0；
+- 规则 JSON parse failure：该 episode 的单臂 Rule Exact Match 计 0，并按此
+  进入 frozen on-off 配对主指标；
+- private probe 对应的规则 parse failure：该 episode 4 个 probe 全记 0；
 - rule-use Predicted-rule parse failure：对应 episode accuracy 记 0，分母保持 16；
-- OOM、timeout 或 backend error：保存错误；正式请求不得自动 retry；
+- thinking reasoning 未闭合、耗尽预算或有限答案无效：原始失败输出和 SHA
+  保存到诊断元数据，供评分的 `raw_text` 强制为空，确保该 episode 的单臂
+  结果计 0；分母不变，正式请求不得 retry；
+- OOM、timeout、CUDA、Processor/张量合同、模型资产或其他基础设施错误：
+  保存错误并立即 fail closed，不得把基础设施失败伪装成模型答错；每完成一个
+  四 episode arm 就原子写入独立 journal，因此第二个 arm 中断时第一个 arm
+  的证据仍在，但 journal 明确不得用于评分或 resume；
 - 环境中断：只允许从完整且 signature 匹配的 completed-stage 边界恢复；
 - 若且仅若唯一 next-stage snapshot 已提交而 receipt 尚未提交，显式
   `--resume` 可将 orphan state 内容寻址归档并恢复最后 receipt；其他 state
@@ -326,10 +361,20 @@ C0–C3。它不是 condition/checkpoint/GPU 间的拉丁方或完整顺序平�
 
 ## 8. 有效负结果
 
-Frozen 低分只要 G0–G4 和 Stage A 运行合同通过，就是可解释的有效负结果；
+每个 Frozen mode 的低分只要对应 gates 和 Stage A 运行合同通过，就是可解释的有效负结果；
 它不依赖 G5。Frozen–LoRA 比较只有在 G5 通过并完成对应正式合同时才成立。
-因此若 G5 失败，必须保留并报告已完成的 Frozen 结果，同时把 LoRA 比较标为
-“未建立”，不能把前者一起作废。低分可以改变后续资源投入：
+因此若 G5 失败，必须保留并报告已完成的双-mode Frozen 结果，同时把 LoRA 比较标为
+“未建立”，不能把前者一起作废。若 G5 完整执行到 tiny-overfit 审计但判据
+失败，参考 adapter 会在该 attempt 下自动写出
+`frozen_only_report/results_summary.json` 与 `frozen_only_report/RESULTS.zh.md`；
+Stage A 在任何 optimizer 运行前已经计算并保存 frozen-off exact 与因果
+负对照判定、on−off 组级 bootstrap、on-vs-最强因果负对照 bootstrap 和
+预注册 thinking 判定，partial report 会
+原样带入并绑定 Stage A、execution-order 与 G5 文件的路径和 SHA-256。它们是
+明确标为 `PARTIAL_G5_BLOCKED` 的 Frozen 有效结果，不是假装完整实验通过。
+若 G5 更早因基础设施或实现异常中断，则以已有 receipt 绑定的 Stage A summary
+与通用 blocker 为准，同样只允许报告 Frozen，LoRA 仍是“未建立”。
+低分可以改变后续资源投入：
 
 - Oracle 高、RGB 低：优先研究视觉读取、时序对齐或未来 JEPA matched comparison；
 - train 高、dev/final 低：优先修数据多样性和 group generalization；

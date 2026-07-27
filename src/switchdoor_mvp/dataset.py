@@ -11,9 +11,25 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from .artifacts import atomic_write_json, read_jsonl, write_jsonl
 from .audits import audit_prepared_tree, audit_scenario_groups
-from .contracts import ALL_RULES, Color, Episode, WorldState
+from .contracts import (
+    ALL_RULES,
+    ORACLE_SCHEMA_VERSION,
+    PERCEPTION_SCHEMA_VERSION,
+    PUBLIC_RGB_SCHEMA_VERSION,
+    TEMPORAL_SCHEMA_VERSION,
+    Action,
+    Color,
+    Episode,
+    WorldSpec,
+    WorldState,
+)
 from .controls import build_final_control_records
-from .generator import ScenarioGroup, build_formal_groups, iter_episodes
+from .generator import (
+    ScenarioGroup,
+    build_candidate_shell,
+    build_formal_groups,
+    iter_episodes,
+)
 from .probes import (
     build_private_probes,
     probe_set_sha256,
@@ -26,7 +42,8 @@ from .protocol import (
     sha256_file,
 )
 from .renderer import blank_png_bytes, load_renderer_config, write_png
-from .world import step
+from .scientific_inputs import current_scientific_input_payloads
+from .world import execute, step
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,13 +108,16 @@ def _reorder_rows_by_episode(
 
 
 def _semantic_hash(
-    protocol_path: Path,
-    renderer_path: Path,
+    scientific_input_payloads: Mapping[str, bytes],
     groups: Sequence[ScenarioGroup],
 ) -> str:
+    if not scientific_input_payloads:
+        raise ValueError("scientific input payload set cannot be empty")
     payload = {
-        "protocol_sha256": sha256_file(protocol_path),
-        "renderer_sha256": sha256_file(renderer_path),
+        "scientific_input_hashes": {
+            relative: hashlib.sha256(value).hexdigest()
+            for relative, value in sorted(scientific_input_payloads.items())
+        },
         "groups": [
             {
                 "shell": group.shell.private_dict(),
@@ -121,9 +141,10 @@ def _write_bytes_once(path: Path, payload: bytes) -> None:
 
 def _oracle_row(episode: Episode) -> dict[str, object]:
     return {
-        "schema_version": "switchdoor-oracle-history-v1",
+        "schema_version": ORACLE_SCHEMA_VERSION,
         "episode_id": episode.episode_id,
         "input": {
+            "world_spec": episode.spec.to_dict(),
             "states": [state.to_dict() for state in episode.states],
             "actions": [action.value for action in episode.actions],
         },
@@ -133,27 +154,19 @@ def _oracle_row(episode: Episode) -> dict[str, object]:
 def _perception_label(
     *,
     fixture_id: str,
-    episode: Episode,
+    spec: WorldSpec,
     state: WorldState,
 ) -> dict[str, object]:
-    red_switch = episode.spec.switch_map[Color.RED]
-    blue_switch = episode.spec.switch_map[Color.BLUE]
-    red_door = episode.spec.door_map[Color.RED]
-    blue_door = episode.spec.door_map[Color.BLUE]
+    occupied = spec.switch_at(state.agent)
     return {
+        "schema_version": "switchdoor-perception-label-v2",
         "fixture_id": fixture_id,
+        "world_spec": spec.to_dict(),
+        "state": state.to_dict(),
         "target": {
-            "agent": state.agent.to_dict(),
-            "red_switch": red_switch.to_dict(),
-            "blue_switch": blue_switch.to_dict(),
-            "red_door": {
-                **red_door.to_dict(),
-                "state": "open" if state.red_door_open else "closed",
-            },
-            "blue_door": {
-                **blue_door.to_dict(),
-                "state": "open" if state.blue_door_open else "closed",
-            },
+            "agent_on_switch": occupied.value if occupied is not None else "none",
+            "red_door": "open" if state.red_door_open else "closed",
+            "blue_door": "open" if state.blue_door_open else "closed",
         },
     }
 
@@ -162,51 +175,55 @@ def _prepare_perception_fixtures(
     *,
     prepared_root: Path,
     groups: Sequence[ScenarioGroup],
+    protocol: Mapping[str, Any],
     renderer_config: Mapping[str, object],
     expected_count: int,
 ) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
-    calibration_groups = sorted(
-        (group for group in groups if group.shell.split == "calibration"),
-        key=lambda item: item.shell.scenario_group_id,
-    )
-    candidates: list[tuple[Episode, WorldState]] = []
-    for group in calibration_groups:
-        episode = group.episodes[0]
-        # Formal histories place the agent on a switch at every INTERACT.
-        # The perception gate therefore tests that exact occlusion/layering
-        # construct rather than only easy, unobstructed floor cells.
-        for agent in (
-            episode.spec.switch_map[Color.RED],
-            episode.spec.switch_map[Color.BLUE],
+    if expected_count <= 0:
+        raise ValueError("perception fixture count must be positive")
+    forbidden_layouts = {group.shell.layout_sha256 for group in groups}
+    candidates: list[tuple[WorldSpec, WorldState, str]] = []
+    candidate_index = int(protocol["data"]["perception_candidate_start"])
+    seen_layouts: set[str] = set()
+    max_candidates = candidate_index + expected_count * 100
+    while len(candidates) < expected_count and candidate_index < max_candidates:
+        shell = build_candidate_shell(protocol, candidate_index)
+        candidate_index += 1
+        if (
+            shell.layout_sha256 in forbidden_layouts
+            or shell.layout_sha256 in seen_layouts
         ):
-            for red_open, blue_open in (
-                (False, False),
-                (False, True),
-                (True, False),
-                (True, True),
-            ):
-                candidates.append(
-                    (
-                        episode,
-                        WorldState(
-                            agent=agent,
-                            red_door_open=red_open,
-                            blue_door_open=blue_open,
-                        ),
-                    )
-                )
-    if len(candidates) < expected_count:
-        raise ValueError(
-            "not enough calibration groups for the frozen perception fixture panel"
+            continue
+        fixture_index = len(candidates)
+        occupied_color = Color.RED if fixture_index % 2 == 0 else Color.BLUE
+        red_open, blue_open = (
+            (False, False),
+            (False, True),
+            (True, False),
+            (True, True),
+        )[(fixture_index // 2) % 4]
+        candidates.append(
+            (
+                shell.spec,
+                WorldState(
+                    agent=shell.spec.switch_map[occupied_color],
+                    red_door_open=red_open,
+                    blue_door_open=blue_open,
+                ),
+                shell.layout_sha256,
+            )
         )
+        seen_layouts.add(shell.layout_sha256)
+    if len(candidates) != expected_count:
+        raise ValueError("could not build the independent perception fixture panel")
     public_rows: list[dict[str, object]] = []
     label_rows: list[dict[str, object]] = []
     seen_pngs: set[str] = set()
-    for episode, state in candidates:
+    for spec, state, layout_sha256 in candidates:
         if len(public_rows) == expected_count:
             break
         identity_payload = {
-            "world": episode.spec.to_dict(),
+            "world": spec.to_dict(),
             "state": state.to_dict(),
         }
         fixture_id = "fx_" + hashlib.sha256(
@@ -215,7 +232,7 @@ def _prepare_perception_fixtures(
         relative = Path("perception") / f"{fixture_id}.png"
         hashes = write_png(
             prepared_root / "public" / relative,
-            episode.spec,
+            spec,
             state,
             renderer_config,
         )
@@ -225,16 +242,17 @@ def _prepare_perception_fixtures(
         seen_pngs.add(hashes["png_sha256"])
         public_rows.append(
             {
-                "schema_version": "switchdoor-perception-v1",
+                "schema_version": PERCEPTION_SCHEMA_VERSION,
                 "fixture_id": fixture_id,
                 "image_path": relative.as_posix(),
             }
         )
         label = _perception_label(
             fixture_id=fixture_id,
-            episode=episode,
+            spec=spec,
             state=state,
         )
+        label["layout_sha256"] = layout_sha256
         label["image_integrity"] = hashes
         label_rows.append(label)
     if len(public_rows) != expected_count:
@@ -242,26 +260,155 @@ def _prepare_perception_fixtures(
     return public_rows, label_rows
 
 
-def _copy_scientific_inputs(prepared_root: Path) -> dict[str, str]:
-    source_root = experiment_root()
-    relative_paths = [
-        "config/protocol.json",
-        "config/protocol.lock.json",
-        "config/renderer.json",
-        "config/schemas/rule_output.schema.json",
-        "config/schemas/perception_output.schema.json",
-        "config/schemas/next_state_output.schema.json",
-        "docs/PROVENANCE_AND_DECISIONS.zh.md",
-        "prompts/rule_inference_rgb.txt",
-        "prompts/rule_inference_oracle.txt",
-        "prompts/perception_calibration.txt",
-        "prompts/rule_use_probe.txt",
-    ]
+def _door_change(before: bool, after: bool) -> str:
+    if before == after:
+        return "no_change"
+    return "closed_to_open" if after else "open_to_closed"
+
+
+def _temporal_target(states: Sequence[WorldState]) -> dict[str, object]:
+    if len(states) != 3:
+        raise ValueError("temporal fixture must contain exactly three states")
+    transitions: list[dict[str, object]] = []
+    for before, after in zip(states[:-1], states[1:], strict=True):
+        transitions.append(
+            {
+                "agent_moved": before.agent != after.agent,
+                "red_door_change": _door_change(
+                    before.red_door_open,
+                    after.red_door_open,
+                ),
+                "blue_door_change": _door_change(
+                    before.blue_door_open,
+                    after.blue_door_open,
+                ),
+            }
+        )
+    return {"transitions": transitions}
+
+
+def _prepare_temporal_fixtures(
+    *,
+    prepared_root: Path,
+    groups: Sequence[ScenarioGroup],
+    perception_labels: Sequence[Mapping[str, object]],
+    protocol: Mapping[str, Any],
+    renderer_config: Mapping[str, object],
+    expected_count: int,
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Create independent three-frame fixtures for order/transition calibration."""
+
+    if expected_count <= 0:
+        raise ValueError("temporal fixture count must be positive")
+    forbidden_layouts = {
+        group.shell.layout_sha256 for group in groups
+    } | {
+        str(label["layout_sha256"]) for label in perception_labels
+    }
+    public_rows: list[dict[str, object]] = []
+    label_rows: list[dict[str, object]] = []
+    seen_layouts: set[str] = set()
+    candidate_index = int(protocol["data"]["temporal_candidate_start"])
+    max_candidates = candidate_index + expected_count * 100
+    while len(public_rows) < expected_count and candidate_index < max_candidates:
+        shell = build_candidate_shell(protocol, candidate_index)
+        candidate_index += 1
+        if (
+            shell.layout_sha256 in forbidden_layouts
+            or shell.layout_sha256 in seen_layouts
+        ):
+            continue
+        fixture_index = len(public_rows)
+        movement = next(
+            action for action in shell.actions if action is not Action.INTERACT
+        )
+        actions = (
+            (Action.INTERACT, movement)
+            if fixture_index % 2 == 0
+            else (movement, Action.INTERACT)
+        )
+        rule = ALL_RULES[fixture_index % len(ALL_RULES)]
+        states = execute(shell.spec, actions, rule)
+        target = _temporal_target(states)
+        transitions = target["transitions"]
+        if (
+            not isinstance(transitions, list)
+            or sum(bool(item["agent_moved"]) for item in transitions) != 1
+            or sum(
+                item["red_door_change"] != "no_change"
+                or item["blue_door_change"] != "no_change"
+                for item in transitions
+            )
+            != 1
+        ):
+            raise ValueError("temporal fixture lacks one movement and one door event")
+        identity_payload = {
+            "world_spec": shell.spec.to_dict(),
+            "actions": [action.value for action in actions],
+            "states": [state.to_dict() for state in states],
+        }
+        fixture_id = "tx_" + hashlib.sha256(
+            canonical_json_bytes(identity_payload)
+        ).hexdigest()[:16]
+        relative_frames: list[str] = []
+        frame_integrity: list[dict[str, object]] = []
+        for frame_index, state in enumerate(states):
+            relative = (
+                Path("temporal")
+                / fixture_id
+                / f"frame_{frame_index:03d}.png"
+            )
+            integrity = write_png(
+                prepared_root / "public" / relative,
+                shell.spec,
+                state,
+                renderer_config,
+            )
+            relative_frames.append(relative.as_posix())
+            frame_integrity.append(
+                {
+                    "frame_index": frame_index,
+                    "relative_path": relative.as_posix(),
+                    **integrity,
+                }
+            )
+        public_rows.append(
+            {
+                "schema_version": TEMPORAL_SCHEMA_VERSION,
+                "fixture_id": fixture_id,
+                "input": {
+                    "frame_paths": relative_frames,
+                    "actions": [action.value for action in actions],
+                },
+            }
+        )
+        label_rows.append(
+            {
+                "schema_version": "switchdoor-temporal-label-v2",
+                "fixture_id": fixture_id,
+                "layout_sha256": shell.layout_sha256,
+                "world_spec": shell.spec.to_dict(),
+                "rule_config_id": rule.config_id,
+                "states": [state.to_dict() for state in states],
+                "actions": [action.value for action in actions],
+                "target": target,
+                "frame_integrity": frame_integrity,
+            }
+        )
+        seen_layouts.add(shell.layout_sha256)
+    if len(public_rows) != expected_count:
+        raise ValueError("could not build independent temporal fixture panel")
+    return public_rows, label_rows
+
+
+def _copy_scientific_inputs(
+    prepared_root: Path,
+    *,
+    payloads: Mapping[str, bytes],
+) -> dict[str, str]:
     hashes: dict[str, str] = {}
-    for relative in relative_paths:
-        source = source_root / relative
+    for relative, payload in sorted(payloads.items()):
         destination = prepared_root / "locks" / relative
-        payload = source.read_bytes()
         _write_bytes_once(destination, payload)
         hashes[relative] = hashlib.sha256(payload).hexdigest()
     return hashes
@@ -414,8 +561,18 @@ def prepare_dataset(
         protocol,
         require_formal_counts=require_formal_counts,
     )
-    semantic_sha256 = _semantic_hash(source_protocol, source_renderer, groups)
-    dataset_id = f"switchdoor-v1-{semantic_sha256[:16]}"
+    scientific_payloads = current_scientific_input_payloads()
+    if (
+        scientific_payloads.get("config/protocol.json")
+        != source_protocol.read_bytes()
+        or scientific_payloads.get("config/renderer.json")
+        != source_renderer.read_bytes()
+    ):
+        raise ValueError(
+            "prepared scientific input snapshot differs from loaded protocol/renderer"
+        )
+    semantic_sha256 = _semantic_hash(scientific_payloads, groups)
+    dataset_id = f"switchdoor-v2-{semantic_sha256[:16]}"
     prepared_root = output_parent / dataset_id
     if prepared_root.exists():
         raise FileExistsError(
@@ -423,7 +580,10 @@ def prepare_dataset(
         )
     prepared_root.mkdir(parents=True)
 
-    input_hashes = _copy_scientific_inputs(prepared_root)
+    input_hashes = _copy_scientific_inputs(
+        prepared_root,
+        payloads=scientific_payloads,
+    )
     by_split: dict[str, list[Episode]] = {
         split: [] for split in ("calibration", "train", "dev", "final")
     }
@@ -476,6 +636,7 @@ def prepare_dataset(
         )
         frame_integrity_rows.append(
             {
+                "schema_version": "switchdoor-frame-integrity-v2",
                 "episode_id": episode.episode_id,
                 "frames": [
                     {
@@ -649,6 +810,7 @@ def prepare_dataset(
     perception_public, perception_labels = _prepare_perception_fixtures(
         prepared_root=prepared_root,
         groups=groups,
+        protocol=protocol,
         renderer_config=renderer_config,
         expected_count=int(protocol["data"]["perception_fixture_count"]),
     )
@@ -659,6 +821,22 @@ def prepare_dataset(
     write_jsonl(
         prepared_root / "scorer_only" / "labels" / "perception.jsonl",
         perception_labels,
+    )
+    temporal_public, temporal_labels = _prepare_temporal_fixtures(
+        prepared_root=prepared_root,
+        groups=groups,
+        perception_labels=perception_labels,
+        protocol=protocol,
+        renderer_config=renderer_config,
+        expected_count=int(protocol["data"]["temporal_fixture_count"]),
+    )
+    write_jsonl(
+        prepared_root / "public" / "manifests" / "temporal.jsonl",
+        temporal_public,
+    )
+    write_jsonl(
+        prepared_root / "scorer_only" / "labels" / "temporal.jsonl",
+        temporal_labels,
     )
 
     split_summary = {
@@ -682,7 +860,7 @@ def prepare_dataset(
     atomic_write_json(
         prepared_root / "manifests" / "dataset_manifest.json",
         {
-            "schema_version": 1,
+            "schema_version": 2,
             "dataset_id": dataset_id,
             "semantic_sha256": semantic_sha256,
             "protocol_id": protocol["protocol_id"],
@@ -691,6 +869,7 @@ def prepare_dataset(
             "scientific_input_hashes": input_hashes,
             "split_summary": split_summary,
             "perception_fixtures": len(perception_public),
+            "temporal_fixtures": len(temporal_public),
             "final_run_order": {
                 "seed": run_order_payload["seed"],
                 "unit": run_order_payload["unit"],
@@ -716,6 +895,7 @@ def prepare_dataset(
         prepared_root,
         protocol,
         require_formal_counts=require_formal_counts,
+        expected_groups=groups,
     )
     atomic_write_json(
         prepared_root / "audits" / "prepared_tree_report.json",
@@ -732,6 +912,7 @@ def prepare_dataset(
         prepared_root,
         protocol,
         require_formal_counts=require_formal_counts,
+        expected_groups=groups,
     )
     artifact_manifest = prepared_root / "manifests" / "artifact_manifest.json"
     return PreparationResult(
@@ -790,7 +971,7 @@ def materialize_final_condition(
         frame_paths = [source_paths[index] for index in plan["frame_indices"]]
         materialized.append(
             {
-                "schema_version": "switchdoor-rgb-v1",
+                "schema_version": PUBLIC_RGB_SCHEMA_VERSION,
                 "episode_id": plan["episode_id"],
                 "input": {
                     "frame_paths": frame_paths,

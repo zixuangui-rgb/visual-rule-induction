@@ -1,16 +1,16 @@
 {
-  "protocol_id": "qwen35-2b-switchdoor-rgb-lora-v1",
-  "protocol_version": 1,
+  "protocol_id": "qwen35-9b-switchdoor-rgb-lora-thinking-ablation-v3",
+  "protocol_version": 3,
   "status": "IMPLEMENTATION_APPROVED_NOT_RUN",
   "provenance": {
     "decision_record": "docs/PROVENANCE_AND_DECISIONS.zh.md",
-    "decision_record_sha256": "533130ae57602522e2fbbc7b545f65c1932b6c952e99249aac9cafacd588fc7d",
+    "decision_record_sha256": "57dda921c2ac47fc95a3ec50d504009b19cf03397e8712da057da56bf14be4fb",
     "raw_sources_required_at_runtime": false,
-    "implementation_scope": "Native RGB history to a fixed two-field hidden rule, frozen baseline followed by language-side LoRA."
+    "implementation_scope": "Native RGB history to a fixed two-field hidden rule, paired frozen thinking ablation followed by off-mode language-side LoRA."
   },
   "claim_boundary": {
-    "primary_question": "Can Qwen3.5-2B infer two executable hidden Switch-Door parameters from an action-aligned RGB history, and does language-side LoRA improve held-out performance?",
-    "allowed_claim": "Interface-feasibility evidence inside this fixed four-configuration synthetic environment.",
+    "primary_question": "Can Qwen3.5-9B infer two executable hidden Switch-Door parameters from a visibly solvable chronological RGB history; does native thinking improve the frozen held-out result relative to non-thinking; and does off-mode language-side LoRA improve held-out end-to-end and semantic performance?",
+    "allowed_claim": "Interface-feasibility, paired thinking-ablation, and non-thinking language-side LoRA pilot evidence inside this fixed four-configuration synthetic environment.",
     "forbidden_claims": [
       "ARC-AGI-3 solved",
       "JEPA is useful or unnecessary",
@@ -21,8 +21,8 @@
     ]
   },
   "model": {
-    "model_id": "Qwen/Qwen3.5-2B",
-    "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
     "official_task": "image-text-to-text",
     "processor_loader": "transformers.AutoProcessor",
     "model_loader": "transformers.AutoModelForMultimodalLM",
@@ -111,6 +111,9 @@
       "min_actions": 5,
       "max_actions": 8,
       "require_unique_compatible_rule": true,
+      "require_unique_rendered_history": true,
+      "require_rule_field_visual_witnesses": true,
+      "require_minimum_switch_visibility": true,
       "require_terminal_public_state_equal_across_rules": true,
       "require_terminal_png_equal_across_rules": true,
       "diagnostic_path_must_avoid_doors_and_goal": true
@@ -120,6 +123,9 @@
     "scenario_group_is_independent_unit": true,
     "episodes_per_group": 4,
     "perception_fixture_count": 32,
+    "temporal_fixture_count": 16,
+    "perception_candidate_start": 1000000,
+    "temporal_candidate_start": 2000000,
     "splits": {
       "calibration": {
         "groups": 4,
@@ -161,31 +167,59 @@
       "first_switch_color",
       "action_trace_sha256"
     ],
+    "split_marginal_balance": {
+      "template_name_max_range": 1,
+      "movement_delta_max_range": 1,
+      "first_switch_color_max_range": 1,
+      "candidate_pool_extra": 48
+    },
     "each_scenario_group_contains_all_rule_configs": true
   },
   "renderer": {
     "config_path": "config/renderer.json",
+    "renderer_id": "switchdoor-rgb-448-v2-visible-halo",
     "width": 448,
     "height": 448,
     "format": "PNG",
     "color_mode": "RGB",
     "text_overlay_allowed": false,
-    "metadata_allowed": false
+    "metadata_allowed": false,
+    "minimum_occupied_switch_visible_color_pixels": 1000,
+    "minimum_occupied_switch_visible_color_fraction": 0.6
   },
   "prompts": {
     "rule_rgb": "prompts/rule_inference_rgb.txt",
     "rule_oracle": "prompts/rule_inference_oracle.txt",
     "perception": "prompts/perception_calibration.txt",
+    "temporal": "prompts/temporal_calibration.txt",
     "rule_use": "prompts/rule_use_probe.txt",
     "rule_schema": "config/schemas/rule_output.schema.json",
     "perception_schema": "config/schemas/perception_output.schema.json",
+    "temporal_schema": "config/schemas/temporal_output.schema.json",
     "next_state_schema": "config/schemas/next_state_output.schema.json"
   },
   "decoding": {
-    "thinking_mode": "off",
+    "thinking_strategy": "free_reasoning_then_finite_answer",
+    "frozen_rule_inference_modes": [
+      "off",
+      "on"
+    ],
+    "visual_calibration_mode": "off",
+    "oracle_gate_mode": "on",
+    "lora_training_mode": "off",
+    "lora_checkpoint_eval_mode": "off",
+    "lora_final_eval_mode": "off",
     "do_sample": false,
     "num_beams": 1,
-    "max_new_tokens": 64,
+    "max_new_tokens_by_task": {
+      "rule_inference": 64,
+      "perception": 160,
+      "temporal": 192,
+      "next_state": 96
+    },
+    "reasoning_max_new_tokens_by_task": {
+      "rule_inference": 2048
+    },
     "retry_count": 0,
     "batch_size": 1,
     "fresh_context_per_episode": true
@@ -196,17 +230,30 @@
       "required": true
     },
     "G1": {
-      "name": "unique_history_identifiability",
-      "required_fraction": 1.0
+      "name": "public_rgb_history_identifiability",
+      "required_fraction": 1.0,
+      "require_zero_cross_label_collisions": true,
+      "require_mapping_witness_fraction": 1.0,
+      "require_response_witness_fraction": 1.0
     },
     "G2": {
       "name": "metadata_split_and_shortcut_audit",
       "required": true
     },
     "G3": {
-      "name": "single_frame_visual_calibration",
+      "name": "relevant_single_frame_visual_calibration",
       "fixtures": 32,
-      "minimum_correct_per_field": 29
+      "minimum_parse": 31,
+      "minimum_correct_per_field": 30,
+      "minimum_joint_exact": 29
+    },
+    "G3T": {
+      "name": "ordered_multiframe_transition_calibration",
+      "fixtures": 16,
+      "transition_slots": 32,
+      "minimum_parse": 15,
+      "minimum_correct_per_field": 30,
+      "minimum_joint_exact": 14
     },
     "G4": {
       "name": "oracle_symbolic_rule_inference",
@@ -311,11 +358,15 @@
     "cross_episode_donor_rule_must_differ": true
   },
   "probes": {
-    "private_probes_per_episode": 20,
+    "private_probes_per_episode": 4,
     "private_probes_are_not_independent_samples": true,
     "require_pairwise_rule_distinguishability": true,
+    "require_reachable_before_state": true,
+    "require_rule_sensitive_transition": true,
+    "minimum_pairwise_rule_separation": 2,
+    "maximum_wrong_rule_correct": 2,
     "history_disjoint_transition_input_signature": {
-      "version": "switchdoor-transition-input-v1",
+      "version": "switchdoor-transition-input-v2",
       "require_private_probes": true,
       "require_rule_use": true
     },
@@ -326,16 +377,39 @@
       "predicted_rule",
       "wrong_one_field_rule",
       "no_rule"
-    ]
+    ],
+    "private_probe_scope": {
+      "frozen_thinking_modes": [
+        "off",
+        "on"
+      ],
+      "include_all_registered_lora_seeds": true,
+      "lora_thinking_mode": "off"
+    },
+    "qwen_rule_use_scope": {
+      "frozen_thinking_modes": [
+        "off"
+      ],
+      "include_all_registered_lora_seeds": true,
+      "lora_thinking_mode": "off"
+    }
   },
   "metrics": {
-    "primary": "final_normal_rgb_rule_exact_match",
+    "primary": "final_frozen_normal_rgb_thinking_on_minus_off_rule_exact_match",
     "fixed_final_denominator": 128,
+    "thinking_ablation": {
+      "primary_contrast": "frozen_normal_rgb_thinking_on_minus_off_rule_exact_match",
+      "paired_on_same_episode": true,
+      "report_both_arms_without_selection": true,
+      "minimum_mean_exact_gain": 0.1,
+      "paired_bootstrap_lower_bound_must_exceed": 0.0
+    },
     "frozen_signal": {
       "minimum_exact_match": 0.5,
       "minimum_margin_over_strongest_causal_negative_control": 0.15
     },
     "lora_gain": {
+      "baseline_thinking_mode": "off",
       "minimum_seeds_improving": 2,
       "minimum_mean_exact_gain": 0.15,
       "paired_bootstrap_lower_bound_must_exceed": 0.0,
@@ -349,7 +423,10 @@
     "bootstrap_resampling_unit": "scenario_group",
     "bootstrap_replicates": 10000,
     "bootstrap_seed": 2026072420,
-    "confidence_level": 0.95
+    "confidence_level": 0.95,
+    "require_frozen_exact_interval": true,
+    "require_paired_control_margin_interval": true,
+    "training_seed_inference_scope": "three_registered_pilot_runs_only"
   },
   "execution": {
     "formal_order": [
@@ -368,6 +445,25 @@
     ],
     "stage_a_must_precede_any_optimizer_step": true,
     "continue_to_g5_regardless_of_stage_a_accuracy": true,
+    "stage_a_paired_mode_run_order": {
+      "unit": "scenario_group_block",
+      "group_size": 4,
+      "paired_arms_adjacent": true,
+      "final_scenario_groups": 32,
+      "balance": "exact_half_off_first_exact_half_on_first",
+      "order_seed_source": "data.seeds.run_order",
+      "order_seed": 2026072407
+    },
+    "core_prediction_budget": {
+      "unit": "top_level_prediction",
+      "upper_bound": 6480,
+      "excludes": [
+        "MODEL_COMPATIBILITY",
+        "T20"
+      ],
+      "thinking_on_two_stage_counts_as_one_prediction": true,
+      "not_low_level_generate_call_count": true
+    },
     "formal_prediction_retry_allowed": false,
     "overwrite_completed_stage_allowed": false,
     "resume_requires_matching_release_signature": true

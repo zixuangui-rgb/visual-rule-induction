@@ -45,17 +45,24 @@ checkpoint、JSON 格式、LoRA 配方、GPU 数量、EM 或视频 decoder。
 
 ## 4. 会后批准的本次实验选择
 
-为了把上述方向收敛为可执行 MVP，当前 v1 进一步批准：
+为了把上述方向收敛为可执行 MVP，当前 v3 进一步批准：
 
-- 唯一正式模型为 `Qwen/Qwen3.5-2B`，使用协议固定的精确 revision；
+- 唯一正式模型为 `Qwen/Qwen3.5-9B`，精确 revision 为
+  `c202236235762e1c871ad0ccb60c8ee5ba337b9a`；
 - 任务为确定性 7×7 Switch-Door；
 - 只推断两个固定规则字段形成的四种配置，不做开放代码生成；
-- 主比较为同一 base checkpoint 的完全冻结 RGB baseline 与语言侧 LoRA；
+- 冻结主比较为同一 base/input/Prompt/greedy decoder 下，官方 hard-switch
+  thinking-on 与 thinking-off 的 scenario-group 配对比较；
+- G3/G3T 固定为 frozen thinking-off，G4 固定为 frozen thinking-on；
+- Stage A 两种 frozen mode 均完成六条件和 private probes；Qwen rule-use
+  只在 frozen-off 与后续三个 non-thinking LoRA seed 上运行；
+- LoRA 的训练、dev checkpoint 选择和 final 推理全部固定为
+  non-thinking，训练增益只与 frozen thinking-off 比较；
 - 视觉 encoder 和 connector 全程冻结；
 - 本轮不引入 JEPA、DINO、自定义 projector、EM 或视频生成；
 - 数据按 scenario group 配对生成、切分和统计；
 - 使用 final holdout、负对照、private probes 和 rule-use probe；
-- G0–G4 通过后完成 Stage A；随后运行 G5，G5 通过后完成三个 LoRA seed。
+- G0–G4（含独立 G3T 时序门）通过后完成 Stage A；随后运行 G5，G5 通过后完成三个 LoRA seed。
 
 最后一项是为获得完整配对证据而批准的当前协议选择，不应误写成会议原话。
 
@@ -74,13 +81,82 @@ checkpoint、JSON 格式、LoRA 配方、GPU 数量、EM 或视频 decoder。
 
 这些约束用于控制不可辨识、泄漏、伪重复、结果后调参和环境漂移风险。
 
+## 5.1 2026-07-27 可解性审计形成的 v2 修订
+
+人工查看 v1 样例发现 agent 会遮住脚下开关颜色，因此旧图片不能充分支持
+旧 G3 所要求的坐标和开关身份判断。这一问题使 v1 数据和结果失去作为正式
+证据的资格。v2 不是改变主研究问题，而是执行以下不兼容修复：
+
+- renderer 为被占据开关保留可量化颜色光环；
+- G3 缩为三个直接可见、与规则读取有关的字段，并使用 32 个独立 layout；
+- 新增 16 题 G3T 检查三帧顺序和动作—transition 对齐；
+- 正式 history 同时要求符号唯一、RGB history 唯一、两规则字段各有视觉
+  witness，且不存在跨标签公开输入碰撞；
+- Oracle 增加完整 `world_spec`；
+- prepared 审计从私有真值重新渲染每张图片，不接受仅自洽的文件哈希；
+- 模型请求从冻结 Prompt/manifest 重新构造，输出改为 tokenizer-exact 有限
+  候选；
+- private probe 收敛为 4 个可达、规则敏感、history-disjoint 的诊断输入；
+- G3/G3T 增加联合 exact 门槛，统计明确区分 group 与 seed 两层变异。
+
+详细技术合同见 `12_V2_SOLVABILITY_REMEDIATION_AND_AUDIT.zh.md`。v1 prepared
+data、prediction、attestation、checkpoint 和结论不得迁移到 v2。
+
+## 5.2 2026-07-27 首轮结果诊断形成的 v3 修订
+
+服务器完成的旧版9B首轮实验出现明显模式坍缩：旧 Oracle 恒定输出一类，
+Normal 几乎不预测 cross-color；但该运行同时继承了 v1 的开关遮挡、
+Oracle 缺少完整 world specification 和低判别力 private probe 等问题。因此
+旧结果只能作为探索性诊断，不能作为确认性模型结论。
+
+用户随后明确批准把正式 checkpoint 改为 Qwen3.5-9B，并加入 thinking
+hard-switch 对照。v3 为防止把 thinking、格式能力和 LoRA 混在一起，冻结：
+
+- thinking-off 从首 token 直接进行 tokenizer-exact 四候选 JSON；
+- thinking-on 先在固定预算内生成并闭合 `</think>`，随后沿同一自回归前缀
+  进入完全相同的四候选答案；
+- 两种 frozen mode 都使用 greedy、无 sampling、零 retry，因而只比较固定
+  decoder 下的 hard switch，不声称测得官方推荐 sampling 下的最佳能力；
+- 双-mode Stage A 必须在任何 optimizer step 前全部完成和封存；正式条件按
+  `normal_rgb`、`oracle_symbolic`、`blank_image`、`final_frame_only`、
+  `action_shuffle`、`cross_episode` 的精确顺序运行；
+- Stage A 以 `scenario_group_block` 为调度单元，每个 block 固定包含同组
+  C0–C3 四条 episode；在每个 `scenario_group × condition` 内，off/on 两个
+  mode block 必须相邻。32 个 final group 中严格16组 off-first、16组
+  on-first，分配顺序由 `data.seeds.run_order=2026072407` 唯一确定；
+- LoRA 不训练 reasoning trace，训练/dev/final 一律 non-thinking，基线预先
+  固定为 frozen-off；
+- 目录名中的 `2b` 和 `v1` 仅为历史遗留，不能用于判断当前 protocol identity。
+
+正式核心 prediction 上界按宿主层的一条完整 prediction 记录计数：
+
+```text
+G3off/G3Toff/G4on           = 32 + 16 + 16 + 64        = 128
+Stage A 双模式六条件         = 2 × 6 × 128              = 1536
+三个 LoRA final 六条件       = 3 × 6 × 128              = 2304
+rule-use                    = 4 panels × 4 × 16        = 256
+Stage B dev                 = 3 × (200/20) × 64        = 1920
+G5 eval + reload            = (200/10) × 16 + 16       = 336
+正式核心 prediction 上界                                 = 6480
+```
+
+`6480` 不包含 `MODEL_COMPATIBILITY`，也不包含正式运行前另行计时的 `T20`
+benchmark。Thinking-on 的“自由 reasoning + 有限答案”两阶段共同构成一条
+顶层 prediction；后端即使为此调用两次底层 `generate`，也不能把它误当成
+两条 prediction。因此 `6480` 不是底层生成函数调用次数上限。
+
+详细合同见 `13_V3_9B_THINKING_ABLATION.zh.md`。任何 v1/v2 prepared data、
+prediction、attestation、model lock、checkpoint 或 release signature 都不能
+直接迁移为 v3 正式证据。
+
 ## 6. 声明边界
 
 本实验最多支持以下结论：
 
 > 在固定四配置 Switch-Door 合成环境、冻结输入输出合同和未见 scenario
-> group 上，Qwen3.5-2B 是否能从动作对齐 RGB history 推断两个隐藏规则
-> 参数，以及语言侧 LoRA 是否带来留出集增益。
+> group 上，Qwen3.5-9B 是否能从动作对齐 RGB history 推断两个隐藏规则
+> 参数；在 fixed greedy decoder 下 thinking hard switch 是否产生配对增益；
+> 以及 non-thinking 语言侧 LoRA 是否相对 frozen-off 带来留出集增益。
 
 无论结果如何，都不能据此声称解决 ARC-AGI-3、证明 JEPA 有用或无用、实现
 开放程序综合、验证 EM/视频生成或证明通用游戏理解。

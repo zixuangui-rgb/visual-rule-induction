@@ -21,6 +21,10 @@ class PerceptionParseError(ValueError):
     """A single-frame completion violated the exact perception schema."""
 
 
+class TemporalParseError(ValueError):
+    """An ordered three-frame completion violated the temporal schema."""
+
+
 class NextStateParseError(ValueError):
     """A rule-use completion violated the exact next-state schema."""
 
@@ -95,35 +99,14 @@ def parse_perception_completion(raw_text: str) -> dict[str, Any]:
         value = _strict_json_value(raw_text)
     except _StrictJSONError as exc:
         raise PerceptionParseError(str(exc)) from exc
-    fields = {"agent", "red_switch", "blue_switch", "red_door", "blue_door"}
+    fields = {"agent_on_switch", "red_door", "blue_door"}
     if not isinstance(value, dict) or set(value) != fields:
         raise PerceptionParseError("perception object fields differ")
-    for field in ("agent", "red_switch", "blue_switch"):
-        position = value[field]
-        if not isinstance(position, dict) or set(position) != {"row", "col"}:
-            raise PerceptionParseError(f"{field} position schema differs")
-        for coordinate in ("row", "col"):
-            number = position[coordinate]
-            if (
-                isinstance(number, bool)
-                or not isinstance(number, int)
-                or not 0 <= number <= 6
-            ):
-                raise PerceptionParseError(f"{field}.{coordinate} is invalid")
+    if value["agent_on_switch"] not in {"red", "blue", "none"}:
+        raise PerceptionParseError("agent_on_switch is invalid")
     for field in ("red_door", "blue_door"):
-        door = value[field]
-        if not isinstance(door, dict) or set(door) != {"row", "col", "state"}:
-            raise PerceptionParseError(f"{field} schema differs")
-        for coordinate in ("row", "col"):
-            number = door[coordinate]
-            if (
-                isinstance(number, bool)
-                or not isinstance(number, int)
-                or not 0 <= number <= 6
-            ):
-                raise PerceptionParseError(f"{field}.{coordinate} is invalid")
-        if door["state"] not in {"open", "closed"}:
-            raise PerceptionParseError(f"{field}.state is invalid")
+        if value[field] not in {"open", "closed"}:
+            raise PerceptionParseError(f"{field} is invalid")
     return value
 
 
@@ -174,15 +157,7 @@ def score_perception_predictions(
         labels[fixture_id] = row
     if not labels or set(labels) != set(predictions):
         raise ValueError("perception prediction denominator differs from labels")
-    fields = (
-        "agent_pos",
-        "red_switch_pos",
-        "blue_switch_pos",
-        "red_door_pos",
-        "red_door_state",
-        "blue_door_pos",
-        "blue_door_state",
-    )
+    fields = ("agent_on_switch", "red_door", "blue_door")
     correct = Counter({field: 0 for field in fields})
     errors: Counter[str] = Counter()
     parse_count = 0
@@ -198,52 +173,8 @@ def score_perception_predictions(
             errors[str(exc)] += 1
             continue
         parse_count += 1
-        predicted_fields = {
-            "agent_pos": parsed["agent"],
-            "red_switch_pos": parsed["red_switch"],
-            "blue_switch_pos": parsed["blue_switch"],
-            "red_door_pos": {
-                "row": parsed["red_door"]["row"],
-                "col": parsed["red_door"]["col"],
-            },
-            "red_door_state": parsed["red_door"]["state"],
-            "blue_door_pos": {
-                "row": parsed["blue_door"]["row"],
-                "col": parsed["blue_door"]["col"],
-            },
-            "blue_door_state": parsed["blue_door"]["state"],
-        }
-        target_fields = {
-            "agent_pos": target.get("agent"),
-            "red_switch_pos": target.get("red_switch"),
-            "blue_switch_pos": target.get("blue_switch"),
-            "red_door_pos": (
-                {
-                    "row": target["red_door"]["row"],
-                    "col": target["red_door"]["col"],
-                }
-                if isinstance(target.get("red_door"), dict)
-                else None
-            ),
-            "red_door_state": (
-                target["red_door"].get("state")
-                if isinstance(target.get("red_door"), dict)
-                else None
-            ),
-            "blue_door_pos": (
-                {
-                    "row": target["blue_door"]["row"],
-                    "col": target["blue_door"]["col"],
-                }
-                if isinstance(target.get("blue_door"), dict)
-                else None
-            ),
-            "blue_door_state": (
-                target["blue_door"].get("state")
-                if isinstance(target.get("blue_door"), dict)
-                else None
-            ),
-        }
+        predicted_fields = {field: parsed[field] for field in fields}
+        target_fields = {field: target.get(field) for field in fields}
         matches = [
             field
             for field in fields
@@ -253,6 +184,115 @@ def score_perception_predictions(
             correct[field] += 1
         exact_count += int(len(matches) == len(fields))
     return PerceptionScore(
+        total=len(labels),
+        parse_count=parse_count,
+        field_correct={field: correct[field] for field in fields},
+        exact_count=exact_count,
+        parser_errors=dict(sorted(errors.items())),
+    )
+
+
+def parse_temporal_completion(raw_text: str) -> dict[str, Any]:
+    try:
+        value = _strict_json_value(raw_text)
+    except _StrictJSONError as exc:
+        raise TemporalParseError(str(exc)) from exc
+    if not isinstance(value, dict) or set(value) != {"transitions"}:
+        raise TemporalParseError("temporal object fields differ")
+    transitions = value["transitions"]
+    if not isinstance(transitions, list) or len(transitions) != 2:
+        raise TemporalParseError("temporal transitions must contain exactly two items")
+    expected = {"agent_moved", "red_door_change", "blue_door_change"}
+    allowed_changes = {"closed_to_open", "open_to_closed", "no_change"}
+    for index, transition in enumerate(transitions):
+        if not isinstance(transition, dict) or set(transition) != expected:
+            raise TemporalParseError(f"transition {index} fields differ")
+        if not isinstance(transition["agent_moved"], bool):
+            raise TemporalParseError(f"transition {index} agent_moved is invalid")
+        for field in ("red_door_change", "blue_door_change"):
+            if transition[field] not in allowed_changes:
+                raise TemporalParseError(f"transition {index} {field} is invalid")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class TemporalScore:
+    total: int
+    parse_count: int
+    field_correct: dict[str, int]
+    exact_count: int
+    parser_errors: dict[str, int]
+
+    def to_dict(self) -> dict[str, Any]:
+        slots = self.total * 2
+        return {
+            "denominator": self.total,
+            "transition_slots": slots,
+            "parse_count": self.parse_count,
+            "parse_rate": self.parse_count / self.total,
+            "field_correct": self.field_correct,
+            "field_accuracy": {
+                field: count / slots
+                for field, count in self.field_correct.items()
+            },
+            "exact_count": self.exact_count,
+            "exact_match": self.exact_count / self.total,
+            "parser_errors": self.parser_errors,
+        }
+
+
+def score_temporal_predictions(
+    *,
+    prediction_rows: Sequence[Mapping[str, Any]],
+    label_rows: Sequence[Mapping[str, Any]],
+) -> TemporalScore:
+    predictions: dict[str, Mapping[str, Any]] = {}
+    labels: dict[str, Mapping[str, Any]] = {}
+    for label, rows, destination in (
+        ("temporal prediction", prediction_rows, predictions),
+        ("temporal label", label_rows, labels),
+    ):
+        for row in rows:
+            fixture_id = row.get("fixture_id")
+            if not isinstance(fixture_id, str) or not fixture_id:
+                raise ValueError(f"{label} has invalid fixture_id")
+            if fixture_id in destination:
+                raise ValueError(f"duplicate {label}: {fixture_id}")
+            destination[fixture_id] = row
+    if not labels or set(labels) != set(predictions):
+        raise ValueError("temporal prediction denominator differs from labels")
+    fields = ("agent_moved", "red_door_change", "blue_door_change")
+    correct = Counter({field: 0 for field in fields})
+    errors: Counter[str] = Counter()
+    parse_count = 0
+    exact_count = 0
+    for fixture_id in sorted(labels):
+        raw_text = predictions[fixture_id].get("raw_text")
+        target = labels[fixture_id].get("target")
+        if not isinstance(raw_text, str) or not isinstance(target, Mapping):
+            raise ValueError("temporal prediction/label record is invalid")
+        target_transitions = target.get("transitions")
+        if not isinstance(target_transitions, list) or len(target_transitions) != 2:
+            raise ValueError("temporal label target is invalid")
+        try:
+            parsed = parse_temporal_completion(raw_text)
+        except TemporalParseError as exc:
+            errors[str(exc)] += 1
+            continue
+        parse_count += 1
+        parsed_transitions = parsed["transitions"]
+        fixture_exact = True
+        for predicted, expected in zip(
+            parsed_transitions,
+            target_transitions,
+            strict=True,
+        ):
+            for field in fields:
+                match = predicted[field] == expected.get(field)
+                correct[field] += int(match)
+                fixture_exact = fixture_exact and match
+        exact_count += int(fixture_exact)
+    return TemporalScore(
         total=len(labels),
         parse_count=parse_count,
         field_correct={field: correct[field] for field in fields},
@@ -424,6 +464,7 @@ class RulePrediction:
     raw_text: str
     condition: str
     seed: int | None = None
+    thinking_mode: str = "off"
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, Any]) -> "RulePrediction":
@@ -431,6 +472,7 @@ class RulePrediction:
             "schema_version",
             "episode_id",
             "condition",
+            "thinking_mode",
             "seed",
             "raw_text",
             "request",
@@ -444,6 +486,7 @@ class RulePrediction:
         episode_id = value.get("episode_id")
         raw_text = value.get("raw_text")
         condition = value.get("condition")
+        thinking_mode = value.get("thinking_mode")
         seed = value.get("seed")
         if not isinstance(episode_id, str) or not episode_id:
             raise ValueError("prediction episode_id must be non-empty text")
@@ -451,6 +494,8 @@ class RulePrediction:
             raise ValueError("prediction raw_text must be text")
         if not isinstance(condition, str) or not condition:
             raise ValueError("prediction condition must be non-empty text")
+        if thinking_mode not in {"off", "on"}:
+            raise ValueError("prediction thinking_mode must be 'off' or 'on'")
         if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
             raise ValueError("prediction seed must be an integer or null")
         request = value.get("request")
@@ -463,7 +508,7 @@ class RulePrediction:
             )
             if request_sha256 != actual_request_sha256:
                 raise ValueError("prediction request payload/hash mismatch")
-        return cls(episode_id, raw_text, condition, seed)
+        return cls(episode_id, raw_text, condition, seed, str(thinking_mode))
 
 
 ProbeEvaluator = Callable[[RuleConfig | None, Mapping[str, Any]], tuple[int, int]]
@@ -500,6 +545,7 @@ class RuleScore:
     confusion: dict[str, dict[str, int]]
     parser_errors: dict[str, int]
     per_episode: tuple[EpisodeRuleScore, ...]
+    thinking_mode: str = "off"
 
     @property
     def parse_rate(self) -> float:
@@ -530,6 +576,7 @@ class RuleScore:
     def to_dict(self, *, include_per_episode: bool = True) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "condition": self.condition,
+            "thinking_mode": self.thinking_mode,
             "seed": self.seed,
             "denominator": self.total,
             "parse_count": self.parse_count,
@@ -578,6 +625,7 @@ def score_rule_predictions(
     scorer_rows: Sequence[Mapping[str, Any]],
     expected_condition: str,
     expected_seed: int | None,
+    expected_thinking_mode: str,
     probe_evaluator: ProbeEvaluator | None = None,
 ) -> RuleScore:
     """Score a complete, fixed-denominator panel.
@@ -600,11 +648,16 @@ def score_rule_predictions(
         raise ValueError("cannot score an empty panel")
 
     condition_values = {row.get("condition") for row in prediction_rows}
+    thinking_mode_values = {row.get("thinking_mode") for row in prediction_rows}
     seed_values = {row.get("seed") for row in prediction_rows}
     if condition_values != {expected_condition}:
         raise ValueError("prediction condition differs from requested condition")
     if seed_values != {expected_seed}:
         raise ValueError("prediction seed differs from requested seed")
+    if expected_thinking_mode not in {"off", "on"}:
+        raise ValueError("expected_thinking_mode must be 'off' or 'on'")
+    if thinking_mode_values != {expected_thinking_mode}:
+        raise ValueError("prediction thinking mode differs from requested mode")
 
     episodes: list[EpisodeRuleScore] = []
     parser_errors: Counter[str] = Counter()
@@ -694,6 +747,7 @@ def score_rule_predictions(
         confusion=confusion,
         parser_errors=dict(sorted(parser_errors.items())),
         per_episode=tuple(episodes),
+        thinking_mode=expected_thinking_mode,
     )
 
 
@@ -721,6 +775,37 @@ class PairedBootstrap:
             raise ValueError("bootstrap replicate/group counts must be positive")
         if isinstance(self.seed, bool) or not isinstance(self.seed, int):
             raise ValueError("bootstrap seed must be an integer")
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class TwoLevelBootstrap:
+    """Exploratory seed-and-scenario-group bootstrap for three pilot runs."""
+
+    observed_difference: float
+    lower: float
+    upper: float
+    confidence_level: float
+    replicates: int
+    seed: int
+    groups: int
+    training_seeds: int
+    resampling_levels: tuple[str, str] = ("training_seed", "scenario_group")
+
+    def __post_init__(self) -> None:
+        if any(
+            not math.isfinite(value)
+            for value in (self.observed_difference, self.lower, self.upper)
+        ):
+            raise ValueError("two-level bootstrap estimates must be finite")
+        if self.lower > self.upper:
+            raise ValueError("two-level bootstrap interval bounds are reversed")
+        if not 0.0 < self.confidence_level < 1.0:
+            raise ValueError("two-level bootstrap confidence level is invalid")
+        if self.replicates <= 0 or self.groups <= 0 or self.training_seeds <= 1:
+            raise ValueError("two-level bootstrap counts are invalid")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -830,6 +915,84 @@ def paired_group_bootstrap_mean_candidate(
     )
 
 
+def paired_seed_group_bootstrap_mean_candidate(
+    *,
+    baseline: Mapping[str, float | bool | int],
+    candidates: Sequence[Mapping[str, float | bool | int]],
+    episode_to_group: Mapping[str, str],
+    replicates: int,
+    seed: int,
+    confidence_level: float,
+) -> TwoLevelBootstrap:
+    """Resample registered training seeds and scenario groups independently.
+
+    This is reported as an exploratory sensitivity interval. With only three
+    fixed pilot seeds it must not be described as population-level training
+    randomness inference.
+    """
+
+    if len(candidates) <= 1:
+        raise ValueError("two-level bootstrap requires at least two training seeds")
+    if (
+        not baseline
+        or any(set(candidate) != set(baseline) for candidate in candidates)
+        or set(episode_to_group) != set(baseline)
+    ):
+        raise ValueError("two-level bootstrap panels must contain identical episodes")
+    if isinstance(replicates, bool) or not isinstance(replicates, int) or replicates <= 0:
+        raise ValueError("replicates must be a positive integer")
+    if not 0.0 < confidence_level < 1.0:
+        raise ValueError("confidence_level must be in (0, 1)")
+    by_group: dict[str, list[str]] = {}
+    for episode_id, group_id in episode_to_group.items():
+        if not isinstance(group_id, str) or not group_id:
+            raise ValueError("scenario group IDs must be non-empty")
+        by_group.setdefault(group_id, []).append(episode_id)
+    group_ids = sorted(by_group)
+    seed_group_differences: list[list[float]] = []
+    for candidate in candidates:
+        seed_group_differences.append(
+            [
+                sum(
+                    float(candidate[episode_id]) - float(baseline[episode_id])
+                    for episode_id in by_group[group_id]
+                )
+                / len(by_group[group_id])
+                for group_id in group_ids
+            ]
+        )
+    observed = sum(
+        value for seed_values in seed_group_differences for value in seed_values
+    ) / (len(candidates) * len(group_ids))
+    rng = random.Random(seed)
+    draws: list[float] = []
+    for _ in range(replicates):
+        sampled_seeds = [
+            rng.randrange(len(candidates)) for _ in range(len(candidates))
+        ]
+        sampled_groups = [
+            rng.randrange(len(group_ids)) for _ in range(len(group_ids))
+        ]
+        values = [
+            seed_group_differences[seed_index][group_index]
+            for seed_index in sampled_seeds
+            for group_index in sampled_groups
+        ]
+        draws.append(sum(values) / len(values))
+    draws.sort()
+    alpha = 1.0 - confidence_level
+    return TwoLevelBootstrap(
+        observed_difference=observed,
+        lower=_quantile(draws, alpha / 2.0),
+        upper=_quantile(draws, 1.0 - alpha / 2.0),
+        confidence_level=confidence_level,
+        replicates=replicates,
+        seed=seed,
+        groups=len(group_ids),
+        training_seeds=len(candidates),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class CheckpointMetrics:
     path: str
@@ -853,7 +1016,12 @@ class CheckpointMetrics:
 
 
 def select_checkpoint(rows: Sequence[CheckpointMetrics]) -> CheckpointMetrics:
-    """Apply the protocol's frozen primary metric and tie breakers."""
+    """Apply the frozen dev checkpoint metric and its tie breakers.
+
+    This selector is an optimization-only choice inside each LoRA seed.  It is
+    not the final scientific primary metric, which is the paired frozen
+    thinking-on minus thinking-off contrast on the held-out final split.
+    """
 
     if not rows:
         raise ValueError("cannot select from an empty checkpoint set")
@@ -891,6 +1059,137 @@ def strongest_negative_control(
     return max(candidates.items(), key=lambda item: (item[1], item[0]))
 
 
+def classify_thinking_ablation(
+    *,
+    protocol: Mapping[str, Any],
+    off_exact_match: float,
+    on_exact_match: float,
+    strongest_negative_control_name: str,
+    strongest_negative_control_exact_match: float,
+    on_minus_off_bootstrap: PairedBootstrap,
+    on_control_margin_bootstrap: PairedBootstrap,
+) -> dict[str, Any]:
+    """Apply the complete preregistered thinking-on versus thinking-off gate.
+
+    The function accepts only already-scored aggregate values.  It validates
+    that both supplied bootstrap contrasts match those values and the frozen
+    scenario-group bootstrap contract before applying every registered gate.
+    """
+
+    scalar_values = {
+        "off_exact_match": off_exact_match,
+        "on_exact_match": on_exact_match,
+        "strongest_negative_control_exact_match": (
+            strongest_negative_control_exact_match
+        ),
+    }
+    for label, value in scalar_values.items():
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+            or not 0.0 <= float(value) <= 1.0
+        ):
+            raise ValueError(f"{label} must be a finite rate in [0, 1]")
+    if (
+        not isinstance(strongest_negative_control_name, str)
+        or strongest_negative_control_name
+        not in set(
+            protocol["controls"][
+                "causal_negative_controls_for_signal_gate"
+            ]
+        )
+    ):
+        raise ValueError(
+            "thinking ablation strongest control is not preregistered"
+        )
+
+    statistics = protocol["statistics"]
+    expected_bootstrap = {
+        "groups": 32,
+        "replicates": int(statistics["bootstrap_replicates"]),
+        "seed": int(statistics["bootstrap_seed"]),
+        "confidence_level": float(statistics["confidence_level"]),
+    }
+    for label, bootstrap in (
+        ("on-minus-off", on_minus_off_bootstrap),
+        ("on-control-margin", on_control_margin_bootstrap),
+    ):
+        actual = {
+            "groups": bootstrap.groups,
+            "replicates": bootstrap.replicates,
+            "seed": bootstrap.seed,
+            "confidence_level": bootstrap.confidence_level,
+        }
+        if actual != expected_bootstrap:
+            raise ValueError(
+                f"thinking {label} bootstrap differs from the frozen contract"
+            )
+
+    off_exact = float(off_exact_match)
+    on_exact = float(on_exact_match)
+    control_exact = float(strongest_negative_control_exact_match)
+    observed_gain = on_exact - off_exact
+    control_margin = on_exact - control_exact
+    if not math.isclose(
+        on_minus_off_bootstrap.observed_difference,
+        observed_gain,
+        rel_tol=0.0,
+        abs_tol=1e-12,
+    ):
+        raise ValueError(
+            "thinking on-minus-off bootstrap does not match score aggregates"
+        )
+    if not math.isclose(
+        on_control_margin_bootstrap.observed_difference,
+        control_margin,
+        rel_tol=0.0,
+        abs_tol=1e-12,
+    ):
+        raise ValueError(
+            "thinking control-margin bootstrap does not match score aggregates"
+        )
+
+    thinking_rule = protocol["metrics"]["thinking_ablation"]
+    frozen_rule = protocol["metrics"]["frozen_signal"]
+    signal = (
+        observed_gain
+        >= float(thinking_rule["minimum_mean_exact_gain"])
+        and on_minus_off_bootstrap.lower
+        > float(thinking_rule["paired_bootstrap_lower_bound_must_exceed"])
+        and on_exact >= float(frozen_rule["minimum_exact_match"])
+        and control_margin
+        >= float(
+            frozen_rule[
+                "minimum_margin_over_strongest_causal_negative_control"
+            ]
+        )
+        and (
+            statistics.get("require_paired_control_margin_interval") is not True
+            or on_control_margin_bootstrap.lower > 0.0
+        )
+    )
+    return {
+        "signal": signal,
+        "contrast": "frozen_normal_rgb_thinking_on_minus_off",
+        "paired_group_bootstrap": on_minus_off_bootstrap.to_dict(),
+        "minimum_registered_gain": float(
+            thinking_rule["minimum_mean_exact_gain"]
+        ),
+        "thinking_off_exact_match": off_exact,
+        "thinking_on_exact_match": on_exact,
+        "thinking_on_strongest_negative_control": (
+            strongest_negative_control_name
+        ),
+        "thinking_on_strongest_negative_control_exact_match": control_exact,
+        "thinking_on_control_margin": control_margin,
+        "thinking_on_paired_control_margin_bootstrap": (
+            on_control_margin_bootstrap.to_dict()
+        ),
+        "report_both_arms_without_selection": True,
+    }
+
+
 def classify_results(
     *,
     protocol: Mapping[str, Any],
@@ -907,21 +1206,33 @@ def classify_results(
     expected_total = int(metrics["fixed_final_denominator"])
     if expected_total != 128:
         raise ValueError("this classifier implements the frozen 128-episode final panel")
-    expected_probe_total = expected_total * 20
+    probes_per_episode = int(
+        protocol["probes"]["private_probes_per_episode"]
+    )
+    expected_probe_total = expected_total * probes_per_episode
 
     def validate_panel(
         score: RuleScore,
         *,
         expected_condition: str,
         expected_seed: int | None,
+        expected_thinking_mode: str,
         reference: tuple[tuple[str, str, str], ...] | None,
     ) -> tuple[tuple[str, str, str], ...]:
-        if score.condition != expected_condition or score.seed != expected_seed:
-            raise ValueError("score condition/seed differs from its registered panel")
+        if (
+            score.condition != expected_condition
+            or score.seed != expected_seed
+            or score.thinking_mode != expected_thinking_mode
+        ):
+            raise ValueError(
+                "score condition/seed/thinking mode differs from its registered panel"
+            )
         if score.total != expected_total or len(score.per_episode) != expected_total:
             raise ValueError("score does not use the frozen 128-episode denominator")
         if score.private_probe_total != expected_probe_total:
-            raise ValueError("score does not use exactly 20 private probes per episode")
+            raise ValueError(
+                "score does not use the protocol-locked private probes per episode"
+            )
         identity = tuple(
             (
                 row.episode_id,
@@ -942,8 +1253,13 @@ def classify_results(
             raise ValueError(
                 "final score must contain 32 complete four-rule scenario groups"
             )
-        if any(row.private_probe_total != 20 for row in score.per_episode):
-            raise ValueError("each final episode must carry exactly 20 private probes")
+        if any(
+            row.private_probe_total != probes_per_episode
+            for row in score.per_episode
+        ):
+            raise ValueError(
+                "each final episode must carry the protocol-locked probe count"
+            )
         aggregate = {
             "parse_count": sum(row.parse_valid for row in score.per_episode),
             "exact_count": sum(row.exact for row in score.per_episode),
@@ -1028,6 +1344,7 @@ def classify_results(
         frozen,
         expected_condition="normal_rgb",
         expected_seed=None,
+        expected_thinking_mode="off",
         reference=None,
     )
     causal_controls = protocol["controls"][
@@ -1051,6 +1368,7 @@ def classify_results(
             control,
             expected_condition=name,
             expected_seed=None,
+            expected_thinking_mode="off",
             reference=frozen_identity,
         )
     frozen_negative_name, frozen_negative = strongest_negative_control(
@@ -1090,6 +1408,7 @@ def classify_results(
             score,
             expected_condition="normal_rgb",
             expected_seed=score.seed,
+            expected_thinking_mode="off",
             reference=frozen_identity,
         )
         if any(control.seed != score.seed for control in controls.values()):
@@ -1109,6 +1428,7 @@ def classify_results(
                 control,
                 expected_condition=name,
                 expected_seed=score.seed,
+                expected_thinking_mode="off",
                 reference=frozen_identity,
             )
     statistics = protocol["statistics"]
@@ -1138,6 +1458,31 @@ def classify_results(
     episode_to_group = {
         row.episode_id: row.scenario_group_id for row in frozen.per_episode
     }
+    zero_baseline = {episode_id: 0.0 for episode_id in baseline_exact}
+    frozen_exact_interval = paired_group_bootstrap(
+        baseline=zero_baseline,
+        candidate=baseline_exact,
+        episode_to_group=episode_to_group,
+        replicates=expected_bootstrap["replicates"],
+        seed=expected_bootstrap["seed"],
+        confidence_level=expected_bootstrap["confidence_level"],
+    )
+    frozen_control_exact = {
+        row.episode_id: row.exact
+        for row in frozen_controls[frozen_negative_name].per_episode
+    }
+    frozen_control_margin_interval = paired_group_bootstrap(
+        baseline=frozen_control_exact,
+        candidate=baseline_exact,
+        episode_to_group=episode_to_group,
+        replicates=expected_bootstrap["replicates"],
+        seed=expected_bootstrap["seed"],
+        confidence_level=expected_bootstrap["confidence_level"],
+    )
+    if statistics.get("require_paired_control_margin_interval") is True:
+        frozen_signal = (
+            frozen_signal and frozen_control_margin_interval.lower > 0.0
+        )
     recomputed_mean_bootstrap = paired_group_bootstrap_mean_candidate(
         baseline=baseline_exact,
         candidates=candidate_exact,
@@ -1171,8 +1516,11 @@ def classify_results(
                     f"seed {score.seed} diagnostic bootstrap differs from recomputation"
                 )
     gains = [score.exact_match - frozen.exact_match for score in lora_scores]
-    probe_gains = [
-        score.private_probe_accuracy - frozen.private_probe_accuracy
+    probe_episode_success_gains = [
+        (
+            score.private_probe_episode_success
+            - frozen.private_probe_episode_success
+        )
         for score in lora_scores
     ]
     mean_lora_exact = sum(score.exact_match for score in lora_scores) / len(
@@ -1190,6 +1538,44 @@ def classify_results(
         key=lambda item: (item[1], item[0]),
     )
     mean_control_margin = mean_lora_exact - strongest_mean_control
+    mean_lora_by_episode = {
+        episode_id: sum(
+            float(candidate[episode_id]) for candidate in candidate_exact
+        )
+        / len(candidate_exact)
+        for episode_id in baseline_exact
+    }
+    selected_control_by_seed = [
+        {
+            row.episode_id: row.exact
+            for row in controls[strongest_mean_control_name].per_episode
+        }
+        for controls in lora_controls
+    ]
+    mean_selected_control_by_episode = {
+        episode_id: sum(
+            float(control[episode_id])
+            for control in selected_control_by_seed
+        )
+        / len(selected_control_by_seed)
+        for episode_id in baseline_exact
+    }
+    lora_control_margin_interval = paired_group_bootstrap(
+        baseline=mean_selected_control_by_episode,
+        candidate=mean_lora_by_episode,
+        episode_to_group=episode_to_group,
+        replicates=expected_bootstrap["replicates"],
+        seed=expected_bootstrap["seed"],
+        confidence_level=expected_bootstrap["confidence_level"],
+    )
+    two_level_exact_interval = paired_seed_group_bootstrap_mean_candidate(
+        baseline=baseline_exact,
+        candidates=candidate_exact,
+        episode_to_group=episode_to_group,
+        replicates=expected_bootstrap["replicates"],
+        seed=expected_bootstrap["seed"],
+        confidence_level=expected_bootstrap["confidence_level"],
+    )
 
     lora_rule = metrics["lora_gain"]
     lora_signal = (
@@ -1205,7 +1591,13 @@ def classify_results(
                 "minimum_margin_over_strongest_causal_negative_control"
             ]
         )
-        and sum(probe_gains) / len(probe_gains)
+        and (
+            statistics.get("require_paired_control_margin_interval") is not True
+            or lora_control_margin_interval.lower > 0.0
+        )
+        and sum(probe_episode_success_gains) / len(
+            probe_episode_success_gains
+        )
         >= float(lora_rule["minimum_private_probe_episode_gain"])
     )
     return {
@@ -1217,17 +1609,37 @@ def classify_results(
             "strongest_negative_control": frozen_negative_name,
             "strongest_negative_control_exact_match": frozen_negative,
             "margin": frozen.exact_match - frozen_negative,
+            "exact_group_bootstrap": frozen_exact_interval.to_dict(),
+            "paired_strongest_control_margin_bootstrap": (
+                frozen_control_margin_interval.to_dict()
+            ),
         },
         "lora": {
             "exact_gains_by_seed": gains,
             "mean_exact_gain": sum(gains) / len(gains),
-            "private_probe_fraction_gains_by_seed": probe_gains,
-            "mean_private_probe_fraction_gain": sum(probe_gains) / len(probe_gains),
+            "private_probe_episode_success_gains_by_seed": (
+                probe_episode_success_gains
+            ),
+            "mean_private_probe_episode_success_gain": (
+                sum(probe_episode_success_gains)
+                / len(probe_episode_success_gains)
+            ),
+            "private_probe_episode_success_evidence_role": (
+                "consistency_gate_only; for the frozen four-rule probe panel, "
+                "4/4 episode success is mathematically equivalent to rule exact "
+                "and is not independent evidence"
+            ),
             "mean_causal_control_scores": mean_control_scores,
             "strongest_mean_causal_control": strongest_mean_control_name,
             "strongest_mean_causal_control_exact_match": strongest_mean_control,
             "mean_control_margin": mean_control_margin,
+            "paired_mean_control_margin_bootstrap": (
+                lora_control_margin_interval.to_dict()
+            ),
             "mean_seed_paired_bootstrap": mean_exact_bootstrap.to_dict(),
+            "exploratory_seed_group_bootstrap": (
+                two_level_exact_interval.to_dict()
+            ),
             "diagnostic_per_seed_paired_bootstraps": [
                 row.to_dict() for row in per_seed_exact_bootstraps
             ],

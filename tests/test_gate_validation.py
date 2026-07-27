@@ -1,4 +1,4 @@
-"""Adversarial tests for independent G0-G4 gate recomputation."""
+"""Adversarial tests for v2 gate recomputation and request binding."""
 
 from __future__ import annotations
 
@@ -6,305 +6,113 @@ import copy
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import tempfile
 import unittest
 
-from switchdoor_mvp.artifacts import (
-    atomic_write_json,
-    read_json,
-    read_jsonl,
-    write_jsonl,
+from switchdoor_mvp.artifacts import atomic_write_json, read_jsonl, write_jsonl
+from switchdoor_mvp.cli import _validate_gate_attestation
+from switchdoor_mvp.contracts import canonical_rule_completion, rule_from_mapping
+from switchdoor_mvp.dataset import prepare_dataset
+from switchdoor_mvp.evaluation import (
+    canonical_perception_completion,
+    canonical_temporal_completion,
+    evaluate_oracle_manifest,
+    evaluate_perception_manifest,
+    evaluate_temporal_manifest,
 )
-from switchdoor_mvp.audits import (
-    audit_on_disk_probe_novelty,
-    audit_scenario_groups,
-)
-from switchdoor_mvp.dataset import _build_rule_use_subset
 from switchdoor_mvp.gate_validation import (
+    _expected_perception_requests,
+    _expected_temporal_requests,
+    _recompute_g3,
+    _recompute_g3t,
+    _recompute_g4_split,
+    _validate_prediction_rows,
     build_gate_attestation,
     validate_and_recompute_gates,
-    write_gate_attestation,
 )
-from switchdoor_mvp.generator import SPLIT_ORDER, build_formal_groups, iter_episodes
-from switchdoor_mvp.protocol import (
-    canonical_json_bytes,
-    experiment_root,
-    load_protocol,
-    sha256_file,
-)
-from switchdoor_mvp.probes import build_private_probes, probe_set_sha256
+from switchdoor_mvp.model_backend import MockBackend
+from switchdoor_mvp.protocol import canonical_json_bytes, load_protocol, sha256_file
 
 
-def _write_bytes(path: Path, payload: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(payload)
+def _compact(value: object) -> str:
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
 
 
-def _prediction_row(
-    *,
-    identifier: str,
-    id_field: str,
-    condition: str,
-    raw_text: str,
-    max_new_tokens: int,
-    seed: int | None = None,
+def _as_formal_thinking_failure(
+    row: dict[str, object],
+    protocol: dict[str, object],
 ) -> dict[str, object]:
-    request = {
-        "request_id": (
-            f"{condition}.{seed if seed is not None else 'frozen'}.{identifier}"
-        ),
-        "messages": [
-            {
-                "role": "user",
-                "content": [{"type": "text", "text": "frozen test request"}],
-            }
-        ],
-        "max_new_tokens": max_new_tokens,
-        "do_sample": False,
-        "num_beams": 1,
-        "seed": seed,
-    }
-    return {
-        "schema_version": "switchdoor-prediction-v1",
-        id_field: identifier,
-        "condition": condition,
-        "seed": seed,
-        "raw_text": raw_text,
-        "request": request,
-        "request_sha256": hashlib.sha256(
-            canonical_json_bytes(request)
-        ).hexdigest(),
-        "completion_sha256": hashlib.sha256(raw_text.encode("utf-8")).hexdigest(),
-        "generation": {
-            "prompt_tokens": 8,
-            "completion_tokens": 8,
+    """Replace one successful mock row with a typed formal output failure."""
+
+    failed = copy.deepcopy(row)
+    request = failed["request"]
+    assert isinstance(request, dict)
+    reasoning_budget = request["reasoning_max_new_tokens"]
+    assert isinstance(reasoning_budget, int)
+    reasoning_text = "unclosed reasoning"
+    reasoning_token_ids = [7] * reasoning_budget
+    failed["raw_text"] = ""
+    failed["completion_sha256"] = hashlib.sha256(b"").hexdigest()
+    failed["generation"] = {
+        "prompt_tokens": 128,
+        "completion_tokens": 0,
+        "backend": "huggingface",
+        "metadata": {
             "backend": "huggingface",
-            "metadata": {
-                "backend": "huggingface",
-                "formal_model": True,
-                "model_id": "Qwen/Qwen3.5-2B",
-                "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
-                "adapter_path": None,
-                "parameter_audit": {
-                    "trainable_parameter_numel": 0,
-                    "adapter_or_lora_parameter_tensor_count": 0,
+            "formal_model": True,
+            "model_id": protocol["model"]["model_id"],
+            "revision": protocol["model"]["revision"],
+            "adapter_path": None,
+            "parameter_audit": {
+                "trainable_parameter_numel": 0,
+                "adapter_or_lora_parameter_tensor_count": 0,
+            },
+            "model_output_failure": {
+                "kind": "model_output_failure",
+                "reason": "reasoning_budget_exhausted",
+                "message": "thinking generation exhausted its reasoning budget",
+                "raw_output_text": "",
+                "raw_output_sha256": hashlib.sha256(b"").hexdigest(),
+                "scoreable_invalid": True,
+                "retry_count": 0,
+                "thinking_mode": "on",
+                "reasoning_closed": False,
+                "budget_exhausted": True,
+                "reasoning_max_new_tokens": reasoning_budget,
+                "reasoning_tokens_generated": reasoning_budget,
+                "reasoning_text": reasoning_text,
+                "reasoning_token_ids": reasoning_token_ids,
+                "reasoning_token_ids_sha256": hashlib.sha256(
+                    canonical_json_bytes(reasoning_token_ids)
+                ).hexdigest(),
+                "reasoning_sha256": hashlib.sha256(
+                    reasoning_text.encode("utf-8")
+                ).hexdigest(),
+                "request_runtime": {
+                    "device": "cuda:0",
+                    "latency_seconds": 1.0,
+                    "peak_memory_allocated_bytes": 1024,
+                    "thinking_mode": "on",
                 },
             },
         },
     }
+    return failed
 
 
 class GateValidationTests(unittest.TestCase):
+    """Use one real formal prepared release; never substitute fake shared PNGs."""
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.temporary = tempfile.TemporaryDirectory()
         cls.root = Path(cls.temporary.name).resolve()
-        cls.prepared = cls.root / "prepared"
-        cls.prepared.mkdir()
-        cls.protocol_path = experiment_root() / "config" / "protocol.json"
-        cls.protocol = load_protocol(cls.protocol_path)
-        cls.groups = build_formal_groups(cls.protocol)
-        cls.generation_report = audit_scenario_groups(
-            cls.groups,
-            cls.protocol,
-            require_formal_counts=True,
-        )
-        cls.episodes = tuple(iter_episodes(cls.groups))
-        cls._build_prepared_release()
-        cls._build_model_locks()
-        cls._build_perfect_predictions()
-        cls.base_attestation = build_gate_attestation(
-            protocol=cls.protocol,
-            prepared_root=cls.prepared,
-            model_lock_dir=cls.model_locks,
-            g3_predictions_path=cls.g3_predictions,
-            g4_calibration_predictions_path=cls.g4_calibration_predictions,
-            g4_dev_predictions_path=cls.g4_dev_predictions,
-        )
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.temporary.cleanup()
-
-    @classmethod
-    def _build_prepared_release(cls) -> None:
-        shared_frame = cls.prepared / "public" / "frames" / "shared.png"
-        # A small valid PNG; visual content is irrelevant to the host-private scorer.
-        _write_bytes(
-            shared_frame,
-            bytes.fromhex(
-                "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
-                "0000000d49444154789c6360f8cfc000000301010018dd8db10000000049454e44"
-                "ae426082"
-            ),
-        )
-        episodes_by_split = {
-            split: [
-                episode for episode in cls.episodes if episode.split == split
-            ]
-            for split in SPLIT_ORDER
-        }
-        for split, episodes in episodes_by_split.items():
-            public_rows = []
-            for episode in episodes:
-                public_rows.append(
-                    episode.public_dict(
-                        ["frames/shared.png"] * (len(episode.actions) + 1)
-                    )
-                )
-            write_jsonl(
-                cls.prepared / "public" / "manifests" / f"{split}.jsonl",
-                public_rows,
-            )
-            write_jsonl(
-                cls.prepared / "scorer_only" / "labels" / f"{split}.jsonl",
-                (episode.label_dict() for episode in episodes),
-            )
-            write_jsonl(
-                cls.prepared / "scorer_only" / "episodes" / f"{split}.jsonl",
-                (episode.private_dict() for episode in episodes),
-            )
-            write_jsonl(
-                cls.prepared
-                / "scorer_only"
-                / "private_probes"
-                / f"{split}.jsonl",
-                (
-                    {
-                        "episode_id": episode.episode_id,
-                        "probe_set_sha256": probe_set_sha256(
-                            build_private_probes(episode, cls.protocol)
-                        ),
-                        "probes": [
-                            probe.private_dict()
-                            for probe in build_private_probes(
-                                episode,
-                                cls.protocol,
-                            )
-                        ],
-                    }
-                    for episode in episodes
-                ),
-            )
-
-        write_jsonl(
-            cls.prepared / "controls" / "rule_use_subset.jsonl",
-            _build_rule_use_subset(
-                groups=cls.groups,
-                protocol=cls.protocol,
-                expected_count=int(
-                    cls.protocol["probes"]["rule_use_subset_episodes"]
-                ),
-            ),
-        )
-
-        perception_target = {
-            "agent": {"row": 1, "col": 1},
-            "red_switch": {"row": 2, "col": 2},
-            "blue_switch": {"row": 2, "col": 3},
-            "red_door": {"row": 3, "col": 2, "state": "closed"},
-            "blue_door": {"row": 3, "col": 3, "state": "open"},
-        }
-        cls.perception_labels = [
-            {
-                "fixture_id": f"fixture-{index:02d}",
-                "target": perception_target,
-                "image_integrity": {
-                    "png_sha256": "0" * 64,
-                    "pixel_sha256": "1" * 64,
-                },
-            }
-            for index in range(int(cls.protocol["gates"]["G3"]["fixtures"]))
-        ]
-        write_jsonl(
-            cls.prepared / "scorer_only" / "labels" / "perception.jsonl",
-            cls.perception_labels,
-        )
-        atomic_write_json(
-            cls.prepared / "audits" / "generation_report.json",
-            cls.generation_report,
-        )
-        split_summary = {
-            split: {
-                "groups": len(
-                    {
-                        episode.scenario_group_id
-                        for episode in episodes_by_split[split]
-                    }
-                ),
-                "episodes": len(episodes_by_split[split]),
-                "rule_counts": {
-                    config_id: sum(
-                        episode.rule.config_id == config_id
-                        for episode in episodes_by_split[split]
-                    )
-                    for config_id in ("C0", "C1", "C2", "C3")
-                },
-            }
-            for split in SPLIT_ORDER
-        }
-        atomic_write_json(
-            cls.prepared / "manifests" / "dataset_manifest.json",
-            {
-                "schema_version": 1,
-                "dataset_id": "switchdoor-test-formal",
-                "semantic_sha256": "a" * 64,
-                "protocol_id": cls.protocol["protocol_id"],
-                "protocol_sha256": sha256_file(cls.protocol_path),
-                "renderer_sha256": "b" * 64,
-                "scientific_input_hashes": {},
-                "split_summary": split_summary,
-                "perception_fixtures": len(cls.perception_labels),
-                "final_run_order": {
-                    "seed": int(cls.protocol["data"]["seeds"]["run_order"]),
-                    "unit": "scenario_group_block",
-                    "within_group_policy": "deterministic_c0_c3_rotation",
-                    "episode_order_sha256": "c" * 64,
-                },
-                "public_normal_rgb_contains_labels": False,
-                "generation_audit": cls.generation_report,
-            },
-        )
-        prepared_tree_path = cls.prepared / "audits" / "prepared_tree_report.json"
-        atomic_write_json(
-            prepared_tree_path,
-            {
-                "status": "PASS",
-                "public_episode_counts": {
-                    split: len(episodes_by_split[split]) for split in SPLIT_ORDER
-                },
-                "artifact_count": 1,
-                "public_private_boundary": "PASS",
-                "probe_novelty": audit_on_disk_probe_novelty(
-                    cls.prepared,
-                    cls.protocol,
-                    require_formal_counts=True,
-                ),
-            },
-        )
-        artifact_manifest_path = (
-            cls.prepared / "manifests" / "artifact_manifest.json"
-        )
-        files = [
-            path
-            for path in cls.prepared.rglob("*")
-            if path.is_file() and path != artifact_manifest_path
-        ]
-        report = read_json(prepared_tree_path)
-        report["artifact_count"] = len(files)
-        atomic_write_json(prepared_tree_path, report)
-        inventory = {
-            path.relative_to(cls.prepared).as_posix(): sha256_file(path)
-            for path in sorted(files)
-        }
-        atomic_write_json(
-            artifact_manifest_path,
-            {"schema_version": 1, "files": inventory},
-        )
-
-    @classmethod
-    def _build_model_locks(cls) -> None:
+        cls.protocol = load_protocol()
+        cls.prepared = prepare_dataset(cls.root).prepared_root
         cls.model_locks = cls.root / "model_locks"
         cls.model_locks.mkdir()
         for index, filename in enumerate(
@@ -318,224 +126,408 @@ class GateValidationTests(unittest.TestCase):
                 cls.model_locks / filename,
                 {"schema_version": 1, "fixture": index},
             )
-
-    @classmethod
-    def _build_perfect_predictions(cls) -> None:
         cls.results = cls.root / "results"
         cls.results.mkdir()
-        max_new_tokens = int(cls.protocol["decoding"]["max_new_tokens"])
-        cls.g3_predictions = cls.results / "g3.jsonl"
-        write_jsonl(
-            cls.g3_predictions,
-            (
-                _prediction_row(
-                    identifier=str(label["fixture_id"]),
-                    id_field="fixture_id",
-                    condition="perception_calibration",
-                    raw_text=json.dumps(
-                        label["target"],
-                        ensure_ascii=False,
-                        sort_keys=True,
-                        separators=(",", ":"),
-                    ),
-                    max_new_tokens=max_new_tokens,
-                )
-                for label in cls.perception_labels
-            ),
+        cls._write_perfect_predictions()
+        cls.base_attestation = build_gate_attestation(
+            protocol=cls.protocol,
+            prepared_root=cls.prepared,
+            model_lock_dir=cls.model_locks,
+            g3_predictions_path=cls.g3_predictions,
+            g3t_predictions_path=cls.g3t_predictions,
+            g4_calibration_predictions_path=cls.g4_calibration_predictions,
+            g4_dev_predictions_path=cls.g4_dev_predictions,
+            allow_test_backend=True,
         )
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.temporary.cleanup()
+
+    @classmethod
+    def _write_perfect_predictions(cls) -> None:
+        perception_labels = read_jsonl(
+            cls.prepared / "scorer_only" / "labels" / "perception.jsonl"
+        )
+        perception_responses = {
+            f"perception_calibration.frozen.{row['fixture_id']}": (
+                canonical_perception_completion(row["target"])
+            )
+            for row in perception_labels
+        }
+        cls.g3_predictions = cls.results / "g3.jsonl"
+        evaluate_perception_manifest(
+            backend=MockBackend(perception_responses),
+            protocol=cls.protocol,
+            manifest_path=(
+                cls.prepared / "public" / "manifests" / "perception.jsonl"
+            ),
+            public_root=cls.prepared / "public",
+            prompt_path=(
+                cls.prepared
+                / "locks"
+                / str(cls.protocol["prompts"]["perception"])
+            ),
+            output_path=cls.g3_predictions,
+        )
+
+        temporal_labels = read_jsonl(
+            cls.prepared / "scorer_only" / "labels" / "temporal.jsonl"
+        )
+        temporal_responses = {
+            f"temporal_calibration.frozen.{row['fixture_id']}": (
+                canonical_temporal_completion(row["target"])
+            )
+            for row in temporal_labels
+        }
+        cls.g3t_predictions = cls.results / "g3t.jsonl"
+        evaluate_temporal_manifest(
+            backend=MockBackend(temporal_responses),
+            protocol=cls.protocol,
+            manifest_path=(
+                cls.prepared / "public" / "manifests" / "temporal.jsonl"
+            ),
+            public_root=cls.prepared / "public",
+            prompt_path=(
+                cls.prepared
+                / "locks"
+                / str(cls.protocol["prompts"]["temporal"])
+            ),
+            output_path=cls.g3t_predictions,
+        )
+
         cls.g4_calibration_predictions = cls.results / "g4_calibration.jsonl"
         cls.g4_dev_predictions = cls.results / "g4_dev.jsonl"
-        for split, path in (
+        for split, output in (
             ("calibration", cls.g4_calibration_predictions),
             ("dev", cls.g4_dev_predictions),
         ):
             labels = read_jsonl(
                 cls.prepared / "scorer_only" / "labels" / f"{split}.jsonl"
             )
-            write_jsonl(
-                path,
-                (
-                    _prediction_row(
-                        identifier=str(label["episode_id"]),
-                        id_field="episode_id",
-                        condition="oracle_symbolic",
-                        raw_text=json.dumps(
-                            label["target"],
-                            ensure_ascii=False,
-                            sort_keys=True,
-                            separators=(",", ":"),
-                        ),
-                        max_new_tokens=max_new_tokens,
+            responses = {
+                f"oracle_symbolic.thinking_on.frozen.{row['episode_id']}": (
+                    canonical_rule_completion(
+                        rule_from_mapping(row["target"])
                     )
-                    for label in labels
+                )
+                for row in labels
+            }
+            evaluate_oracle_manifest(
+                backend=MockBackend(responses),
+                protocol=cls.protocol,
+                manifest_path=(
+                    cls.prepared / "controls" / "oracle" / f"{split}.jsonl"
                 ),
+                prompt_path=(
+                    cls.prepared
+                    / "locks"
+                    / str(cls.protocol["prompts"]["rule_oracle"])
+                ),
+                output_path=output,
+                thinking_mode="on",
             )
 
-    def _write_attestation(
-        self,
-        value: dict[str, object],
-        *,
-        name: str,
-    ) -> Path:
-        path = self.root / f"{name}.json"
+    def _write_attestation(self, value: object, name: str) -> Path:
+        path = self.root / name
         atomic_write_json(path, value)
         self.addCleanup(path.unlink, missing_ok=True)
         return path
 
-    @staticmethod
-    def _evidence(path: Path) -> dict[str, str]:
-        return {"path": str(path.resolve()), "sha256": sha256_file(path)}
-
-    def test_writer_and_validator_roundtrip_perfect_predictions(self) -> None:
-        output = self.root / "writer-roundtrip.json"
-        self.addCleanup(output.unlink, missing_ok=True)
-        result = write_gate_attestation(
-            output_path=output,
+    def test_complete_v2_attestation_roundtrip(self) -> None:
+        path = self._write_attestation(
+            self.base_attestation,
+            "complete-v2-attestation.json",
+        )
+        result = validate_and_recompute_gates(
             protocol=self.protocol,
             prepared_root=self.prepared,
-            model_lock_dir=self.model_locks,
-            g3_predictions_path=self.g3_predictions,
-            g4_calibration_predictions_path=self.g4_calibration_predictions,
-            g4_dev_predictions_path=self.g4_dev_predictions,
+            attestation_path=path,
+            allow_test_backend=True,
         )
         self.assertEqual(result.recomputed_report["status"], "PASS")
-        self.assertEqual(result.recomputed_report["G3"]["denominator"], 32)
+        self.assertEqual(result.recomputed_report["G1"]["visibly_unique"], 464)
+        self.assertEqual(result.recomputed_report["G3"]["exact_count"], 32)
+        self.assertEqual(result.recomputed_report["G3T"]["exact_count"], 16)
         self.assertEqual(
             result.recomputed_report["G4"]["calibration"]["exact_count"],
             16,
         )
         self.assertEqual(result.recomputed_report["G4"]["dev"]["exact_count"], 64)
-        written = read_json(output)
-        self.assertEqual(written["gates"]["G0"]["status"], "PASS")
-        self.assertEqual(written["gates"]["G3"]["field_correct"]["agent_pos"], 32)
 
-    def test_forged_self_reported_counts_are_rejected(self) -> None:
-        forged = copy.deepcopy(self.base_attestation)
-        forged["gates"]["G1"]["denominator"] = 1
-        path = self._write_attestation(forged, name="forged-g1-count")
-        with self.assertRaisesRegex(ValueError, "G1 self-reported"):
-            validate_and_recompute_gates(
+    def test_standalone_freeze_validator_accepts_v2_and_recomputes(self) -> None:
+        path = self._write_attestation(
+            self.base_attestation,
+            "standalone-freeze-v2-attestation.json",
+        )
+        evidence = _validate_gate_attestation(
+            path=path,
+            protocol=self.protocol,
+            protocol_path=(
+                Path(__file__).resolve().parents[1]
+                / "config"
+                / "protocol.json"
+            ),
+            prepared=self.prepared,
+            model_lock_dir=self.model_locks,
+            allow_test_backend=True,
+        )
+        self.assertIn("g3_predictions", evidence)
+        self.assertIn("g3t_predictions", evidence)
+
+    def test_post_attestation_raw_prediction_tampering_is_rejected(self) -> None:
+        path = self._write_attestation(
+            self.base_attestation,
+            "post-attestation-tamper.json",
+        )
+        original = self.g3_predictions.read_bytes()
+        try:
+            self.g3_predictions.write_bytes(original + b"\\n")
+            with self.assertRaisesRegex(ValueError, "evidence hash mismatch"):
+                validate_and_recompute_gates(
+                    protocol=self.protocol,
+                    prepared_root=self.prepared,
+                    attestation_path=path,
+                    allow_test_backend=True,
+                )
+        finally:
+            self.g3_predictions.write_bytes(original)
+
+    def test_request_self_hash_cannot_hide_prompt_or_image_tampering(self) -> None:
+        rows = read_jsonl(self.g3_predictions)
+        rows[0]["request"]["messages"][0]["content"][0]["text"] = "tampered"
+        rows[0]["request_sha256"] = hashlib.sha256(
+            json.dumps(
+                rows[0]["request"],
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        expected = _expected_perception_requests(
+            prepared=self.prepared,
+            protocol=self.protocol,
+        )
+        with self.assertRaisesRegex(ValueError, "independently reconstructed"):
+            _validate_prediction_rows(
+                rows,
+                id_field="fixture_id",
+                expected_condition="perception_calibration",
+                expected_seed=None,
+                expected_thinking_mode="off",
+                expected_requests=expected,
                 protocol=self.protocol,
-                prepared_root=self.prepared,
-                attestation_path=path,
+                label="G3",
+                allow_test_backend=True,
             )
 
+    def test_request_candidate_set_is_frozen_not_self_attested(self) -> None:
+        rows = read_jsonl(self.g3t_predictions)
+        rows[0]["request"]["allowed_completions"] = [
+            rows[0]["raw_text"]
+        ]
+        rows[0]["request_sha256"] = hashlib.sha256(
+            json.dumps(
+                rows[0]["request"],
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        expected = _expected_temporal_requests(
+            prepared=self.prepared,
+            protocol=self.protocol,
+        )
+        with self.assertRaisesRegex(ValueError, "independently reconstructed"):
+            _validate_prediction_rows(
+                rows,
+                id_field="fixture_id",
+                expected_condition="temporal_calibration",
+                expected_seed=None,
+                expected_thinking_mode="off",
+                expected_requests=expected,
+                protocol=self.protocol,
+                label="G3T",
+                allow_test_backend=True,
+            )
+
+    def test_g3_joint_exact_gate_cannot_be_replaced_by_marginals(self) -> None:
+        rows = read_jsonl(self.g3_predictions)
+        # Three disjoint errors leave every field at 31/32, but exact is 29/32.
+        # A fourth disjoint error leaves field marginals >=30 while exact 28,
+        # which must fail the frozen joint threshold.
+        fields = ("agent_on_switch", "red_door", "blue_door", "agent_on_switch")
+        for index, field in enumerate(fields):
+            parsed = json.loads(rows[index]["raw_text"])
+            if field == "agent_on_switch":
+                parsed[field] = "blue" if parsed[field] == "red" else "red"
+            else:
+                parsed[field] = "open" if parsed[field] == "closed" else "closed"
+            rows[index]["raw_text"] = _compact(parsed)
+            rows[index]["completion_sha256"] = hashlib.sha256(
+                rows[index]["raw_text"].encode("utf-8")
+            ).hexdigest()
+        path = self.results / "g3-marginals-only.jsonl"
+        write_jsonl(path, rows)
+        self.addCleanup(path.unlink, missing_ok=True)
+        with self.assertRaisesRegex(ValueError, "frozen threshold"):
+            _recompute_g3(
+                protocol=self.protocol,
+                prepared=self.prepared,
+                predictions_path=path,
+                allow_test_backend=True,
+            )
+
+    def test_g3t_joint_exact_gate_cannot_be_replaced_by_marginals(self) -> None:
+        rows = read_jsonl(self.g3t_predictions)
+        fields = ("agent_moved", "red_door_change", "blue_door_change")
+        alternatives = {
+            "red_door_change": {
+                "closed_to_open": "no_change",
+                "open_to_closed": "no_change",
+                "no_change": "closed_to_open",
+            },
+            "blue_door_change": {
+                "closed_to_open": "no_change",
+                "open_to_closed": "no_change",
+                "no_change": "closed_to_open",
+            },
+        }
+        for index, field in enumerate(fields):
+            parsed = json.loads(rows[index]["raw_text"])
+            transition = parsed["transitions"][0]
+            if field == "agent_moved":
+                transition[field] = not transition[field]
+            else:
+                transition[field] = alternatives[field][transition[field]]
+            rows[index]["raw_text"] = canonical_temporal_completion(parsed)
+            rows[index]["completion_sha256"] = hashlib.sha256(
+                rows[index]["raw_text"].encode("utf-8")
+            ).hexdigest()
+        path = self.results / "g3t-marginals-only.jsonl"
+        write_jsonl(path, rows)
+        self.addCleanup(path.unlink, missing_ok=True)
+        with self.assertRaisesRegex(ValueError, "frozen threshold"):
+            _recompute_g3t(
+                protocol=self.protocol,
+                prepared=self.prepared,
+                predictions_path=path,
+                allow_test_backend=True,
+            )
+
+    def test_g4_thinking_output_failure_is_scoreable_invalid(self) -> None:
+        rows = read_jsonl(self.g4_calibration_predictions)
+        rows[0] = _as_formal_thinking_failure(rows[0], self.protocol)
+        path = self.results / "g4-one-scoreable-thinking-failure.jsonl"
+        write_jsonl(path, rows)
+        self.addCleanup(path.unlink, missing_ok=True)
+
+        report = _recompute_g4_split(
+            protocol=self.protocol,
+            prepared=self.prepared,
+            split="calibration",
+            total_key="calibration_total",
+            minimum_key="calibration_min_exact",
+            predictions_path=path,
+            probe_evaluator=None,
+            allow_test_backend=True,
+        )
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["denominator"], 16)
+        self.assertEqual(report["parse_count"], 15)
+        self.assertEqual(report["exact_count"], 15)
+
+    def test_tampered_g4_thinking_failure_metadata_is_rejected(self) -> None:
+        base_rows = read_jsonl(self.g4_calibration_predictions)
+        base_rows[0] = _as_formal_thinking_failure(
+            base_rows[0],
+            self.protocol,
+        )
+        reasoning_ids = base_rows[0]["generation"]["metadata"][
+            "model_output_failure"
+        ]["reasoning_token_ids"]
+        same_length_tampered_ids = list(reasoning_ids)
+        same_length_tampered_ids[0] += 1
+        mutations = {
+            "ordinary-backend-error": (
+                ("kind",),
+                "backend_error",
+            ),
+            "unknown-reason": (
+                ("reason",),
+                "cuda_error",
+            ),
+            "retry": (
+                ("retry_count",),
+                1,
+            ),
+            "wrong-thinking-mode": (
+                ("thinking_mode",),
+                "off",
+            ),
+            "reasoning-hash": (
+                ("reasoning_sha256",),
+                "0" * 64,
+            ),
+            "token-count": (
+                ("reasoning_tokens_generated",),
+                1,
+            ),
+            "same-length-token-id": (
+                ("reasoning_token_ids",),
+                same_length_tampered_ids,
+            ),
+        }
+        for name, (path_parts, replacement) in mutations.items():
+            with self.subTest(name=name):
+                rows = copy.deepcopy(base_rows)
+                failure = rows[0]["generation"]["metadata"][
+                    "model_output_failure"
+                ]
+                cursor = failure
+                for part in path_parts[:-1]:
+                    cursor = cursor[part]
+                cursor[path_parts[-1]] = replacement
+                path = self.results / f"g4-tampered-failure-{name}.jsonl"
+                write_jsonl(path, rows)
+                self.addCleanup(path.unlink, missing_ok=True)
+                with self.assertRaises(ValueError):
+                    _recompute_g4_split(
+                        protocol=self.protocol,
+                        prepared=self.prepared,
+                        split="calibration",
+                        total_key="calibration_total",
+                        minimum_key="calibration_min_exact",
+                        predictions_path=path,
+                        probe_evaluator=None,
+                        allow_test_backend=True,
+                    )
+
+    def test_forged_attestation_count_is_not_trusted(self) -> None:
         forged = copy.deepcopy(self.base_attestation)
         forged["gates"]["G3"]["denominator"] = 31
-        path = self._write_attestation(forged, name="forged-g3-count")
+        path = self._write_attestation(forged, "forged-count.json")
         with self.assertRaisesRegex(ValueError, "G3 self-reported"):
             validate_and_recompute_gates(
                 protocol=self.protocol,
                 prepared_root=self.prepared,
                 attestation_path=path,
+                allow_test_backend=True,
             )
 
-    def test_forged_pass_with_bad_predictions_is_rejected(self) -> None:
-        rows = read_jsonl(self.g3_predictions)
-        for row in rows:
-            row["raw_text"] = "{}"
-            row["completion_sha256"] = hashlib.sha256(b"{}").hexdigest()
-        bad_path = self.results / "g3-bad-content.jsonl"
-        write_jsonl(bad_path, rows)
-        self.addCleanup(bad_path.unlink, missing_ok=True)
+    def test_prediction_evidence_outer_hash_is_checked(self) -> None:
         forged = copy.deepcopy(self.base_attestation)
-        forged["gates"]["G3"]["predictions"] = self._evidence(bad_path)
-        path = self._write_attestation(forged, name="forged-g3-pass")
-        with self.assertRaisesRegex(ValueError, "G3 did not pass"):
-            validate_and_recompute_gates(
-                protocol=self.protocol,
-                prepared_root=self.prepared,
-                attestation_path=path,
-            )
-
-    def test_prediction_tamper_condition_seed_extra_and_duplicate_are_rejected(
-        self,
-    ) -> None:
-        mutations = []
-
-        wrong_condition = read_jsonl(self.g4_calibration_predictions)
-        wrong_condition[0]["condition"] = "normal_rgb"
-        mutations.append(("wrong-condition", wrong_condition, "condition differs"))
-
-        wrong_seed = read_jsonl(self.g4_calibration_predictions)
-        wrong_seed[0]["seed"] = 7
-        mutations.append(("wrong-seed", wrong_seed, "seed differs"))
-
-        extra_field = read_jsonl(self.g4_calibration_predictions)
-        extra_field[0]["claimed_exact"] = True
-        mutations.append(("extra-field", extra_field, "schema differs"))
-
-        duplicated = read_jsonl(self.g4_calibration_predictions)
-        duplicated.append(copy.deepcopy(duplicated[0]))
-        mutations.append(("duplicate", duplicated, "duplicate G4 calibration"))
-
-        bad_completion_hash = read_jsonl(self.g4_calibration_predictions)
-        bad_completion_hash[0]["raw_text"] = "{}"
-        mutations.append(
-            ("completion-tamper", bad_completion_hash, "completion hash mismatch")
-        )
-
-        for name, rows, message in mutations:
-            with self.subTest(name=name):
-                prediction_path = self.results / f"{name}.jsonl"
-                write_jsonl(prediction_path, rows)
-                self.addCleanup(prediction_path.unlink, missing_ok=True)
-                forged = copy.deepcopy(self.base_attestation)
-                forged["gates"]["G4"]["calibration"]["predictions"] = self._evidence(
-                    prediction_path
-                )
-                attestation_path = self._write_attestation(
-                    forged,
-                    name=f"attestation-{name}",
-                )
-                with self.assertRaisesRegex(ValueError, message):
-                    validate_and_recompute_gates(
-                        protocol=self.protocol,
-                        prepared_root=self.prepared,
-                        attestation_path=attestation_path,
-                    )
-
-    def test_prediction_file_hash_tamper_is_rejected_before_scoring(self) -> None:
-        copied = self.results / "outer-hash-tamper.jsonl"
-        shutil.copyfile(self.g3_predictions, copied)
-        self.addCleanup(copied.unlink, missing_ok=True)
-        forged = copy.deepcopy(self.base_attestation)
-        forged["gates"]["G3"]["predictions"] = self._evidence(copied)
-        copied.write_text(copied.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-        path = self._write_attestation(forged, name="outer-hash-attestation")
+        evidence = forged["gates"]["G3"]["predictions"]
+        self.assertEqual(evidence["sha256"], sha256_file(self.g3_predictions))
+        evidence["sha256"] = "0" * 64
+        path = self._write_attestation(forged, "forged-outer-hash.json")
         with self.assertRaisesRegex(ValueError, "evidence hash mismatch"):
             validate_and_recompute_gates(
                 protocol=self.protocol,
                 prepared_root=self.prepared,
                 attestation_path=path,
+                allow_test_backend=True,
             )
-
-    def test_g0_g1_g2_evidence_paths_cannot_be_substituted(self) -> None:
-        substitutions = (
-            ("G0", self.prepared / "audits" / "generation_report.json"),
-            ("G1", self.prepared / "audits" / "generation_report.json"),
-            ("G2", self.prepared / "audits" / "prepared_tree_report.json"),
-        )
-        for gate, source in substitutions:
-            with self.subTest(gate=gate):
-                copied = self.root / f"copied-{gate}.json"
-                shutil.copyfile(source, copied)
-                self.addCleanup(copied.unlink, missing_ok=True)
-                forged = copy.deepcopy(self.base_attestation)
-                forged["gates"][gate]["evidence"] = self._evidence(copied)
-                path = self._write_attestation(
-                    forged,
-                    name=f"substituted-{gate}",
-                )
-                with self.assertRaisesRegex(
-                    ValueError,
-                    "not the frozen prepared-tree path",
-                ):
-                    validate_and_recompute_gates(
-                        protocol=self.protocol,
-                        prepared_root=self.prepared,
-                        attestation_path=path,
-                    )
 
 
 if __name__ == "__main__":

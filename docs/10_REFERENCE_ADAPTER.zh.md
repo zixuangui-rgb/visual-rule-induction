@@ -31,15 +31,15 @@ fail closed。进入 allocation 后仍保留 `kind=slurm`，不能为了通过�
 |---|---|
 | `STATIC_CHECKS` | `compileall`、完整 `unittest`、所有 shell 语法检查 |
 | `SERVER_PREFLIGHT` | 依赖、CUDA、BF16、GPU、路径、磁盘和离线策略原始报告；另生成供正式阶段复核的稳定环境锁 |
-| `MODEL_COMPATIBILITY` | 先复核 preflight environment lock；建立精确模型资产、Processor 接口和 LoRA target 锁；用协议上限的 9 帧/8 动作执行 BF16 generation，并核对 `image_grid_thw` 确实对应全部 9 帧；独立子解释器中做一次性、无 optimizer 的 LoRA 注入检查，子进程退出后重哈希模型资产才继续 |
+| `MODEL_COMPATIBILITY` | 先复核 preflight environment lock；建立精确模型资产、Processor 接口和 LoRA target 锁；用协议上限的 9 帧/8 动作执行 BF16 generation，并核对 `image_grid_thw` 确实对应全部 9 帧；分别 smoke hard-switch off 与 thinking闭合后有限答案；独立子解释器中做一次性、无 optimizer 的 LoRA 注入检查，子进程退出后重哈希模型资产才继续 |
 | `PREPARE_DATA` | 生成完整 116 group / 464 episode / 32 fixture 数据，或严格复核并复用唯一相同 release |
 | `G0_G2` | 重新审计执行器、可辨识性、split、泄漏和 prepared tree |
-| `G3_G4` | 再复核 environment lock 和模型资产；真实 Qwen perception 与 Oracle 调用；在评分前证明 backend 是协议指定 model id/revision、无 adapter、无可训练参数和 LoRA tensor 的干净 Hugging Face base，再由冻结 scorer 生成 attestation |
+| `G3_G4` | 再复核 environment lock 和模型资产；thinking-off G3/G3T 与 thinking-on G4；在评分前证明 backend 是协议指定 model id/revision、无 adapter、无可训练参数和 LoRA tensor 的干净 Hugging Face base，再由冻结 scorer 生成 attestation |
 | `FREEZE_RELEASE` | freeze 前第三次复核 environment lock 和模型资产，再绑定实际 checkout 的全部执行源码、显式声明的 adapter/helper、稳定环境锁、compatibility report、准备阶段 receipt 路径与 hash、仓内 provenance 决策记录、gate evidence、prepared tree、模型/Processor/target locks |
-| `STAGE_A_FROZEN` | 干净 base、六条件、private probes、rule-use 原始输出与评分 |
-| `G5` | 固定 4 个完整 group、16 条、最多 200 step；重新计算训练顺序、optimizer、每个 checkpoint 的 training state 和完整评估日程，再做内存与干净重载双重验证 |
-| `STAGE_B_LORA` | 三个 seed 各自从干净 base 训练；逐 seed 重新计算数据顺序、optimizer、每 20 step 的 64 条 dev 评估、checkpoint state 和 selector，再签名唯一选中 adapter |
-| `FINAL_EVALUATION` | 三 seed 六条件、private probes、rule-use、组级 bootstrap 与预注册决策 |
+| `STAGE_A_FROZEN` | 干净 base、thinking-off/on 双六条件与 private probes；frozen-off rule-use 原始输出与评分 |
+| `G5` | non-thinking 固定 4 个完整 group、16 条、最多 200 step；重新计算训练顺序、optimizer、每个 checkpoint 的 training state 和完整评估日程，再做内存与干净重载双重验证 |
+| `STAGE_B_LORA` | 三个 seed 各自从干净 base 进行 non-thinking 训练/dev；逐 seed重新计算数据顺序、optimizer、checkpoint state 和 selector |
+| `FINAL_EVALUATION` | 三 seed non-thinking 六条件、private probes、rule-use、相对 frozen-off 的组级 bootstrap 与决策 |
 | `REPORT` | 从 release 内的 preparation-phase binding 定位准备阶段，复核其全部 receipts 以及 `FREEZE_RELEASE` receipt 对当前 release lock 的绑定，再合并 preparation/formal 证据并生成 JSON 与中文 Markdown 报告 |
 
 这些能力不等于已经在本机运行真实 Qwen。本仓库没有替服务器选择 CUDA wheel，
@@ -58,8 +58,11 @@ receipt 之前禁止额外运行任何 LoRA optimizer benchmark；训练计时 `
 
 先查看当前 CLI 帮助，因为命令行是唯一执行合同：
 
+以下命令假定已按 runbook 设置
+`export PYTHON_BIN=/absolute/path/to/server/python`：
+
 ```bash
-python -m switchdoor_mvp run-phase --help
+"$PYTHON_BIN" -m switchdoor_mvp run-phase --help
 ```
 
 在服务器配置完成后，准备阶段的 adapter 参数为：
@@ -90,7 +93,7 @@ formal 两次命令中都为每个文件重复传入：
 
 ```bash
 # 1. preparation：运行到 FREEZE_RELEASE
-python -m switchdoor_mvp \
+"$PYTHON_BIN" -m switchdoor_mvp \
   --protocol config/protocol.json \
   --server config/server.local.json \
   run-phase \
@@ -100,7 +103,7 @@ python -m switchdoor_mvp \
 
 # 2. 从 preparation 输出中取得唯一 release_lock.json
 # 3. formal：从 STAGE_A 运行到 REPORT
-python -m switchdoor_mvp \
+"$PYTHON_BIN" -m switchdoor_mvp \
   --protocol config/protocol.json \
   --server config/server.local.json \
   run-phase \
@@ -137,7 +140,7 @@ fail closed。
 
 `RuntimeHooks` 是为了测试和服务器兼容层而存在。默认 `DefaultRuntime` 执行
 真实 Hugging Face/PyTorch 流程。测试可以注入 fake backend，以证明数据选择、
-G3/G4 scorer、Stage A/G5/Stage B/final/report 与全部 receipt/state 交接，
+G3/G3T/G4 scorer、Stage A/G5/Stage B/final/report 与全部 receipt/state 交接，
 而不加载 Qwen。Fake runtime 只能证明函数签名和科学路由闭合，不能替代目标
 服务器上的模型资产、Processor、CUDA、BF16、generation 和训练 gates。任何
 注入 fake `RuntimeHooks` 的 release 都会写入 `test_only/runtime_marker.json`；

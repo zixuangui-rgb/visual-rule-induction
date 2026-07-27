@@ -1,11 +1,11 @@
 You are observing a deterministic 7x7 Switch-Door grid world.
 
-The images are shown in chronological order and are interleaved with the actions
-that transform one frame into the next. Rows increase from top to bottom and
-columns increase from left to right. A red circular floor button is the red
-switch; a blue circular floor button is the blue switch. A solid colored door
-tile is closed. A door with a colored frame and clear center is open. The yellow
-diamond is the agent.
+The images are shown in chronological order. Each Action i transforms Frame i
+into Frame i+1. A red circular floor button is the red switch; a blue circular
+floor button is the blue switch. The yellow diamond is the agent. When the agent
+stands on a switch, a thick red or blue halo keeps that switch's color visible.
+A solid colored door tile is closed. A door with a colored frame and clear
+center is open.
 
 The program structure is known, but two parameters are hidden:
 
@@ -19,5 +19,8 @@ INTERACT affects only the switch under the agent. Movement blocked by a wall or
 closed door is a no-op.
 
 Infer the unique hidden configuration from the full history. Return exactly one
-JSON object with exactly these two keys and no explanation:
-{"switch_mapping":"same_color|cross_color","door_response":"open_only|toggle"}
+of the following four JSON objects and no explanation:
+{"switch_mapping":"same_color","door_response":"open_only"}
+{"switch_mapping":"same_color","door_response":"toggle"}
+{"switch_mapping":"cross_color","door_response":"open_only"}
+{"switch_mapping":"cross_color","door_response":"toggle"}

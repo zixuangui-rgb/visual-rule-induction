@@ -154,6 +154,27 @@ def reachable_when_doors_open(spec: WorldSpec) -> bool:
     return False
 
 
+def reachable_states(
+    spec: WorldSpec,
+    rule: RuleConfig,
+) -> frozenset[WorldState]:
+    """Enumerate the exact finite state space reachable from the canonical start."""
+
+    start = initial_state(spec)
+    frontier = [start]
+    seen = {start}
+    actions = tuple(Action)
+    while frontier:
+        current = frontier.pop()
+        for action in actions:
+            candidate = step(spec, current, action, rule)
+            if candidate in seen:
+                continue
+            seen.add(candidate)
+            frontier.append(candidate)
+    return frozenset(seen)
+
+
 def rule_behavior_signature(
     spec: WorldSpec,
     rule: RuleConfig,
