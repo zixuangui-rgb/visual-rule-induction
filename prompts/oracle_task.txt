@@ -1,0 +1,3 @@
+Observation format: the following history is represented as lossless symbolic
+states and actions instead of RGB frames. It contains the same task information
+and uses the same rule semantics and output contract as the RGB condition.

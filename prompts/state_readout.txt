@@ -1,0 +1,10 @@
+Read only the current visible state in this single 7x7 Switch-Door image.
+
+Report independently:
+1. whether the yellow agent is on the red switch, blue switch, or neither;
+2. whether the red door is open or closed;
+3. whether the blue door is open or closed.
+
+Return exactly one JSON object and no explanation. It must contain exactly the
+keys agent_on_switch, red_door, and blue_door. The first value must be red,
+blue, or none; each door value must be open or closed.

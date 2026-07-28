@@ -1,0 +1,18 @@
+The input is an ordered history from one deterministic 7x7 Switch-Door world.
+Each Action k occurs after Frame k-1 and produces Frame k.
+
+INTERACT affects only the switch under the agent. A movement into a wall,
+closed door, or boundary is a no-op.
+
+Exactly one hidden rule remains fixed throughout the history:
+- switch_mapping is same_color if a switch controls the same-colored door, or
+  cross_color if it controls the other-colored door.
+- door_response is open_only if interacting can open its controlled door but
+  never closes it, or toggle if every interaction flips that door.
+
+Infer both fields from the state changes and their aligned actions. The final
+frame alone is deliberately insufficient.
+
+Return exactly one JSON object and no explanation. It must contain exactly the
+keys switch_mapping and door_response. Allowed values are listed above. Do not
+write a configuration ID such as C0 and do not combine alternatives.

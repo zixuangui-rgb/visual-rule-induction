@@ -1,0 +1,6 @@
+Apply these frozen visual definitions independently to every frame.
+
+A red circular floor button is the red switch; a blue circular floor button is
+the blue switch. The yellow diamond is the agent. The switch below the agent
+remains visible as a thick colored halo. A solid colored door tile is closed; a
+colored frame with a clear center is open.

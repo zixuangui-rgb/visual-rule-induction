@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "visual-rule-baseline"
+version = "0.1.0"
+description = "Qwen3.5-9B Switch-Door dynamic visual rule induction baseline"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+image = ["Pillow>=10"]
+model = [
+  "accelerate>=1.2",
+  "datasets>=3.2",
+  "Pillow>=10",
+  "peft>=0.14",
+  "torch>=2.5",
+  "transformers>=4.57",
+  "trl>=0.24",
+]
+test = ["pytest>=8"]
+
+[project.scripts]
+visual-rule-baseline = "visual_rule_baseline.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

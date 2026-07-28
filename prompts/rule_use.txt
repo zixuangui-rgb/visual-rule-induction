@@ -1,0 +1,7 @@
+Apply the supplied Switch-Door rule to exactly one symbolic state and action.
+INTERACT affects only the switch under the agent; movement into a wall, closed
+door, or boundary is a no-op.
+
+Return exactly one JSON object and no explanation with keys agent, red_door,
+blue_door, and terminated. agent must contain integer row and col. Door values
+must be open or closed. terminated must be true or false.

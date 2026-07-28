@@ -1,0 +1,445 @@
+{
+  "schema_version": 1,
+  "protocol_id": "qwen35-9b-switchdoor-dynamic-rule-lora-baseline-v1",
+  "status": "APPROVED_IMPLEMENTATION_NOT_RUN",
+  "research_question": "Under the preselected r896__salient__operational visual interface, can Qwen3.5-9B infer a two-field executable Switch-Door rule from ordered RGB state-action history, and does language-backbone-only LoRA improve held-out rule induction over the matched frozen thinking-off baseline?",
+  "scope": {
+    "included": [
+      "native RGB multi-frame histories",
+      "ordered discrete actions",
+      "fixed two-field rule JSON",
+      "frozen-model bare evaluation",
+      "language-backbone-only LoRA",
+      "IID and preregistered OOD evaluation",
+      "causal and shortcut controls",
+      "fixed-executor and rule-use diagnostics"
+    ],
+    "excluded": [
+      "JEPA or another learned visual encoder",
+      "vision encoder or connector training",
+      "open-ended code generation",
+      "next-state auxiliary training",
+      "EM or self-training",
+      "online ARC-AGI-3 interaction",
+      "claims of general game understanding"
+    ]
+  },
+  "model": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "precision": "bfloat16",
+    "quantization": "none",
+    "trust_remote_code": false,
+    "fallback_model_allowed": false
+  },
+  "visual_profile_selection": {
+    "source_protocol_id": "qwen35-9b-switchdoor-state-perception-factorial-v1",
+    "policy": "Freeze the upstream experiment owner's reported winner before any dynamic data generation, training, or evaluation; do not reselect the visual interface within this protocol.",
+    "baseline_condition_id": "r448__legacy__legacy",
+    "source_protocol_lock_sha256": "2e5da9a46c7433da05de41f3e95c250ac8ec01b604abf9113ba0cc31c5460a0c",
+    "source_scientific_input_hashes": {
+      "config/protocol.json": "59e443a7c14226c72e09cd6a0ff0d693c14a0305b8254ade7f6898d297e7b2b6",
+      "config/renderers.json": "c66127c5d2ff0d3a6b46166e2403a49d7f5937ad60cbab7f3b6ec38868391f3d",
+      "prompts/legacy.txt": "ef44ed938c96a4dfb5c51f43546eb36a76dce38e1226d198064801cba7d28c47",
+      "prompts/operational.txt": "7ed208bd20510e11a3dd2d4d34002ee58d4108754c5d6e9e8c7dc7ed22856cd7"
+    },
+    "source_prompt_utf8_bytes": {
+      "legacy": 875,
+      "operational": 1069
+    },
+    "migrated_visual_prompt_sha256": {
+      "legacy": "923d613ad27256e94e74febcb2fba2c0f3b56c80a716028de78d2b08201e05d5",
+      "operational": "0964a6d8387a5fcd5f7941b1d6617a4f048c027fc6d807392548f18676db45ad"
+    },
+    "allowed_condition_ids": [
+      "r448__legacy__legacy",
+      "r448__legacy__operational",
+      "r448__salient__legacy",
+      "r448__salient__operational",
+      "r896__legacy__legacy",
+      "r896__legacy__operational",
+      "r896__salient__legacy",
+      "r896__salient__operational"
+    ],
+    "selected_condition_id": "r896__salient__operational",
+    "selection_basis": "completed_upstream_result_reported_by_experiment_owner",
+    "reported_upstream_result": {
+      "condition_id": "r896__salient__operational",
+      "task": "static_single_frame_state_readout",
+      "metric": "full_exact",
+      "percent": 88.9,
+      "precision": "one_decimal_percentage_point",
+      "reported_as_best_among_compared_conditions": true,
+      "statistical_significance_claim": false,
+      "source_artifact_in_package": false,
+      "local_reverification_status": "not_recomputed_without_the_upstream_result_artifact"
+    },
+    "freeze_before_formal_data_generation": true,
+    "reselection_within_protocol_allowed": false
+  },
+  "task": {
+    "environment": "Switch-Door",
+    "grid_size": 7,
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "movement_semantics": "Moving into a wall, closed door, or boundary is a deterministic no-op.",
+    "interaction_semantics": "INTERACT affects only the switch under the agent; elsewhere it is a deterministic no-op.",
+    "initial_doors": {
+      "red": "closed",
+      "blue": "closed"
+    },
+    "rule_fields": {
+      "switch_mapping": [
+        "same_color",
+        "cross_color"
+      ],
+      "door_response": [
+        "open_only",
+        "toggle"
+      ]
+    },
+    "rule_configs": {
+      "C0": {
+        "switch_mapping": "same_color",
+        "door_response": "open_only"
+      },
+      "C1": {
+        "switch_mapping": "same_color",
+        "door_response": "toggle"
+      },
+      "C2": {
+        "switch_mapping": "cross_color",
+        "door_response": "open_only"
+      },
+      "C3": {
+        "switch_mapping": "cross_color",
+        "door_response": "toggle"
+      }
+    }
+  },
+  "data": {
+    "scenario_group_is_independent_unit": true,
+    "independence_cluster_key": "root_family_id",
+    "group_definition": "One nuisance shell crossed with C0, C1, C2, and C3; all derived controls, frames, and probes remain inside the same root_family_id.",
+    "episodes_per_group": 4,
+    "split_unit": "scenario_group",
+    "reject_whole_group_on_any_failure": true,
+    "exact_rule_balance_per_split": true,
+    "splits": {
+      "calibration": {
+        "groups": 64,
+        "episodes": 256,
+        "layout_family": "near",
+        "action_family": "core",
+        "role": "pipeline calibration only"
+      },
+      "train": {
+        "groups": 4096,
+        "episodes": 16384,
+        "layout_family": "near",
+        "action_family": "core",
+        "role": "LoRA fitting"
+      },
+      "dev": {
+        "groups": 256,
+        "episodes": 1024,
+        "layout_family": "near",
+        "action_family": "core",
+        "role": "recipe and epoch selection"
+      },
+      "final_iid": {
+        "groups": 256,
+        "episodes": 1024,
+        "layout_family": "near",
+        "action_family": "core",
+        "role": "locked IID evaluation"
+      },
+      "final_layout_ood": {
+        "groups": 256,
+        "episodes": 1024,
+        "layout_family": "far",
+        "action_family": "core",
+        "role": "locked layout-plus-path-length OOD evaluation; not a pure layout effect"
+      },
+      "final_action_ood": {
+        "groups": 256,
+        "episodes": 1024,
+        "layout_family": "near",
+        "action_family": "five",
+        "role": "locked action-pattern OOD evaluation"
+      },
+      "final_combined_ood": {
+        "groups": 512,
+        "episodes": 2048,
+        "layout_family": "far",
+        "action_family": "five",
+        "role": "locked primary evaluation"
+      }
+    },
+    "layout_families": {
+      "near": {
+        "switch_manhattan_distance": 1
+      },
+      "far": {
+        "switch_manhattan_distance": 2
+      }
+    },
+    "action_families": {
+      "core": [
+        [1, 3],
+        [3, 1],
+        [3, 3]
+      ],
+      "five": [
+        [1, 5],
+        [5, 1]
+      ]
+    },
+    "history_contract": {
+      "one_blocked_move_noop_at_each_switch": true,
+      "minimum_actions": 7,
+      "maximum_actions": 10,
+      "unique_symbolic_rule_required": true,
+      "unique_rendered_rule_required": true,
+      "mapping_and_response_witness_required": true,
+      "terminal_state_and_png_equal_across_rules": true,
+      "all_declared_frames_must_reach_processor": true
+    },
+    "cross_split_contract": {
+      "all_root_family_ids_disjoint": true,
+      "all_scenario_group_ids_disjoint": true,
+      "all_layout_hashes_disjoint": true,
+      "all_public_history_hashes_disjoint": true,
+      "final_splits_share_no_underlying_scenario": true
+    },
+    "static_retention": {
+      "layouts": 3,
+      "states_per_layout": 12,
+      "scenes": 36
+    },
+    "seeds": {
+      "calibration": 2026072811,
+      "train": 2026072812,
+      "dev": 2026072813,
+      "final_iid": 2026072814,
+      "final_layout_ood": 2026072815,
+      "final_action_ood": 2026072816,
+      "final_combined_ood": 2026072817,
+      "opaque_ids": 2026072818,
+      "controls": 2026072819,
+      "bootstrap": 2026072820
+    }
+  },
+  "prompt_and_output": {
+    "history_format": "Interleaved Frame 0, Action 1, Frame 1, ..., Action T, Frame T in chronological order.",
+    "model_visible_identifiers": false,
+    "prompt_bundle_sha256": "5db5e6e667f770332e36d3c8dd7c3e3897622e6104f69c725b75fd606353fb4e",
+    "target_schema": {
+      "switch_mapping": [
+        "same_color",
+        "cross_color"
+      ],
+      "door_response": [
+        "open_only",
+        "toggle"
+      ]
+    },
+    "strict_json": true,
+    "semantic_retry_count": 0
+  },
+  "bare_evaluation": {
+    "matched_primary": {
+      "thinking": false,
+      "do_sample": false,
+      "num_beams": 1,
+      "max_new_tokens": 64,
+      "seed": 2026072840
+    },
+    "native_thinking_reference": {
+      "thinking": true,
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 20,
+      "presence_penalty": 1.5,
+      "reasoning_token_budget": 2048,
+      "answer_token_budget": 64,
+      "budget_enforcement": "single_combined_max_new_tokens_2112",
+      "seeds": [
+        2026072841,
+        2026072842,
+        2026072843
+      ],
+      "interpretation": "A separately reported native operating-point reference, not a one-variable causal ablation against greedy thinking-off."
+    },
+    "fresh_context_per_episode": true,
+    "tools_allowed": false,
+    "test_time_retry": false
+  },
+  "lora": {
+    "training_task": "RGB history plus actions to canonical two-field rule JSON",
+    "loss_scope": "assistant_completion_tokens_only",
+    "thinking_during_training_and_evaluation": false,
+    "base_model_precision": "bfloat16",
+    "quantization": "none",
+    "trainable_scope": "LoRA parameters attached only to language-backbone linear modules",
+    "frozen_components": [
+      "vision_encoder",
+      "vision_connector",
+      "token_embeddings",
+      "lm_head",
+      "all_non_LoRA_parameters"
+    ],
+    "target_modules": {
+      "policy": "Discover exact language-backbone Linear module names from the pinned checkpoint, exclude every vision, connector, embedding, and output-head module, then record the resolved list.",
+      "hardcoded_names": false
+    },
+    "tuning_train_groups": 1024,
+    "tuning_seed": 2026072850,
+    "candidate_grid": {
+      "rank": [16, 32],
+      "learning_rate": [0.00005, 0.0001],
+      "alpha_multiplier": 2,
+      "dropout": 0.05,
+      "candidate_epochs": [1, 2, 3]
+    },
+    "schedule_horizon_epochs": 3,
+    "recipe_selection_order": [
+      "dev_rule_exact_desc",
+      "dev_worst_field_accuracy_desc",
+      "dev_parse_rate_desc",
+      "earlier_epoch",
+      "lower_rank",
+      "lower_learning_rate"
+    ],
+    "final_training_groups": 4096,
+    "final_training_seeds": [
+      2026072861,
+      2026072862,
+      2026072863
+    ],
+    "effective_batch_episodes": 64,
+    "optimizer": "adamw_torch",
+    "weight_decay": 0.01,
+    "betas": [0.9, 0.999],
+    "epsilon": 1e-08,
+    "scheduler": "cosine",
+    "warmup_ratio": 0.03,
+    "max_grad_norm": 1.0,
+    "packing": false,
+    "input_truncation_allowed": false,
+    "qlora_substitution_allowed": false
+  },
+  "diagnostics": {
+    "control_source_split": "final_combined_ood",
+    "control_groups": 64,
+    "control_conditions": [
+      "normal_rgb",
+      "oracle_symbolic",
+      "blank_image",
+      "final_frame_only",
+      "action_shuffle",
+      "cross_episode"
+    ],
+    "control_models": [
+      "bare_thinking_off",
+      "each_final_lora_seed"
+    ],
+    "cross_episode_scoring": [
+      "recipient_ground_truth_accuracy",
+      "donor_ground_truth_agreement"
+    ],
+    "control_contract": {
+      "all_controls_are_derived_from_the_same_root_family_as_normal": true,
+      "action_shuffle_is_diagnostic_only": true,
+      "action_shuffle_requires_nonidentity_and_at_least_two_changed_slots": true,
+      "cross_episode_requires_one_to_one_derangement": true,
+      "cross_episode_donor_rule_must_differ": true
+    },
+    "rule_use": {
+      "groups": 16,
+      "probes_per_episode": 2,
+      "contexts": [
+        "oracle_rule",
+        "predicted_rule",
+        "wrong_rule",
+        "no_rule"
+      ],
+      "trained_as_auxiliary_task": false
+    },
+    "static_retention_models": [
+      "bare_thinking_off",
+      "each_final_lora_seed"
+    ]
+  },
+  "analysis": {
+    "primary_endpoint": "rule_exact on final_combined_ood",
+    "primary_contrast": "mean of three matched thinking-off LoRA seeds minus frozen thinking-off",
+    "bootstrap_unit": "root_family_id",
+    "bootstrap_iterations": 10000,
+    "confidence_level": 0.95,
+    "invalid_or_missing_semantic_output": "incorrect_in_fixed_denominator",
+    "required_reporting": [
+      "parse_rate",
+      "rule_exact",
+      "switch_mapping_accuracy",
+      "door_response_accuracy",
+      "C0-C3-plus-invalid confusion matrix",
+      "prediction distribution",
+      "per-split results",
+      "per-LoRA-seed results",
+      "root-family paired bootstrap interval",
+      "private-executor functional exact",
+      "control gaps",
+      "cross-episode donor agreement",
+      "rule-use next-state accuracy",
+      "static-retention change"
+    ],
+    "interpretation_rule_not_execution_gate": {
+      "minimum_mean_primary_gain": 0.05,
+      "paired_interval_lower_bound_must_exceed": 0.0,
+      "minimum_positive_lora_seeds": 2,
+      "automatic_claim": "clear paired rule-exact improvement in this frozen synthetic panel",
+      "diagnostics_are_descriptive_not_binary_gates": true,
+      "automatic_causal_rule_use_claim_allowed": false
+    },
+    "performance_thresholds_stop_execution": false
+  },
+  "final_isolation": {
+    "all_manifests_frozen_before_training": true,
+    "final_labels_not_used_for_selection": true,
+    "all_registered_predictions_sealed_before_final_scoring": true,
+    "no_adaptation_between_final_splits": true,
+    "all_registered_lora_seeds_reported": true,
+    "thinking_reference_excluded_from_selection": true
+  },
+  "environment_adaptation": {
+    "server_agent_may_choose": [
+      "single or multi GPU execution",
+      "data tensor or pipeline parallelism",
+      "micro-batch and gradient accumulation implementation",
+      "attention backend",
+      "activation checkpointing",
+      "vision-feature caching if numerically equivalent",
+      "filesystem paths",
+      "container, scheduler, and launch commands",
+      "compatible library versions and model loading API"
+    ],
+    "server_agent_must_preserve": [
+      "pinned model identity",
+      "resolved visual profile",
+      "model-visible input semantics and order",
+      "data membership and split roles",
+      "training examples, epochs, effective batch, and seeds",
+      "LoRA trainable scope and optimizer recipe",
+      "decoding contracts",
+      "fixed denominators and metrics"
+    ],
+    "record_actual_environment_and_deviations": true
+  }
+}
