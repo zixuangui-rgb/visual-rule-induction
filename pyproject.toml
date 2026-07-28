@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-state-perception-factorial"
+version = "1.0.0"
+description = "Auditable Qwen3.5-9B single-frame Switch-Door state-perception factorial experiment."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+# Torch must be installed by the server operator to match the actual CUDA stack.
+# After compatibility checks, freeze the exact server package versions in the run.
+server = [
+  "transformers",
+  "accelerate",
+  "safetensors>=0.4.5",
+  "Pillow>=10.0",
+]
+
+[project.scripts]
+switchdoor-state-eval = "switchdoor_state_eval.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

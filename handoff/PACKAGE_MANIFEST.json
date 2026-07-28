@@ -1,0 +1,21 @@
+{
+  "expected_dataset_semantic_sha256": "99d59880f7bfd28ad7247f9fa73bc351523b507dca8f05e4f8ff14fb7080e242",
+  "intended_branch": "codex/state-perception-factorial-v1",
+  "manifest_self_exclusions": [
+    "handoff/PACKAGE_MANIFEST.json",
+    "handoff/SOURCE_MANIFEST.sha256"
+  ],
+  "package_id": "qwen35-9b-switchdoor-state-perception-factorial-v1-handoff",
+  "protocol_id": "qwen35-9b-switchdoor-state-perception-factorial-v1",
+  "schema_version": 1,
+  "scientific_input_hashes": {
+    "config/prediction.schema.json": "bfcaa88017f769cfcab5b7d3940733bd85eb6f523768e26686770a47fc0c42bc",
+    "config/protocol.json": "59e443a7c14226c72e09cd6a0ff0d693c14a0305b8254ade7f6898d297e7b2b6",
+    "config/renderers.json": "c66127c5d2ff0d3a6b46166e2403a49d7f5937ad60cbab7f3b6ec38868391f3d",
+    "prompts/legacy.txt": "ef44ed938c96a4dfb5c51f43546eb36a76dce38e1226d198064801cba7d28c47",
+    "prompts/operational.txt": "7ed208bd20510e11a3dd2d4d34002ee58d4108754c5d6e9e8c7dc7ed22856cd7"
+  },
+  "source_file_count": 53,
+  "source_manifest": "handoff/SOURCE_MANIFEST.sha256",
+  "source_manifest_sha256": "0af46ec51e166388820f5b8b21460e6b57c12ac75322c91add396900434909da"
+}

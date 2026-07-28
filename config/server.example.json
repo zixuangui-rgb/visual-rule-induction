@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "python_executable": "CHECK_REQUIRED_ABSOLUTE_PATH",
+  "repository_root": "CHECK_REQUIRED_ABSOLUTE_PATH",
+  "model_cache_dir": "CHECK_REQUIRED_ABSOLUTE_PATH",
+  "prepared_root": "CHECK_REQUIRED_ABSOLUTE_PATH",
+  "runs_root": "CHECK_REQUIRED_ABSOLUTE_PATH",
+  "network": {
+    "allow_download_during_preflight": false,
+    "offline_during_scored_run": true
+  },
+  "runtime": {
+    "device": "cuda:0",
+    "attention_implementation": "auto",
+    "require_bfloat16": true,
+    "expected_gpu_name_contains": "H800"
+  },
+  "environment_deviations": []
+}

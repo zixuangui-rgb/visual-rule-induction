@@ -1,0 +1,169 @@
+{
+  "formal_model_input": false,
+  "note": "Human audit examples only; formal inputs are regenerated under prepared/public.",
+  "schema_version": 1,
+  "sheets": [
+    {
+      "layout_id": "lay_e78ac336fe72dbbf3e47",
+      "panels": [
+        {
+          "column": 0,
+          "row": 0,
+          "scene_id": "scn_e3da86b4254bc9ec1991",
+          "state_key": "agent=red;red=closed;blue=closed"
+        },
+        {
+          "column": 1,
+          "row": 0,
+          "scene_id": "scn_2ae2f336db1742afceb4",
+          "state_key": "agent=red;red=closed;blue=open"
+        },
+        {
+          "column": 2,
+          "row": 0,
+          "scene_id": "scn_2f81da44935bdfac19c3",
+          "state_key": "agent=red;red=open;blue=closed"
+        },
+        {
+          "column": 3,
+          "row": 0,
+          "scene_id": "scn_98b34e9c63d5e7e574f0",
+          "state_key": "agent=red;red=open;blue=open"
+        },
+        {
+          "column": 0,
+          "row": 1,
+          "scene_id": "scn_8ad500188cdb6ab39d1f",
+          "state_key": "agent=blue;red=closed;blue=closed"
+        },
+        {
+          "column": 1,
+          "row": 1,
+          "scene_id": "scn_308bb8fedcccaf31b51d",
+          "state_key": "agent=blue;red=closed;blue=open"
+        },
+        {
+          "column": 2,
+          "row": 1,
+          "scene_id": "scn_7c6ffa842f96ae71468c",
+          "state_key": "agent=blue;red=open;blue=closed"
+        },
+        {
+          "column": 3,
+          "row": 1,
+          "scene_id": "scn_985cda4b4429f712eb4c",
+          "state_key": "agent=blue;red=open;blue=open"
+        },
+        {
+          "column": 0,
+          "row": 2,
+          "scene_id": "scn_578cf75b1f2ce2d6cc12",
+          "state_key": "agent=none;red=closed;blue=closed"
+        },
+        {
+          "column": 1,
+          "row": 2,
+          "scene_id": "scn_ec4bbe6c9b54c9fcb37a",
+          "state_key": "agent=none;red=closed;blue=open"
+        },
+        {
+          "column": 2,
+          "row": 2,
+          "scene_id": "scn_3b88724182ca5747bfdd",
+          "state_key": "agent=none;red=open;blue=closed"
+        },
+        {
+          "column": 3,
+          "row": 2,
+          "scene_id": "scn_536aa9f012c4d7c11bce",
+          "state_key": "agent=none;red=open;blue=open"
+        }
+      ],
+      "path": "examples/contact_sheet_legacy_448.png",
+      "png_sha256": "da5548388db6543b67ab786a59dea765575a67395fe9f73bd7be606066b2a2e6",
+      "renderer": "legacy",
+      "resolution": 448
+    },
+    {
+      "layout_id": "lay_e78ac336fe72dbbf3e47",
+      "panels": [
+        {
+          "column": 0,
+          "row": 0,
+          "scene_id": "scn_e3da86b4254bc9ec1991",
+          "state_key": "agent=red;red=closed;blue=closed"
+        },
+        {
+          "column": 1,
+          "row": 0,
+          "scene_id": "scn_2ae2f336db1742afceb4",
+          "state_key": "agent=red;red=closed;blue=open"
+        },
+        {
+          "column": 2,
+          "row": 0,
+          "scene_id": "scn_2f81da44935bdfac19c3",
+          "state_key": "agent=red;red=open;blue=closed"
+        },
+        {
+          "column": 3,
+          "row": 0,
+          "scene_id": "scn_98b34e9c63d5e7e574f0",
+          "state_key": "agent=red;red=open;blue=open"
+        },
+        {
+          "column": 0,
+          "row": 1,
+          "scene_id": "scn_8ad500188cdb6ab39d1f",
+          "state_key": "agent=blue;red=closed;blue=closed"
+        },
+        {
+          "column": 1,
+          "row": 1,
+          "scene_id": "scn_308bb8fedcccaf31b51d",
+          "state_key": "agent=blue;red=closed;blue=open"
+        },
+        {
+          "column": 2,
+          "row": 1,
+          "scene_id": "scn_7c6ffa842f96ae71468c",
+          "state_key": "agent=blue;red=open;blue=closed"
+        },
+        {
+          "column": 3,
+          "row": 1,
+          "scene_id": "scn_985cda4b4429f712eb4c",
+          "state_key": "agent=blue;red=open;blue=open"
+        },
+        {
+          "column": 0,
+          "row": 2,
+          "scene_id": "scn_578cf75b1f2ce2d6cc12",
+          "state_key": "agent=none;red=closed;blue=closed"
+        },
+        {
+          "column": 1,
+          "row": 2,
+          "scene_id": "scn_ec4bbe6c9b54c9fcb37a",
+          "state_key": "agent=none;red=closed;blue=open"
+        },
+        {
+          "column": 2,
+          "row": 2,
+          "scene_id": "scn_3b88724182ca5747bfdd",
+          "state_key": "agent=none;red=open;blue=closed"
+        },
+        {
+          "column": 3,
+          "row": 2,
+          "scene_id": "scn_536aa9f012c4d7c11bce",
+          "state_key": "agent=none;red=open;blue=open"
+        }
+      ],
+      "path": "examples/contact_sheet_salient_448.png",
+      "png_sha256": "bce612fe259300cb4ae6cc7ac580384a5112645558c38df79464e6599982c83a",
+      "renderer": "salient",
+      "resolution": 448
+    }
+  ]
+}

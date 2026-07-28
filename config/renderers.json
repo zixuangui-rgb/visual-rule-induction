@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "grid_size": 7,
+  "base_resolution": 448,
+  "resolutions": [
+    448,
+    896
+  ],
+  "native_symbolic_rerender": true,
+  "png_compression_level": 9,
+  "text_overlay": false,
+  "palette": {
+    "floor": [246, 246, 240],
+    "grid_line": [188, 190, 194],
+    "wall": [55, 60, 70],
+    "goal": [72, 190, 92],
+    "red": [220, 55, 62],
+    "blue": [48, 105, 220],
+    "agent": [246, 196, 55],
+    "dark": [25, 25, 28],
+    "legacy_open_center": [250, 250, 247],
+    "background": [235, 236, 232]
+  },
+  "shared_geometry_at_448": {
+    "line_width": 2,
+    "switch_outline_radius": 28,
+    "switch_color_radius": 25,
+    "agent_radius": 16,
+    "agent_outline_width": 4,
+    "goal_inset": 15
+  },
+  "profiles": {
+    "legacy": {
+      "renderer_id": "switchdoor-legacy-native-v1",
+      "door_inset": 7,
+      "open_border_width": 7,
+      "open_center_color": "legacy_open_center",
+      "closed_bar_width": 5,
+      "closed_bar_offsets": [18, 30, 42]
+    },
+    "salient": {
+      "renderer_id": "switchdoor-salient-native-v1",
+      "door_inset": 3,
+      "open_border_width": 10,
+      "open_center_color": "floor",
+      "closed_bar_width": 7,
+      "closed_bar_offsets": [15, 29, 43]
+    }
+  }
+}
+

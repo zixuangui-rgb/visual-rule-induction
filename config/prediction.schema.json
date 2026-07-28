@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "switchdoor-state-prediction-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agent_on_switch",
+    "red_door",
+    "blue_door"
+  ],
+  "properties": {
+    "agent_on_switch": {
+      "enum": ["red", "blue", "none"]
+    },
+    "red_door": {
+      "enum": ["open", "closed"]
+    },
+    "blue_door": {
+      "enum": ["open", "closed"]
+    }
+  }
+}
+

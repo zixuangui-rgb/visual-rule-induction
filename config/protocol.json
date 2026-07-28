@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "protocol_id": "qwen35-9b-switchdoor-state-perception-factorial-v1",
+  "purpose": "Select an image representation and prompt that best support frozen single-frame state reading before any temporal rule-induction experiment.",
+  "scope": {
+    "included": [
+      "single RGB frame",
+      "current visible state",
+      "frozen native-vision model",
+      "resolution renderer prompt factorial"
+    ],
+    "excluded": [
+      "JEPA",
+      "LoRA or any training",
+      "thinking ablation",
+      "multi-frame or video input",
+      "hidden-rule inference",
+      "action history",
+      "door crops",
+      "text or answer overlays",
+      "other models"
+    ]
+  },
+  "model": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "processor_loader": "AutoProcessor",
+    "model_loader": "Qwen3_5ForConditionalGeneration",
+    "precision": "bfloat16",
+    "quantization": "none",
+    "trust_remote_code": false,
+    "fallback_model_allowed": false,
+    "adapter_allowed": false,
+    "all_parameters_frozen": true
+  },
+  "generation": {
+    "thinking": false,
+    "do_sample": false,
+    "num_beams": 1,
+    "max_new_tokens": 96,
+    "temperature": null,
+    "top_p": null,
+    "top_k": null,
+    "semantic_retry_count": 0,
+    "fresh_context_per_request": true,
+    "output_mode": "free_text_strict_json_scoring"
+  },
+  "task": {
+    "grid_size": 7,
+    "fields": [
+      "agent_on_switch",
+      "red_door",
+      "blue_door"
+    ],
+    "allowed_values": {
+      "agent_on_switch": [
+        "red",
+        "blue",
+        "none"
+      ],
+      "red_door": [
+        "open",
+        "closed"
+      ],
+      "blue_door": [
+        "open",
+        "closed"
+      ]
+    },
+    "joint_label_count": 12
+  },
+  "factors": {
+    "resolution": [
+      448,
+      896
+    ],
+    "renderer": [
+      "legacy",
+      "salient"
+    ],
+    "prompt": [
+      "legacy",
+      "operational"
+    ],
+    "condition_count": 8,
+    "baseline_condition_id": "r448__legacy__legacy"
+  },
+  "data": {
+    "selection": {
+      "layout_count": 3,
+      "states_per_layout": 12,
+      "scene_count": 36,
+      "expected_scored_requests": 288
+    },
+    "confirmation": {
+      "layout_count": 3,
+      "states_per_layout": 12,
+      "scene_count": 36,
+      "selected_top_k": 2,
+      "always_include_baseline": true,
+      "expected_min_scored_requests": 72,
+      "expected_max_scored_requests": 108
+    },
+    "layout_candidate_seed": 351900,
+    "opaque_id_seed": 351901,
+    "selection_schedule_seed": 351902,
+    "confirmation_schedule_seed": 351903,
+    "agent_states": [
+      "red",
+      "blue",
+      "none"
+    ],
+    "door_states": [
+      [
+        "closed",
+        "closed"
+      ],
+      [
+        "closed",
+        "open"
+      ],
+      [
+        "open",
+        "closed"
+      ],
+      [
+        "open",
+        "open"
+      ]
+    ],
+    "generate_confirmation_before_selection": true,
+    "labels_derived_only_from_symbolic_state": true
+  },
+  "randomization": {
+    "unit": "semantic_scene",
+    "block": "layout_id_plus_state_id",
+    "selection": "shuffle scene blocks, then use balanced cyclic rotations of all eight conditions within each block",
+    "confirmation": "shuffle scene blocks, then use balanced cyclic rotations of selected unique conditions within each block",
+    "condition_position_max_imbalance": 1
+  },
+  "ranking": {
+    "selection_order": [
+      "full_state_exact_count_desc",
+      "door_joint_exact_count_desc",
+      "worst_field_correct_count_desc",
+      "door_counterfactual_strict_count_desc",
+      "mean_visual_token_count_asc",
+      "prompt_utf8_bytes_asc",
+      "condition_id_asc"
+    ],
+    "small_margin_cases": 2,
+    "layout_reversal_means_unresolved": true,
+    "confirmation_does_not_trigger_replacement": true
+  },
+  "execution": {
+    "accuracy_or_parse_thresholds": [],
+    "stop_on_low_model_score": false,
+    "unscored_warmup_generation_count": 2,
+    "missing_model_output_is_infrastructure_failure": true,
+    "invalid_model_output_is_scored_incorrect": true,
+    "resume_only_missing_request_ids": true,
+    "overwrite_completed_request_forbidden": true
+  },
+  "reporting": {
+    "primary_metric": "full_state_exact",
+    "required_metrics": [
+      "parse_rate",
+      "per_field_accuracy",
+      "door_joint_exact",
+      "full_state_exact",
+      "per_layout_results",
+      "per_door_joint_state_results",
+      "prediction_distributions",
+      "confusion_matrices",
+      "red_door_counterfactual_consistency",
+      "blue_door_counterfactual_consistency",
+      "processor_image_grid_thw",
+      "visual_token_count",
+      "latency",
+      "peak_gpu_memory"
+    ],
+    "p_values_planned": false,
+    "independent_unit": "layout_family",
+    "generalization_claim": "descriptive engineering validation only"
+  }
+}
