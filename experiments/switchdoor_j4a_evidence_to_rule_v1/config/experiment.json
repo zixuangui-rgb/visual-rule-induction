@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j4a-bare-evidence-to-rule-v1",
+  "stage": "J4A",
+  "research_question": "Can the frozen bare Qwen3.5-9B infer the correct two-field SwitchDoor rule from answer-free structured evidence emitted by the pre-LLM JEPA pipeline?",
+  "model": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "adapter": null,
+    "new_training": false,
+    "precision": "bfloat16",
+    "quantization": "none"
+  },
+  "data": {
+    "source_protocol_id": "switchdoor-prellm-evidence-bridge-v1",
+    "source_split": "upstream_confirmation_v3",
+    "source_root_count": 128,
+    "selection_method": "ascending_sha256_of_salt_nul_root_id",
+    "root_selection_salt": "switchdoor-j4a-roots-v1",
+    "root_count": 64,
+    "tasks_per_root": 4,
+    "task_count": 256,
+    "h2_root_selection_salt": "switchdoor-j4a-h2-v1",
+    "h2_root_count": 32,
+    "thinking_off_root_selection_salt": "switchdoor-j4a-thinking-off-v1",
+    "thinking_off_root_count": 16,
+    "request_order_salt": "switchdoor-j4a-request-order-v1",
+    "conditions": {
+      "predicted_query": {
+        "role": "primary",
+        "evidence_source": "frozen_3_predictors_x_3_state_probes",
+        "observer_count": 9,
+        "root_count": 64
+      },
+      "oracle_query": {
+        "role": "language_side_reference_without_visual_or_dynamics_error",
+        "evidence_source": "ground_truth_query_states_with_no_visual_or_dynamics_error",
+        "observer_count": 3,
+        "root_count": 64
+      },
+      "observed_support": {
+        "role": "state_readout_diagnostic",
+        "evidence_source": "state_probe_readout_on_observed_support_frames",
+        "observer_count": 3,
+        "root_count": 64
+      },
+      "h2_only": {
+        "role": "history_removal_diagnostic",
+        "derived_from": "predicted_query",
+        "intervention": "set_agent_cell_and_both_door_states_at_t0_and_t1_to_null_only",
+        "observer_count": 9,
+        "root_count": 32
+      }
+    }
+  },
+  "generation_profiles": {
+    "thinking_on": {
+      "role": "primary_operating_point",
+      "conditions": [
+        "predicted_query",
+        "oracle_query",
+        "observed_support",
+        "h2_only"
+      ],
+      "enable_thinking": true,
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 20,
+      "presence_penalty": 1.5,
+      "reasoning_token_budget": 2048,
+      "answer_token_budget": 64,
+      "max_new_tokens": 2112,
+      "budget_enforcement": "single_combined_max_new_tokens_only_no_hard_partition",
+      "base_seed": 2026080411,
+      "request_seed_method": "uint32_from_sha256_of_base_seed_nul_sample_id"
+    },
+    "thinking_off": {
+      "role": "small_operating_point_diagnostic",
+      "conditions": [
+        "predicted_query",
+        "oracle_query"
+      ],
+      "enable_thinking": false,
+      "do_sample": false,
+      "max_new_tokens": 64,
+      "base_seed": 2026080412,
+      "request_seed_method": "uint32_from_sha256_of_base_seed_nul_sample_id"
+    }
+  },
+  "request_counts": {
+    "thinking_on": 896,
+    "thinking_off": 128,
+    "total": 1024
+  },
+  "output_dsl": {
+    "exact_keys": [
+      "switch_mapping",
+      "door_response"
+    ],
+    "switch_mapping_values": [
+      "same_color",
+      "cross_color"
+    ],
+    "door_response_values": [
+      "open_only",
+      "toggle"
+    ],
+    "semantic_repair": false,
+    "extra_text_allowed": false
+  },
+  "inference_contract": {
+    "answer_extraction": "suffix_after_last_think_end_marker_else_complete_decoded_suffix",
+    "semantic_postprocessing": "none",
+    "request_context_management": "fresh_chat_template_and_no_cross_request_kv_state"
+  },
+  "evaluation": {
+    "primary_profile": "thinking_on",
+    "primary_condition": "predicted_query",
+    "primary_metric": "root_macro_full_rule_exact",
+    "independent_unit": "root_id",
+    "cluster_bootstrap_resamples": 2000,
+    "cluster_bootstrap_seed": 2026080499,
+    "missing_responses_require_completion": true,
+    "infrastructure_runtime_errors_require_completion": true,
+    "model_returned_invalid_empty_or_truncated_answer_counts_as_wrong": true,
+    "performance_gate": null
+  },
+  "validity_failures": [
+    "public_evidence_contains_answer_fields",
+    "selected_roots_are_not_rule_complete_or_balanced",
+    "paired_conditions_do_not_join_to_the_same_samples",
+    "h2_only_changes_any_field_beyond_the_registered_intervention",
+    "actual_model_or_revision_differs_from_the_bound_model",
+    "actual_precision_or_quantization_differs_from_the_bound_runtime",
+    "an_adapter_or_new_training_is_used",
+    "model_receives_condition_name_sample_identity_or_scorer_data",
+    "response_coverage_or_request_identity_is_incomplete",
+    "infrastructure_runtime_errors_remain_in_the_formal_panel",
+    "scoring_denominator_or_root_pairing_differs"
+  ],
+  "excluded_claims": [
+    "jepa_superiority_over_direct_rgb",
+    "open_ended_program_synthesis",
+    "unknown_dsl_discovery",
+    "long_horizon_planning",
+    "arc_agi_3_solution",
+    "em_training",
+    "causal_effect_of_thinking_mode",
+    "causal_error_decomposition_across_evidence_channels"
+  ]
+}

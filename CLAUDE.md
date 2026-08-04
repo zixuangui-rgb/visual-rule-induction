@@ -1,11 +1,13 @@
 # 当前服务器 Agent 入口
 
-当前任务不是运行仓库根部的历史训练协议。
+当前任务是 J4A：使用固定 revision 的裸 `Qwen/Qwen3.5-9B`，从前序 JEPA 管线产生的
+无答案结构化动态证据推断两字段 SwitchDoor 规则。该阶段不训练模型、不加载 adapter，
+也没有性能 hard gate。
 
 请进入：
 
 ```text
-experiments/switchdoor_rgb_model_confirmation_v1/
+experiments/switchdoor_j4a_evidence_to_rule_v1/
 ```
 
 然后依次完整阅读该目录中的：
@@ -15,10 +17,9 @@ experiments/switchdoor_rgb_model_confirmation_v1/
 3. `README.zh.md`：运行顺序与 backend 合同；
 4. `CLAUDE.md`：不可改变与允许适配的边界。
 
-仓库根部的 `visual_rule_baseline` 只作为共享的 Switch-Door 环境实现依赖。不要把根部
-旧 `EXPERIMENT_PROTOCOL.zh.md`、旧 `config/experiment.json` 或历史模型训练流程当作
-当前实验条件，也不要让其中的旧模型身份覆盖新实验的 runtime binding。
+`experiments/switchdoor_rgb_model_confirmation_v1/` 是已经完成的 RGB confirmation 背景，
+不是当前实验入口。不要把它、仓库根部旧协议或历史训练流程当作 J4A 条件。
 
-服务器 Agent 可以适配模型加载 API、依赖、CUDA、设备拓扑、batch、缓存、路径和
-调度器；必须保持新实验的研究问题、数据冻结与新鲜性、配对条件、输入输出合同、
-固定评分分母、无答案重试和无性能硬门。
+服务器 Agent 可以适配模型加载 API、依赖、CUDA、设备拓扑、batch、attention kernel、
+缓存、路径和调度器；必须保持 J4A 的模型身份、BF16、无权重量化、无训练边界、冻结
+数据与配对条件、输入输出合同、固定评分分母、无答案内容重试和无性能硬门。

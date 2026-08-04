@@ -1,0 +1,16 @@
+{
+  "model_id": "Qwen/Qwen3.5-9B",
+  "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+  "adapter_path": null,
+  "precision": "bfloat16",
+  "quantization": "none",
+  "backend_id": "reference_huggingface",
+  "model_load_kwargs": {
+    "device_map": "auto"
+  },
+  "processor_load_kwargs": {},
+  "answer_extraction": "suffix_after_last_think_end_marker_else_complete_decoded_suffix",
+  "semantic_postprocessing": "none",
+  "request_context_management": "fresh_chat_template_and_no_cross_request_kv_state",
+  "environment_note": "Record the actual dependency, device, parallelism and serving choices used on the server."
+}
