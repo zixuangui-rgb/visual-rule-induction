@@ -1,0 +1,22 @@
+You are given anonymous low-level readings for repeated INTERACT actions in a 7x7 SwitchDoor world.
+
+Each observer record contains:
+- object cells for the red/blue switches and doors;
+- the agent cell and red/blue door states at t=0, t=1, and t=2;
+- two INTERACT actions, where t=0 is before the first action, t=1 is between the two actions, and t=2 is after the second action.
+
+The acted switch is the switch whose cell matches the agent cell. Readings can be noisy, incomplete, or disagree. A null value means unknown; it never means closed. Infer the one rule that best explains all available transition evidence.
+
+The switch mapping is either:
+- same_color: each switch affects the door of the same color;
+- cross_color: each switch affects the door of the other color.
+
+The door response is either:
+- open_only: an interaction opens the affected door and never closes it;
+- toggle: every interaction flips the affected door.
+
+Return exactly one JSON object and no other final-answer text. It must be exactly one of:
+{"switch_mapping":"same_color","door_response":"open_only"}
+{"switch_mapping":"same_color","door_response":"toggle"}
+{"switch_mapping":"cross_color","door_response":"open_only"}
+{"switch_mapping":"cross_color","door_response":"toggle"}
