@@ -1,0 +1,14 @@
+{
+  "state": {
+    "agent_on_switch": "red",
+    "doors_before": {
+      "red": "closed",
+      "blue": "closed"
+    }
+  },
+  "action": "INTERACT",
+  "supplied_rule": {
+    "switch_mapping": "same_color",
+    "door_response": "open_only"
+  }
+}

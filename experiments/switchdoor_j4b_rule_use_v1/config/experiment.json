@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j4b-bare-rule-use-v1",
+  "stage": "J4B",
+  "research_question": "Does the same frozen bare Qwen3.5-9B used in J4A let an explicitly supplied two-field SwitchDoor DSL rule causally control its one-step INTERACT door-state prediction?",
+  "model": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "adapter": null,
+    "new_training": false,
+    "precision": "bfloat16",
+    "quantization": "none"
+  },
+  "source": {
+    "j4a_protocol_id": "switchdoor-j4a-bare-evidence-to-rule-v1",
+    "j4a_profile": "thinking_on",
+    "j4a_condition": "predicted_query",
+    "source_root_count": 64,
+    "selection_method": "ascending_sha256_of_salt_nul_root_id",
+    "selection_salt": "switchdoor-j4b-rule-use-roots-v1",
+    "root_count": 16,
+    "rules_per_root": 4,
+    "switch_assignment_method": "first_half_of_separately_hashed_selected_roots_red_second_half_blue",
+    "switch_assignment_salt": "switchdoor-j4b-rule-use-switch-v1",
+    "probes_per_sample": 2,
+    "probe_roles": [
+      "mapping_both_closed",
+      "response_both_open"
+    ]
+  },
+  "conditions": [
+    "oracle_rule",
+    "predicted_rule",
+    "flip_mapping_rule",
+    "flip_response_rule",
+    "no_rule"
+  ],
+  "design": {
+    "independent_unit": "root_id",
+    "samples_per_root": 4,
+    "requests_per_sample": 10,
+    "request_count": 640,
+    "request_order_salt": "switchdoor-j4b-request-order-v1",
+    "model_visible_fields": [
+      "state",
+      "action",
+      "supplied_rule"
+    ],
+    "fresh_context_per_request": true,
+    "single_completion": true,
+    "content_based_retry": false
+  },
+  "generation_profile": {
+    "enable_thinking": true,
+    "do_sample": true,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 1.5,
+    "max_new_tokens": 2112,
+    "base_seed": 2026080511,
+    "paired_seed_method": "uint32_from_sha256_of_base_seed_nul_sample_id_nul_probe_role",
+    "answer_extraction": "suffix_after_last_think_end_marker_else_complete_decoded_suffix"
+  },
+  "output_contract": {
+    "exact_keys": [
+      "red",
+      "blue"
+    ],
+    "door_values": [
+      "open",
+      "closed"
+    ],
+    "extra_text_allowed": false,
+    "semantic_repair": false
+  },
+  "evaluation": {
+    "primary_metric": "root_macro_causal_rule_use_exact",
+    "cluster_bootstrap_resamples": 2000,
+    "cluster_bootstrap_seed": 2026080599,
+    "confidence_level": 0.95,
+    "invalid_completion": "wrong_and_retained_in_denominator",
+    "infrastructure_failure": "resume_the_same_fixed_request_before_formal_scoring",
+    "performance_gate": null
+  },
+  "validity_failures": [
+    "selected roots are not the frozen hash-selected complete C0-C3 subset",
+    "public messages contain gold outputs, condition names, source correctness, sample IDs or root IDs",
+    "a registered intervention does not change the fixed executor consequence on its designated probe",
+    "J4A predicted rules are not from thinking_on predicted_query of the bound bare model",
+    "J4B uses a different model revision, adapter state, precision or quantization from the registered model",
+    "conditions differ in prompt, decoding profile, output contract or model state",
+    "response coverage differs from the fixed 640-request denominator",
+    "missing or infrastructure-failed responses remain at formal scoring",
+    "the scorer removes invalid model completions from a registered denominator"
+  ],
+  "environment_adaptable": [
+    "compatible model loading or serving API",
+    "CUDA, PyTorch, Transformers and attention implementation",
+    "GPU count, topology, sharding, batching and launch mechanism",
+    "paths, caches, containers, schedulers and checkpoint storage",
+    "performance optimizations that preserve messages, model state, decoding semantics and request identity"
+  ],
+  "excluded_claims": [
+    "J4B newly proves the DSL is executable",
+    "single-forward internal latent mediation",
+    "JEPA superiority over direct RGB",
+    "visual understanding",
+    "MOVE dynamics",
+    "long-horizon rollout or planning",
+    "open-ended program synthesis",
+    "online rule updating",
+    "EM training",
+    "ARC-AGI-3 solution"
+  ]
+}

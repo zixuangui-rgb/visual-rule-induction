@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-j4b-rule-use"
+version = "0.1.0"
+description = "Minimal causal rule-use experiment for SwitchDoor J4B"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+switchdoor-j4b = "j4b_rule_use.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

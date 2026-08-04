@@ -1,0 +1,15 @@
+{
+  "model_id": "Qwen/Qwen3.5-9B",
+  "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+  "adapter_path": null,
+  "new_training": false,
+  "precision": "bfloat16",
+  "quantization": "none",
+  "backend_id": "reference_huggingface",
+  "model_load_kwargs": {
+    "device_map": "auto"
+  },
+  "processor_load_kwargs": {},
+  "request_seed_applied": true,
+  "environment_note": "Record the actual dependency, device, parallelism and serving choices. The server may replace the reference runner without changing the scientific contract."
+}
