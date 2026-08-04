@@ -1,0 +1,11 @@
+{
+  "schema_version": "rgb-model-confirmation-request-v1",
+  "request_id": "fresh_main:ep_example",
+  "episode_id": "ep_example",
+  "panel": "fresh_main",
+  "input_sha256": "computed-from-panel-actions-and-image-bytes",
+  "input": {
+    "frame_paths": ["images/frame0.png", "images/frame1.png"],
+    "actions": ["INTERACT"]
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-rgb-model-confirmation-v1",
+  "status": "frozen_scientific_contract",
+  "question": "Can a preselected candidate model infer a hidden Switch-Door rule from a fresh dynamic RGB history, depend on the informative history, transfer across a small visual nuisance shift, and use its inferred rule for one-step prediction?",
+  "training": {
+    "performed_in_this_protocol": false,
+    "required_selection_before_data": true,
+    "confirmation_may_not_select_model_or_checkpoint": true,
+    "policy": "Select and freeze the candidate model, reference model, inference interfaces, backend identities and shared generation profile before confirmation-data generation."
+  },
+  "inference_contract": {
+    "condition_roles": ["candidate_model", "reference_model"],
+    "max_output_tokens_rule": 64,
+    "max_output_tokens_rule_use": 128,
+    "single_completion": true,
+    "no_response_repair": true,
+    "generation_profile_shared_between_conditions": true,
+    "input_contract_shared_between_conditions": true,
+    "model_specific_settings_source": "runtime_binding"
+  },
+  "visual_interface": {
+    "condition_id": "r896__salient__operational",
+    "resolution": 896,
+    "renderer": "salient",
+    "prompt": "operational",
+    "selection_basis": "previously completed static interface experiment reported this combination as the best tested condition",
+    "reselection_in_this_protocol": false
+  },
+  "prompts": {
+    "visual": "prompts/visual_operational.txt",
+    "rule_inference": "prompts/rule_task.txt",
+    "rule_use": "prompts/rule_use.txt",
+    "sha256": {
+      "visual": "9932d194cdafe6c43b05d419619359b9127e67e35c9a22460f41ec6e5a9c7dce",
+      "rule_inference": "99ca3dff4bb92872070ddfbaf48e056bc2f6618d292a1d3b67965642aff5e5b2",
+      "rule_use": "364329b72aad5234af1c60823955e607f59f7b2578a7a42f8e6106aaa2d9ef79"
+    }
+  },
+  "data": {
+    "independent_unit": "root_family_id",
+    "rules_per_root": 4,
+    "generation_family": {
+      "source": "parent_training_nuisance_family",
+      "layout_family": "near",
+      "action_family": "core",
+      "purpose": "Hold the nuisance family constant while requiring new root, history and image identities."
+    },
+    "generator_contract": {
+      "layout_families": {
+        "near": {"switch_manhattan_distance": 1}
+      },
+      "action_families": {
+        "core": [[1, 3], [3, 1], [3, 3]]
+      },
+      "history_length": {"minimum_actions": 7, "maximum_actions": 10}
+    },
+    "fresh_main_roots": 128,
+    "visual_ood_roots": 64,
+    "history_diagnostic_roots": 32,
+    "rule_use_roots": 16,
+    "rule_use_probes_per_episode": 2,
+    "candidate_pool": 4096,
+    "generation_seed": 2026080301,
+    "opaque_id_seed": 2026080302,
+    "subset_seed": 2026080303,
+    "shard_assignment_seed": 2026080305,
+    "required_source_overlap_keys": [
+      "layout_sha256",
+      "geometry_orbit_sha256",
+      "public_history_sha256",
+      "png_sha256"
+    ],
+    "freshness_policy": "No selected main root may overlap the source index of the bound candidate model by any required overlap key. Selection is completed before inference.",
+    "visual_ood": {
+      "transform_id": "neutral_palette_shift_v1",
+      "description": "Deterministically recolor only registered neutral renderer colors while preserving red, blue, yellow, green, object geometry, actions and symbolic states.",
+      "neutral_color_map": {
+        "246,246,240": [232, 238, 244],
+        "188,190,194": [153, 162, 174],
+        "55,60,70": [74, 67, 82],
+        "25,25,28": [36, 32, 42],
+        "235,236,232": [218, 226, 232]
+      }
+    }
+  },
+  "panels": {
+    "fresh_main": {"roots": 128, "episodes": 512, "conditions": ["candidate_model", "reference_model"]},
+    "visual_ood": {"roots": 64, "episodes": 256, "conditions": ["candidate_model", "reference_model"]},
+    "final_frame_only": {"roots": 32, "episodes": 128, "conditions": ["candidate_model", "reference_model"]},
+    "empty_visual_evidence": {"roots": 32, "episodes": 128, "conditions": ["candidate_model", "reference_model"]},
+    "rule_use": {"roots": 16, "episodes": 64, "probes_per_episode": 2, "contexts": 5, "requests": 640, "conditions": ["candidate_model"]}
+  },
+  "history_diagnostics": {
+    "empty_visual_evidence": "Exactly one neutral blank 896x896 image and zero actions.",
+    "matched_mapping_pairs": [["C0", "C2"], ["C1", "C3"]],
+    "matched_response_pairs": [["C0", "C1"], ["C2", "C3"]],
+    "interpretation": "Matched pairs share a root, layout, action sequence and terminal state but differ in rule-revealing intermediate frames. Pairwise sensitivity is descriptive evidence of history use, not correctness by itself."
+  },
+  "rule_use": {
+    "contexts": ["oracle_rule", "predicted_rule", "flip_mapping_rule", "flip_response_rule", "no_rule"],
+    "probes": ["agent_on_balanced_switch_with_both_doors_closed", "agent_on_same_switch_with_both_doors_open"],
+    "score_supplied_rule_following_separately_from_true_rule_utility": true,
+    "invalid_main_prediction_policy": "Retain predicted_rule requests in the denominator and score them incorrect."
+  },
+  "analysis": {
+    "primary_estimand": "Candidate-model fresh-main root-macro exact rule accuracy.",
+    "secondary": [
+      "field accuracies, parse rate, C0-C3 confusion and prediction distribution",
+      "paired candidate-model minus reference-model fresh-main difference",
+      "paired visual-OOD minus fresh-main difference on the same roots",
+      "final-frame-only and empty-evidence controls",
+      "matched-history mapping and response pair sensitivity",
+      "rule-use supplied-rule following and true-rule utility"
+    ],
+    "bootstrap": {"clusters": "root_family_id", "resamples": 2000, "confidence_level": 0.95, "seed": 2026080304},
+    "missing_response_row": "infrastructure_incomplete_resume_the_same_fixed_request_before_scoring",
+    "invalid_completion": "incorrect_and_retained_in_denominator_without_retry_or_repair",
+    "performance_gate": null,
+    "multiplicity": "Secondary intervals are descriptive; do not treat them as independent confirmatory tests."
+  },
+  "validity_failures": [
+    "source overlap index is absent, incomplete or unresolvable",
+    "freshness audit finds a required-key overlap",
+    "runtime condition or generation-profile identity differs from the pre-data binding",
+    "public and private request identities or denominators disagree",
+    "executor, renderer semantic audit, or scorer self-check fails",
+    "inference output is incomplete because of a runtime or infrastructure failure"
+  ],
+  "environment_adaptable": [
+    "model-serving dependencies and compatible runtime versions",
+    "GPU count, topology, sharding, batching and launch mechanism",
+    "absolute paths, caches, containers, schedulers and compute kernels",
+    "backend implementation, provided the registered input contract, generation profile, condition identities and response schema are preserved"
+  ]
+}

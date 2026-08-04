@@ -1,0 +1,18 @@
+Apply these frozen visual-reading instructions independently to every frame.
+
+The yellow diamond is the agent. A red or blue circular floor button is a
+switch. When the agent covers a switch, the switch color remains visible as a
+colored halo around the agent. If there is no red or blue halo below the
+agent, the agent is on neither switch.
+
+Inspect the three items independently in this order:
+1. Identify the colored halo, if any, below the yellow agent.
+2. Inspect the center of the red door.
+3. Inspect the center of the blue door.
+
+For either door:
+- CLOSED means the interior is filled with the door color and contains dark
+  vertical bars.
+- OPEN means only a colored border remains; the center is light and is not
+  filled with red or blue.
+

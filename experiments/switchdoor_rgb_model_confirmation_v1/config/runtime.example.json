@@ -1,0 +1,63 @@
+{
+  "required_selection_before_data": true,
+  "conditions": {
+    "candidate_model": {
+      "identity": {
+        "display_name": null,
+        "provider_or_family": null,
+        "checkpoint_or_revision": null,
+        "training_form": null
+      },
+      "inference_interface": {
+        "visual_preprocessing": null,
+        "prompt_integration": null,
+        "answer_extraction": null,
+        "output_budget_semantics": null,
+        "request_context_management": null
+      },
+      "backend": {
+        "id": null,
+        "entrypoint": "server_backend:create_backend",
+        "config": {}
+      },
+      "identity_receipt_path": null
+    },
+    "reference_model": {
+      "identity": {
+        "display_name": null,
+        "provider_or_family": null,
+        "checkpoint_or_revision": null,
+        "training_form": null
+      },
+      "inference_interface": {
+        "visual_preprocessing": null,
+        "prompt_integration": null,
+        "answer_extraction": null,
+        "output_budget_semantics": null,
+        "request_context_management": null
+      },
+      "backend": {
+        "id": null,
+        "entrypoint": "server_backend:create_backend",
+        "config": {}
+      },
+      "identity_receipt_path": null
+    }
+  },
+  "generation_profile": {
+    "reasoning_mode": null,
+    "decoding": null,
+    "sampling_seed": null,
+    "completion_count": 1,
+    "response_repair": "none",
+    "request_context": "fresh_per_request",
+    "implementation_notes": "The same frozen profile is used for candidate_model and reference_model."
+  },
+  "source_training_receipt": null,
+  "source_dataset_roots": [
+    "/server/path/to/all/data-seen-by-the-candidate-before-confirmation"
+  ],
+  "source_data_complete_attested": false,
+  "source_data_attestation": null,
+  "implementation_notes": "The server Agent may adapt paths, parallelism and backend code without changing the frozen scientific contract. Credentials must stay outside this file."
+}

@@ -1,3 +1,9 @@
+# 历史实验协议（非当前服务器入口）
+
+> 当前模型无关实验位于
+> `experiments/switchdoor_rgb_model_confirmation_v1/EXPERIMENT_PROTOCOL.zh.md`。
+> 本文件仅为历史基线记录，不得作为当前 runtime、模型选择或评分合同。
+
 # Qwen3.5-9B 动态视觉隐藏规则裸测与 LoRA 基线
 
 本文件说明实验为什么做、比较什么、怎样产生可解释的结论。

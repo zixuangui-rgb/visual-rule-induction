@@ -1,0 +1,35 @@
+{
+  "schema_version": "rgb-model-confirmation-request-v1",
+  "request_id": "rule_use:ep_example:p0:oracle_rule",
+  "episode_id": "rule_use:ep_example:p0:oracle_rule",
+  "source_episode_id": "ep_example",
+  "panel": "rule_use",
+  "context": "oracle_rule",
+  "probe_index": 0,
+  "input_sha256": "computed-from-the-complete-visible-input",
+  "input": {
+    "world_spec": {
+      "grid_size": 7,
+      "walls": [
+        {"row": 0, "col": 0}, {"row": 0, "col": 1}, {"row": 0, "col": 2}, {"row": 0, "col": 3}, {"row": 0, "col": 4}, {"row": 0, "col": 5}, {"row": 0, "col": 6},
+        {"row": 1, "col": 0}, {"row": 1, "col": 6}, {"row": 2, "col": 0}, {"row": 2, "col": 6}, {"row": 3, "col": 0}, {"row": 3, "col": 6},
+        {"row": 4, "col": 0}, {"row": 4, "col": 6}, {"row": 5, "col": 0}, {"row": 5, "col": 6},
+        {"row": 6, "col": 0}, {"row": 6, "col": 1}, {"row": 6, "col": 2}, {"row": 6, "col": 3}, {"row": 6, "col": 4}, {"row": 6, "col": 5}, {"row": 6, "col": 6}
+      ],
+      "switches": {"red": {"row": 2, "col": 2}, "blue": {"row": 2, "col": 3}},
+      "doors": {"red": {"row": 4, "col": 2}, "blue": {"row": 4, "col": 3}},
+      "goal": {"row": 5, "col": 5},
+      "agent_start": {"row": 2, "col": 2}
+    },
+    "state": {
+      "agent": {"row": 2, "col": 2},
+      "doors": {"red": "closed", "blue": "closed"},
+      "terminated": false
+    },
+    "action": "INTERACT",
+    "rule": {
+      "switch_mapping": "same_color",
+      "door_response": "open_only"
+    }
+  }
+}

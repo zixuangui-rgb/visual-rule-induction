@@ -1,0 +1,27 @@
+{
+  "schema_version": "rgb-model-confirmation-response-v1",
+  "request_id": "fresh_main:ep_example",
+  "episode_id": "ep_example",
+  "panel": "fresh_main",
+  "condition_role": "candidate_model",
+  "input_sha256": "must-equal-the-request-fingerprint",
+  "observed_input_sha256": "must-equal-the-request-fingerprint",
+  "max_output_tokens": 64,
+  "expected_image_count": 2,
+  "observed_image_count": 2,
+  "prompt_components_sha256": {
+    "visual": "registered-visual-prompt-hash",
+    "rule_inference": "registered-rule-task-prompt-hash"
+  },
+  "visual_condition_id": "r896__salient__operational",
+  "raw_text": "{\"switch_mapping\":\"same_color\",\"door_response\":\"toggle\"}",
+  "answer_text": "{\"switch_mapping\":\"same_color\",\"door_response\":\"toggle\"}",
+  "backend_id": "server-selected-candidate-backend",
+  "backend_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+  "model_identity_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "inference_interface_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "generation_profile_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+  "backend_metadata": {},
+  "mock": false,
+  "evidence_eligible": true
+}

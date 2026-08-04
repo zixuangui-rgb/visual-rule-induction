@@ -1,0 +1,2 @@
+# Prompt bytes are content-addressed; preserve the registered terminal blank line.
+prompts/*.txt whitespace=-blank-at-eof
