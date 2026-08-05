@@ -1,0 +1,13 @@
+The switch mapping is either:
+- same_color: each switch affects the door of the same color;
+- cross_color: each switch affects the door of the other color.
+
+The door response is either:
+- open_only: an interaction opens the affected door and never closes it;
+- toggle: every interaction flips the affected door.
+
+Return exactly one JSON object and no other final-answer text. It must be exactly one of:
+{"switch_mapping":"same_color","door_response":"open_only"}
+{"switch_mapping":"same_color","door_response":"toggle"}
+{"switch_mapping":"cross_color","door_response":"open_only"}
+{"switch_mapping":"cross_color","door_response":"toggle"}

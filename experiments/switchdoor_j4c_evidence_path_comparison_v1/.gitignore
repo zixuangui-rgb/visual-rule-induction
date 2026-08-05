@@ -1,0 +1,11 @@
+artifacts/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+
+# The parent repository ignores every directory named data/. This package is
+# intentionally self-contained, so its frozen candidate data must be tracked.
+!data/
+!data/**

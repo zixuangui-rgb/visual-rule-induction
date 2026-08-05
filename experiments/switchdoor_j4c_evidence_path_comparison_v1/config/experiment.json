@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j4c-evidence-path-comparison-v1",
+  "stage": "J4C",
+  "status": "post_result_frozen_diagnostic",
+  "research_question": "Under one frozen downstream model state and one paired SwitchDoor task set, how does hidden-rule recovery differ across four complete evidence interfaces?",
+  "claim_boundary": "This is an end-to-end evidence-interface comparison, not a causal test of raw JEPA representations versus RGB.",
+  "candidate_data": {
+    "role": "paired_diagnostic_pool_reused_from_j4a_not_a_new_confirmation_split",
+    "j4a_protocol_id": "switchdoor-j4a-bare-evidence-to-rule-v1",
+    "upstream_protocol_id": "switchdoor-prellm-evidence-bridge-v1",
+    "source_split": "upstream_confirmation_v3",
+    "root_count": 64,
+    "tasks_per_root": 4,
+    "task_count": 256,
+    "independent_unit": "root_id",
+    "renderer": "salient",
+    "render_resolution": 896
+  },
+  "candidate_paths": [
+    "direct_rgb_public_input",
+    "structured_observed_support",
+    "structured_predicted_query",
+    "privileged_oracle_query_reference"
+  ],
+  "path_contracts": {
+    "direct_rgb_public_input": {
+      "role": "raw_public_upstream_information",
+      "model_receives": "three ordered support RGB frames with two INTERACT actions plus the rule-neutral query-current RGB frame with the registered repeated INTERACT action context",
+      "front_end": "downstream_model_native_vision_interface",
+      "visual_preprocessing": "bound_model_revision_default_without_resize_or_pixel_budget_override",
+      "notes": "The query-current frame contains no outcome. It is included so the direct path has access to the public observations consumed by the predictive pipeline."
+    },
+    "structured_observed_support": {
+      "role": "observed_state_readout_diagnostic",
+      "model_receives": "anonymous structured state trajectories decoded by three frozen state probes from observed V-JEPA support-frame latents",
+      "front_end": "frozen_vjepa_encoder_plus_frozen_state_probes",
+      "observer_count": 3
+    },
+    "structured_predicted_query": {
+      "role": "action_conditioned_predictive_path",
+      "model_receives": "anonymous structured query trajectories decoded from three frozen action-conditioned predictor lineages crossed with three frozen state probes",
+      "front_end": "frozen_vjepa_encoder_plus_frozen_action_conditioned_predictors_plus_frozen_state_probes",
+      "observer_count": 9
+    },
+    "privileged_oracle_query_reference": {
+      "role": "language_side_reference_without_visual_or_dynamics_error",
+      "model_receives": "anonymous structured ground-truth query trajectories",
+      "front_end": "privileged_symbolic_state",
+      "observer_count": 3
+    }
+  },
+  "fairness_contract": {
+    "same_root_and_sample_across_paths": true,
+    "same_downstream_model_state_across_paths": true,
+    "same_generation_profile_across_paths": true,
+    "same_bound_revision_default_chat_template_across_paths": true,
+    "same_output_contract_across_paths": true,
+    "same_request_seed_within_sample_across_paths": true,
+    "fresh_context_per_request": true,
+    "one_path_payload_per_request": true,
+    "native_information_budgets_are_not_equal": true,
+    "report_input_size_and_inference_cost_by_path": true,
+    "interpretation": "Differences estimate complete-interface utility under the frozen operating point; they do not isolate an encoder-only JEPA effect."
+  },
+  "output_contract": {
+    "exact_keys": [
+      "switch_mapping",
+      "door_response"
+    ],
+    "switch_mapping_values": [
+      "same_color",
+      "cross_color"
+    ],
+    "door_response_values": [
+      "open_only",
+      "toggle"
+    ],
+    "semantic_repair": false,
+    "extra_text_allowed": false
+  },
+  "evaluation": {
+    "primary_metric_family": "root_macro_full_rule_exact",
+    "primary_contrast": "structured_predicted_query_minus_direct_rgb_public_input",
+    "secondary_contrasts": [
+      "structured_observed_support_minus_direct_rgb_public_input",
+      "structured_predicted_query_minus_structured_observed_support",
+      "privileged_oracle_query_reference_minus_structured_predicted_query"
+    ],
+    "secondary_metrics": [
+      "mapping_exact",
+      "door_response_exact",
+      "parse_rate",
+      "truncation_rate",
+      "exact_given_parsed",
+      "confusion_by_gold_rule",
+      "prediction_distribution",
+      "paired_root_differences",
+      "input_size_and_inference_cost"
+    ],
+    "cluster_bootstrap_unit": "root_id",
+    "cluster_bootstrap_resamples": 2000,
+    "cluster_bootstrap_seed": 2026080421,
+    "missing_infrastructure_responses_require_completion": true,
+    "invalid_empty_or_truncated_model_answers_count_as_wrong": true,
+    "performance_gate": null
+  },
+  "formal_run": {
+    "activation_status": "frozen_diagnostic",
+    "model_binding": {
+      "model_id": "Qwen/Qwen3.5-9B",
+      "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+      "adapter": null,
+      "new_training": false,
+      "precision": "bfloat16",
+      "quantization": "none"
+    },
+    "formal_data_role": "paired_post_result_diagnostic_reused_from_j4a",
+    "formal_root_count": 64,
+    "active_paths": [
+      "direct_rgb_public_input",
+      "structured_observed_support",
+      "structured_predicted_query",
+      "privileged_oracle_query_reference"
+    ],
+    "primary_contrast": "structured_predicted_query_minus_direct_rgb_public_input",
+    "generation_profile": {
+      "enable_thinking": true,
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 20,
+      "presence_penalty": 1.5,
+      "max_new_tokens": 8192,
+      "budget_semantics": "single_combined_generation_cap",
+      "truncation_rule": "output_tokens_greater_than_or_equal_to_max_new_tokens",
+      "base_seed": 2026080422,
+      "request_seed_method": "uint32_from_sha256_of_base_seed_nul_sample_id",
+      "request_order_salt": "switchdoor-j4c-request-order-v1",
+      "answer_extraction": "suffix_after_last_think_end_marker_else_complete_decoded_suffix",
+      "fresh_context_per_request": true,
+      "single_completion": true,
+      "content_based_retry": false
+    },
+    "reuse_valid_j4a_structured_responses": false,
+    "request_count": 1024
+  },
+  "post_result_freeze_basis": [
+    "j4a_showed_path_dependent_truncation_under_the_old_2112_combined_cap",
+    "a_user_supplied_server_report_not_bundled_here_indicated_nontrivial_j4b_rule_use",
+    "all_four_paths_must_be_rerun_under_one_shared_generation_profile",
+    "the_reused_64_root_pool_remains_diagnostic_not_confirmation"
+  ],
+  "validity_failures": [
+    "candidate_samples_do_not_join_one_to_one_across_all_source_tables",
+    "a_root_is_missing_one_of_C0_C1_C2_C3",
+    "support_frames_or_actions_are_temporally_misaligned",
+    "a_frame_file_or_sha256_identity_is_wrong",
+    "structured_evidence_differs_from_the_frozen_j4a_source",
+    "a_model_visible_payload_contains_scorer_or_identity_metadata",
+    "a_request_contains_more_than_one_evidence_path",
+    "formal_paths_use_different_model_states_or_generation_profiles",
+    "formal_response_identity_or_denominator_is_incomplete",
+    "response_token_count_or_truncation_flag_is_inconsistent",
+    "scorer_label_file_differs_from_the_bundled_source_receipt"
+  ],
+  "excluded_claims": [
+    "raw_jepa_latent_superiority_over_rgb",
+    "encoder_only_causal_effect",
+    "equal_information_budget_across_paths",
+    "open_ended_program_synthesis",
+    "unknown_dsl_discovery",
+    "long_horizon_planning",
+    "arc_agi_3_solution",
+    "em_training"
+  ],
+  "environment_adaptable": [
+    "model_serving_stack_and_compatible_dependency_versions",
+    "gpu_count_topology_sharding_batching_and_launch_method",
+    "absolute_paths_caches_containers_and_scheduler",
+    "backend_implementation_if_the_frozen_scientific_contract_and_response_schema_are_preserved"
+  ]
+}
