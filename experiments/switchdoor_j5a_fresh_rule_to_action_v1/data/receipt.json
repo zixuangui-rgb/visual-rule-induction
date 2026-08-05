@@ -1,0 +1,23 @@
+{
+  "data_contract_sha256": "664fec9df5fd92488d359042866b18664216899d01f4c2a238960fb66f4b7a85",
+  "formal": true,
+  "performance_gate": null,
+  "prior_orbit_count": 6188,
+  "prior_png_count": 47233,
+  "prior_registry_sha256": "80265569a6725c12babb771dae99405e35a8e8a7c0b68366e7526b5818eb99a1",
+  "protocol_id": "switchdoor-j5a-fresh-rule-to-action-v1",
+  "render_resolution": 896,
+  "renderer": "salient",
+  "root_counts": {
+    "confirmation": 64,
+    "development": 8
+  },
+  "rules_per_root": 4,
+  "sample_counts": {
+    "confirmation": 256,
+    "development": 32
+  },
+  "schema_version": 1,
+  "unique_layout_orbits": 216,
+  "unique_png_files": 288
+}

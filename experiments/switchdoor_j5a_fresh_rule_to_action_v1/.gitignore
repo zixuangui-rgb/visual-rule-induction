@@ -1,0 +1,13 @@
+/.venv/
+/artifacts/
+/config/runtime.local.json
+/.pytest_cache/
+/.coverage
+/**/__pycache__/
+*.py[cod]
+
+# The repository-level `data/` rule is for ad-hoc outputs.  This experiment's
+# deterministic public assets, scorer-only labels and receipt are part of the
+# scientific package and must be committed.
+!/data/
+!/data/**

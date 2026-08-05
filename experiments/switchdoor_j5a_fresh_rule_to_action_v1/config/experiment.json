@@ -1,0 +1,317 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j5a-fresh-rule-to-action-v1",
+  "stage": "J5A",
+  "status": "selected_observed_awaiting_j4c_report_binding",
+  "research_question": "On fresh SwitchDoor roots, does the two-field rule inferred through the J4C-selected structured evidence interface achieve higher root-macro full-rule gold-optimal operational success than the rule inferred from direct RGB when both use the same frozen downstream model and enter the same fixed planner without repair?",
+  "claim_boundary": "This is a fresh evidence-interface confirmation and fixed-planner integration test under exact symbolic task state. Its committed full-rule gold-optimal metric is a deterministic functional projection of rule exact, not an independent learned behavior capability, encoder-only JEPA causal test, learned planning result, or end-to-end visual closed loop.",
+  "j4c_selection": {
+    "source_protocol_id": "switchdoor-j4c-evidence-path-comparison-v1",
+    "source_data_receipt_sha256": "e43350bba30fe6d32d220798a07a6dffc694c604e6465b7ea5b5cf495de6d2c4",
+    "source_result_receipt": null,
+    "reported_candidate_counts": {
+      "structured_observed_support": {
+        "exact": 227,
+        "total": 256
+      },
+      "structured_predicted_query": {
+        "exact": 211,
+        "total": 256
+      }
+    },
+    "allowed_structured_paths": [
+      "structured_observed_support",
+      "structured_predicted_query"
+    ],
+    "selected_structured_path": "structured_observed_support",
+    "selection_metric": "root_macro_full_rule_exact",
+    "selection_rule": "higher_candidate_point_estimate_else_registered_exact_tie_fallback",
+    "fallback_on_exact_point_estimate_tie": "structured_predicted_query",
+    "structured_frontend_spec": {
+      "schema_version": 1,
+      "path_id": "structured_observed_support",
+      "encoder": {
+        "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+        "architecture": "ViT-B/16",
+        "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+        "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+        "checkpoint_key": "ema_encoder",
+        "model_input_size": 384,
+        "native_patch_grid": [
+          24,
+          24
+        ],
+        "feature_dim": 768,
+        "frozen": true
+      },
+      "preprocessing": {
+        "input_format": "PNG",
+        "input_color_mode": "RGB",
+        "input_resolution": [
+          896,
+          896
+        ],
+        "resize_short_edge": 384,
+        "resize_interpolation": "bilinear",
+        "center_crop": [
+          384,
+          384
+        ],
+        "to_tensor": true,
+        "normalize_mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "normalize_std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "pooling_device": "cpu",
+        "pooling_operation": "adaptive_avg_pool2d",
+        "pool_grid": [
+          7,
+          7
+        ],
+        "cache_dtype": "float16",
+        "probe_input_dtype": "float32",
+        "door_decode": "joint_position_x_binary_state_argmax",
+        "tie_break": "first_flattened_index"
+      },
+      "probes": [
+        {
+          "seed": 2026072901,
+          "sha256": "e89f36f97c726838909ec093d8ccd26e6826058a99d8115a497d4579e9f860df"
+        },
+        {
+          "seed": 2026072902,
+          "sha256": "dba8a3776ff262d3d321096033474034357dfe8bc96a332a5d835d5ecc05afad"
+        },
+        {
+          "seed": 2026072903,
+          "sha256": "27bee18d81050672b4bbc939d771c4c9ab004e200123aca30176abbc6bd788b2"
+        }
+      ],
+      "producer": {
+        "contract_id": "j4c_structured_observed_support_v1",
+        "support_frames": [
+          "H0",
+          "H1",
+          "H2"
+        ],
+        "observer_count": 3,
+        "one_complete_record_per_probe": true,
+        "q0_hash_role": "answer_neutral_record_order_only_not_observed_input",
+        "payload_schema": "anonymous_low_level_readings_v1",
+        "parity_contract": "exact_model_visible_payload_against_j4c_observed_support_reference"
+      }
+    },
+    "structured_frontend_binding": null,
+    "selection_must_be_frozen_before_any_confirmation_inference": true,
+    "j5_results_may_not_change_selection": true
+  },
+  "data": {
+    "role": "fresh_confirmation_not_for_training_or_path_selection",
+    "grid_size": 7,
+    "rules_per_root": 4,
+    "functional_tasks_per_rule": 2,
+    "support_transitions": 2,
+    "support_action": "INTERACT",
+    "renderer": "salient",
+    "render_resolution": 896,
+    "splits": {
+      "development": {
+        "root_count": 8,
+        "seed": 2026080501,
+        "role": "engineering_integration_only"
+      },
+      "confirmation": {
+        "root_count": 64,
+        "seed": 2026080502,
+        "role": "untouched_formal_evaluation"
+      }
+    },
+    "root_bundle_layouts": [
+      "support_evidence",
+      "mapping_rollout",
+      "response_rollout"
+    ],
+    "prior_orbit_registry": "upstream/prior_root_fingerprints.json",
+    "exclude_d4_and_global_color_exchange_orbits": true,
+    "exact_png_overlap_forbidden": true,
+    "public_row_order": "ascending_opaque_sample_id",
+    "support_switch_schedule": "root_index_parity_red_blue_balanced"
+  },
+  "tasks": {
+    "mapping_critical": {
+      "initial_doors": "both_closed",
+      "objective": "reach_spatial_goal",
+      "geometry": "the only path to the goal crosses one registered target door; both switches remain reachable before opening it",
+      "field_isolated": "switch_mapping",
+      "response_neutrality": "the target door is opened at most once in every admitted gold shortest plan",
+      "required_gold_plan_properties": [
+        "contains_move",
+        "contains_interact",
+        "reaches_goal",
+        "mapping_only_flip_fails_when_committed_in_true_environment"
+      ]
+    },
+    "response_critical": {
+      "initial_doors": "both_closed",
+      "public_objective": "interact with each colored switch at least twice, finish with both doors open, then reach the spatial goal",
+      "field_isolated": "door_response",
+      "mapping_neutrality": "both switches are operated symmetrically so same_color and cross_color only permute door identity",
+      "success_contract": "public_objective_reached_and_executed_actions_equal_private_gold_shortest_length",
+      "required_gold_plan_properties": [
+        "contains_move",
+        "contains_interact",
+        "reaches_public_objective",
+        "response_only_flip_fails_gold_optimal_success"
+      ]
+    },
+    "primary_execution_mode": "commit_once_then_execute_in_true_environment",
+    "secondary_execution_mode": "replan_each_step_with_frozen_rule",
+    "secondary_execution_role": "error_recovery_diagnostic_only",
+    "planner_action_order": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "safety_action_cap": 64
+  },
+  "conditions": [
+    "selected_structured_rule",
+    "direct_rgb_rule",
+    "gold_rule_oracle",
+    "gold_single_factor_flipped",
+    "constant_rule_c0_baseline"
+  ],
+  "artifact_contract": {
+    "exact_keys": [
+      "switch_mapping",
+      "door_response"
+    ],
+    "switch_mapping_values": [
+      "same_color",
+      "cross_color"
+    ],
+    "door_response_values": [
+      "open_only",
+      "toggle"
+    ],
+    "semantic_repair": false,
+    "extra_text_allowed": false,
+    "invalid_artifact_fallback": null,
+    "one_model_produced_artifact_per_evidence_sample_reused_across_both_tasks": true
+  },
+  "model_run": {
+    "activation_status": "pending_j4c_report_and_frontend_binding",
+    "prompt_sha256": {
+      "direct_rgb_rule_task.txt": "7748aaad5302e45f95bdd8e69e7b3703638e896d94a4c576b5b8e9c1895a37d2",
+      "rule_contract.txt": "5e15185a64d5d5ad4614cf7d1aa3e0f012bc6e77ee5aa4e5c3885bfbf2446eba",
+      "structured_rule_task.txt": "d061d0d4970fd5d0ece92665e621dbcc303dcd042d23d9c309e2f344f6cd6afd",
+      "visual_operational.txt": "a72cb5949a71d45239db855cafed44cf86cd92820a4b6e4d533a053fe228b1de"
+    },
+    "model_binding": {
+      "model_id": "Qwen/Qwen3.5-9B",
+      "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+      "adapter": null,
+      "new_training": false,
+      "precision": "bfloat16",
+      "quantization": "none"
+    },
+    "generation_profile": {
+      "enable_thinking": true,
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 20,
+      "presence_penalty": 1.5,
+      "max_new_tokens": 8192,
+      "budget_semantics": "single_combined_generation_cap",
+      "truncation_rule": "output_tokens_greater_than_or_equal_to_max_new_tokens",
+      "base_seed": 2026080422,
+      "request_seed_method": "uint32_from_sha256_of_base_seed_nul_sample_id",
+      "request_order_salt": "switchdoor-j4c-request-order-v1",
+      "answer_extraction": "suffix_after_last_think_end_marker_else_complete_decoded_suffix",
+      "fresh_context_per_request": true,
+      "single_completion": true,
+      "content_based_retry": false
+    },
+    "same_model_state_rule_contract_and_generation_profile_across_selected_and_direct": true,
+    "path_specific_evidence_instruction_is_the_only_prompt_difference": true,
+    "fresh_context_per_request": true,
+    "single_completion": true,
+    "content_based_retry": false
+  },
+  "evaluation": {
+    "independent_unit": "root_id",
+    "primary_metric": "root_macro_full_rule_gold_optimal_operational_success",
+    "primary_contrast": "selected_structured_rule_minus_direct_rgb_rule_on_gold_optimal_operational_success",
+    "full_rule_gold_optimal_operational_success": "mapping_gold_optimal_operational_success_and_response_gold_optimal_operational_success",
+    "secondary_metrics": [
+      "mapping_gold_optimal_operational_success",
+      "response_gold_optimal_operational_success",
+      "full_rule_exact",
+      "mapping_exact",
+      "response_exact",
+      "parse_rate",
+      "truncation_rate",
+      "nontruncated_parse_failure_rate",
+      "exact_given_parsed",
+      "invalid_output_reason_counts",
+      "prediction_distribution",
+      "eventual_mapping_objective_success",
+      "eventual_response_objective_success",
+      "action_regret_vs_gold_shortest",
+      "no_plan_rate",
+      "public_objective_failure_rate",
+      "execution_protocol_failure_rate",
+      "response_by_gold_type",
+      "committed_vs_replan_gold_optimal_recovery"
+    ],
+    "cluster_bootstrap_unit": "root_id",
+    "cluster_bootstrap_resamples": 2000,
+    "cluster_bootstrap_seed": 2026080599,
+    "invalid_empty_truncated_or_missing_model_artifacts_count_as_wrong": true,
+    "infrastructure_missing_responses_must_be_completed_before_formal_score": true,
+    "performance_gate": null
+  },
+  "validity_failures": [
+    "a fresh layout semantic orbit overlaps the prior registry or another split",
+    "the confirmation split is used for path selection training prompt edits or checkpoint selection",
+    "a root lacks any C0-C3 rule or either functional task",
+    "a support trace is not uniquely identifiable by the symbolic C0-C3 oracle",
+    "a rendered support frame disagrees with its symbolic state or hides the acted switch or door state",
+    "the gold oracle cannot solve every registered task",
+    "a mapping-only or response-only flip lacks its registered discriminative effect",
+    "the full J4C public parity receipt is absent incomplete or not bound to the registered J4C source receipt and aligned samples",
+    "the true environment executes the supplied candidate rule instead of the hidden gold rule",
+    "the committed primary plan is changed after observing true outcomes",
+    "model-visible input contains labels scorer metadata rollout goals or identity-bearing root/path fields",
+    "selected and direct requests use different model states generation profiles output contracts or unregistered prompt differences beyond their path-specific J4C evidence instructions",
+    "invalid or missing outputs are removed from the denominator",
+    "requests or tasks are treated as independent instead of clustering by root"
+  ],
+  "excluded_claims": [
+    "raw_jepa_latent_superiority_over_rgb",
+    "encoder_only_causal_effect",
+    "llm_learned_planning",
+    "end_to_end_visual_closed_loop",
+    "unknown_dsl_discovery",
+    "open_ended_program_synthesis",
+    "long_horizon_world_model",
+    "arc_agi_3_solution",
+    "em_training",
+    "independent_behavior_capability_beyond_rule_exact"
+  ],
+  "environment_adaptable": [
+    "compatible_model_serving_backend_and_dependency_versions",
+    "gpu_count_topology_batching_sharding_and_launch_method",
+    "absolute_paths_caches_containers_and_scheduler",
+    "response_transport_if_request_identity_and_scientific_semantics_are_preserved"
+  ]
+}

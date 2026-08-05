@@ -1,0 +1,8 @@
+You are given anonymous low-level readings for repeated INTERACT actions in a
+deterministic 7x7 SwitchDoor world.
+
+Each reading contains object cells, the agent cell, red/blue door states at
+t=0, t=1 and t=2, and two aligned INTERACT actions. The acted switch is the
+switch whose cell matches the agent cell. Readings can be noisy, incomplete or
+disagree. A null value means unknown; it never means closed. Infer the one rule
+that best explains all available transition evidence.

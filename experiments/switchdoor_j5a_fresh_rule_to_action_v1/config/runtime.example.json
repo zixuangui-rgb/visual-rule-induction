@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "backend_id": "replace_with_actual_server_backend",
+  "adapter": "server_adapter_module:callable",
+  "adapter_mode": "per_request",
+  "adapter_kwargs": {},
+  "request_seed_applied": true,
+  "model_binding": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "adapter": null,
+    "new_training": false,
+    "precision": "bfloat16",
+    "quantization": "none"
+  },
+  "generation_profile": {
+    "enable_thinking": true,
+    "do_sample": true,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 1.5,
+    "max_new_tokens": 8192,
+    "budget_semantics": "single_combined_generation_cap",
+    "truncation_rule": "output_tokens_greater_than_or_equal_to_max_new_tokens",
+    "base_seed": 2026080422,
+    "request_seed_method": "uint32_from_sha256_of_base_seed_nul_sample_id",
+    "request_order_salt": "switchdoor-j4c-request-order-v1",
+    "answer_extraction": "suffix_after_last_think_end_marker_else_complete_decoded_suffix",
+    "fresh_context_per_request": true,
+    "single_completion": true,
+    "content_based_retry": false
+  }
+}
