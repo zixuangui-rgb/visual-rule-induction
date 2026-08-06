@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j5b-matched-predicted-rule-v1",
+  "stage": "J5B",
+  "status": "frozen_reference_implementation",
+  "research_question": "On fresh paired SwitchDoor roots, how much root-macro two-field rule accuracy is lost when a frozen action-conditioned predicted-query latent interface replaces an otherwise matched actual-query observation reference before the same frozen probes and frozen Qwen3.5-9B?",
+  "claim_boundary": "This estimates insertion loss for one frozen three-member predictor interface under a fixed two-INTERACT query. It is not an encoder-only JEPA causal test, proof that the predictor uses arbitrary action tokens, learned planning, end-to-end visual control, open-ended program induction, or ARC-AGI-3 performance.",
+  "data": {
+    "grid_size": 7,
+    "renderer": "salient",
+    "render_resolution": 896,
+    "rules_per_root": 4,
+    "support_actions": ["INTERACT", "INTERACT"],
+    "query_actions": ["INTERACT", "INTERACT"],
+    "splits": {
+      "development": {
+        "root_count": 8,
+        "seed": 2026080601,
+        "role": "engineering_integration_only"
+      },
+      "confirmation": {
+        "root_count": 64,
+        "seed": 2026080602,
+        "role": "untouched_formal_evaluation"
+      }
+    },
+    "prior_orbit_registry": "upstream/prior_root_fingerprints.json",
+    "exclude_d4_and_global_color_exchange_orbits": true,
+    "exact_png_overlap_forbidden": true,
+    "root_bundle_layouts": [
+      "support_evidence",
+      "mapping_rollout",
+      "response_rollout"
+    ],
+    "support_switch_schedule": "root_index_parity_red_blue_balanced",
+    "data_generation_may_not_use_predictor_probe_or_llm_performance": true
+  },
+  "conditions": [
+    "predicted_query_matched",
+    "observed_query_matched"
+  ],
+  "matching_contract": {
+    "same_sample_root_query_q0_and_two_interact_actions": true,
+    "same_record_count": 3,
+    "same_payload_schema_and_trajectory_length": true,
+    "same_prompt_model_generation_profile_and_request_seed_within_sample": true,
+    "pairing_rule": "sort predictor seeds and probe seeds ascending, pair by index",
+    "pairs": [
+      {
+        "pair_index": 0,
+        "predictor_seed": 2026073101,
+        "probe_seed": 2026072901
+      },
+      {
+        "pair_index": 1,
+        "predictor_seed": 2026073102,
+        "probe_seed": 2026072902
+      },
+      {
+        "pair_index": 2,
+        "predictor_seed": 2026073103,
+        "probe_seed": 2026072903
+      }
+    ],
+    "anonymous_order": "one deterministic Q0-hash permutation shared by both conditions",
+    "interpretation": "Record count, schema and trajectory length are matched; independent information content is not assumed equal."
+  },
+  "front_end": {
+    "encoder": {
+      "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+      "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+      "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+      "checkpoint_key": "ema_encoder",
+      "model_input_size": 384,
+      "native_patch_grid": [24, 24],
+      "pool_grid": [7, 7],
+      "feature_dim": 768,
+      "cache_dtype": "float16",
+      "frozen": true
+    },
+    "predictor_model": {
+      "d_model": 128,
+      "history_patch_dim": 24,
+      "transformer_layers": 2,
+      "attention_heads": 4,
+      "feedforward_dim": 256,
+      "dropout": 0.0,
+      "action_embedding_dim": 32,
+      "action_vocabulary_size": 5,
+      "support_transition_count": 2,
+      "residual_output": true,
+      "zero_initialized_output": true
+    },
+    "predictors": [
+      {
+        "seed": 2026073101,
+        "sha256": "b0ca88f8e1f735291c59c22c6864e6d231f31ed164321a5a4c738c4a80177081"
+      },
+      {
+        "seed": 2026073102,
+        "sha256": "5d5f737c1d1d5295691821590860642c026ebfcb190fe276e3e95f63f8aa2cc5"
+      },
+      {
+        "seed": 2026073103,
+        "sha256": "2a5e2df9dad876c37f33fc77884b0b83984c6543ef66ab7950e988d2d5b66244"
+      }
+    ],
+    "probes": [
+      {
+        "seed": 2026072901,
+        "sha256": "e89f36f97c726838909ec093d8ccd26e6826058a99d8115a497d4579e9f860df"
+      },
+      {
+        "seed": 2026072902,
+        "sha256": "dba8a3776ff262d3d321096033474034357dfe8bc96a332a5d835d5ecc05afad"
+      },
+      {
+        "seed": 2026072903,
+        "sha256": "27bee18d81050672b4bbc939d771c4c9ab004e200123aca30176abbc6bd788b2"
+      }
+    ]
+  },
+  "tasks": {
+    "mapping_critical": {
+      "field_isolated": "switch_mapping",
+      "objective": "reach a spatial goal whose only path crosses the registered target door",
+      "other_field_neutral": true
+    },
+    "response_critical": {
+      "field_isolated": "door_response",
+      "objective": "operate both switches symmetrically, finish with both doors open, then reach the goal",
+      "other_field_neutral": true
+    },
+    "execution_mode": "commit inferred rule once then run fixed BFS in the true environment",
+    "projection_success_definition": "objective reached without execution failure and action count equals the gold-rule shortest action count",
+    "planner_action_order": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "safety_action_cap": 64
+  },
+  "artifact_contract": {
+    "exact_keys": ["switch_mapping", "door_response"],
+    "switch_mapping_values": ["same_color", "cross_color"],
+    "door_response_values": ["open_only", "toggle"],
+    "semantic_repair": false,
+    "extra_text_allowed": false,
+    "invalid_output_fallback": null
+  },
+  "model_run": {
+    "model_binding": {
+      "model_id": "Qwen/Qwen3.5-9B",
+      "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+      "adapter": null,
+      "frozen": true,
+      "new_training": false
+    },
+    "prompt_sha256": {
+      "structured_rule_task.txt": "97ee96402d5e69b529cac0cb9670f213944e03bf8f406c039d31631c7a0f187a",
+      "rule_contract.txt": "5e15185a64d5d5ad4614cf7d1aa3e0f012bc6e77ee5aa4e5c3885bfbf2446eba"
+    },
+    "generation_profile": {
+      "enable_thinking": true,
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "top_k": 20,
+      "presence_penalty": 1.5,
+      "max_new_tokens": 8192,
+      "truncation_rule": "output_tokens_greater_than_or_equal_to_max_new_tokens",
+      "base_seed": 2026080622,
+      "request_seed_method": "uint32_from_sha256_of_base_seed_nul_sample_id",
+      "request_order_salt": "switchdoor-j5b-request-order-v1",
+      "answer_extraction": "suffix_after_last_think_end_marker_else_complete_decoded_suffix",
+      "fresh_context_per_request": true,
+      "single_completion": true,
+      "content_based_retry": false
+    },
+    "formal_request_count": 512,
+    "development_request_count": 64,
+    "performance_gate": null
+  },
+  "evaluation": {
+    "independent_unit": "root_id",
+    "primary_metric": "root_macro_full_rule_exact",
+    "primary_contrast": "predicted_query_matched_minus_observed_query_matched",
+    "paired_root_bootstrap_resamples": 5000,
+    "paired_root_bootstrap_seed": 2026080699,
+    "error_classes": [
+      "truncated_output",
+      "strict_json_invalid",
+      "strict_json_valid_semantic_wrong",
+      "strict_json_valid_semantic_exact"
+    ],
+    "secondary_metrics": [
+      "mapping_exact",
+      "door_response_exact",
+      "strict_parse_rate",
+      "truncation_rate",
+      "exact_given_valid",
+      "prediction_distribution",
+      "confusion_by_gold_rule",
+      "fixed_decoder_exact",
+      "fixed_decoder_x_llm_error_table",
+      "low_level_warning_distribution",
+      "input_character_count",
+      "input_token_count_if_backend_available",
+      "paired_root_discordance",
+      "fixed_bfs_projection_success"
+    ],
+    "invalid_or_truncated_answers_count_as_wrong": true,
+    "infrastructure_failures_must_be_repaired_and_same_request_completed": true,
+    "performance_gate": null
+  },
+  "no_qwen_controls": {
+    "gold_rule_to_fixed_bfs_all_success": true,
+    "single_field_flips_break_the_registered_deterministic_projection": true,
+    "constant_c0_full_rule_exact": 0.25,
+    "fixed_decoder_runs_on_both_formal_evidence_conditions": true,
+    "full_3x3_fixed_decoder_sensitivity_is_diagnostic_only": true,
+    "history_mask_same_root_c0_c3_visible_evidence_byte_identical": true,
+    "query_action_substitution_is_diagnostic_only": true,
+    "fixed_bfs_projection_must_equal_full_rule_exact_per_sample": true
+  },
+  "validity_failures": [
+    "development_confirmation_or_prior_root_or_png_overlap",
+    "a_root_does_not_contain_exactly_one_C0_C1_C2_C3",
+    "support_or_query_transition_chain_is_misaligned_or_unsolvable",
+    "encoder_predictor_probe_prompt_or_model_identity_mismatch",
+    "predicted_and_observed_conditions_are_not_sample_paired_or_schema_matched",
+    "model_visible_payload_contains_identity_label_path_or_scorer_metadata",
+    "history_mask_control_is_not_byte_identical_within_root",
+    "gold_or_single_field_projection_control_is_broken",
+    "request_or_response_identity_set_is_incomplete",
+    "nonfinite_model_computation",
+    "fixed_denominator_or_root_cluster_scoring_is_changed"
+  ],
+  "environment_adaptable": [
+    "cuda_and_compatible_dependency_versions",
+    "gpu_count_topology_sharding_batching_and_launch_method",
+    "absolute_paths_caches_containers_and_scheduler",
+    "model_serving_backend_and_compatible_api",
+    "runtime_precision_when_the_frozen_model_state_and_outputs_are_preserved"
+  ],
+  "excluded_claims": [
+    "jepa_superiority_over_rgb",
+    "encoder_only_causal_effect",
+    "equal_independent_information_budget",
+    "general_action_token_use",
+    "learned_planning",
+    "end_to_end_visual_closed_loop",
+    "unknown_dsl_discovery",
+    "open_ended_program_synthesis",
+    "arc_agi_3_solution",
+    "em_training"
+  ]
+}
