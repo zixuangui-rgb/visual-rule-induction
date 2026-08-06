@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-rule-to-next-state-lora-v1",
+  "stage": "direction_b_sft_qualification",
+  "research_question": "Does a small direction-B LoRA improve the same Qwen3.5-9B model's causal use of an explicitly supplied SwitchDoor rule for one-step INTERACT next-door-state prediction?",
+  "model": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "precision": "bfloat16",
+    "quantization": "none",
+    "base_adapter": null
+  },
+  "domain": {
+    "switch_values": ["red", "blue"],
+    "door_values": ["closed", "open"],
+    "switch_mapping_values": ["same_color", "cross_color"],
+    "door_response_values": ["open_only", "toggle"],
+    "action": "INTERACT",
+    "door_pattern_order": ["00", "01", "10", "11"]
+  },
+  "data": {
+    "semantic_key_fields": [
+      "agent_on_switch",
+      "red_door_before",
+      "blue_door_before",
+      "action",
+      "switch_mapping",
+      "door_response"
+    ],
+    "unique_semantic_cells": 32,
+    "development_train": {
+      "door_patterns": ["10", "01"],
+      "unique_cells": 12
+    },
+    "development_holdout": {
+      "unique_cells": 4,
+      "cases": [
+        {"switch_mapping": "same_color", "door_response": "open_only", "agent_on_switch": "red", "door_pattern": "10"},
+        {"switch_mapping": "same_color", "door_response": "toggle", "agent_on_switch": "red", "door_pattern": "01"},
+        {"switch_mapping": "cross_color", "door_response": "open_only", "agent_on_switch": "blue", "door_pattern": "01"},
+        {"switch_mapping": "cross_color", "door_response": "toggle", "agent_on_switch": "blue", "door_pattern": "10"}
+      ]
+    },
+    "final_train": {
+      "door_patterns": ["10", "01"],
+      "unique_cells": 16,
+      "composition": "development_train_plus_development_holdout_after_epoch_selection"
+    },
+    "confirmation": {
+      "door_patterns": ["00", "11"],
+      "unique_cells": 16,
+      "mapping_edges": 4,
+      "response_edges": 4,
+      "unique_causal_edges": 8,
+      "status": "inherited_locked_j4b_endpoint_not_researcher_blind"
+    },
+    "excluded_training_inputs": ["supplied_rule_null", "predicted_rule_context", "true_world_target"]
+  },
+  "training": {
+    "task": "supplied_rule_plus_state_plus_INTERACT_to_next_door_state_json",
+    "loss_scope": "assistant_final_json_tokens_only",
+    "synthetic_chain_of_thought": false,
+    "seed_application": "apply_training_seed_before_lora_initialization_and_trainer_data_order",
+    "chat_template_enable_thinking": true,
+    "base_precision": "bfloat16",
+    "quantization": "none",
+    "trainable_scope": "LoRA_on_language_backbone_linear_modules_only",
+    "frozen_components": ["vision_encoder", "vision_connector", "token_embeddings", "lm_head", "all_non_LoRA_parameters"],
+    "target_module_policy": "all_nn_linear_descendants_of_the_server_resolved_language_backbone_prefix; vision_connector_embeddings_and_lm_head_are_forbidden",
+    "lora_rank": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "learning_rate": 0.00005,
+    "optimizer": "adamw_torch",
+    "weight_decay": 0.01,
+    "betas": [0.9, 0.999],
+    "epsilon": 1e-08,
+    "scheduler": "cosine",
+    "warmup_ratio": 0.05,
+    "max_grad_norm": 1.0,
+    "global_effective_batch": 4,
+    "packing": false,
+    "input_truncation_allowed": false,
+    "tuning": {
+      "seed": 2026080711,
+      "candidate_epochs": [10, 20, 40],
+      "candidate_run_policy": "three_independent_runs_from_the_same_base_with_scheduler_horizon_equal_to_candidate_epoch",
+      "selection_metric_order": [
+        "dev_strict_cell_exact_desc",
+        "dev_exact_given_parsed_desc",
+        "dev_parse_rate_desc",
+        "earlier_epoch"
+      ]
+    },
+    "final_seeds": [2026080721, 2026080722, 2026080723]
+  },
+  "generation": {
+    "enable_thinking": true,
+    "do_sample": true,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 1.5,
+    "max_new_tokens": 2112,
+    "answer_extraction": "suffix_after_last_think_end_marker_else_complete_decoded_suffix",
+    "fresh_context_per_request": true,
+    "single_completion": true,
+    "content_based_retry": false,
+    "dev_decode_seeds": [2026080731, 2026080732, 2026080733],
+    "confirmation_decode_seeds": [2026080741, 2026080742, 2026080743],
+    "seen_diagnostic_decode_seeds": [2026080751],
+    "request_order_seed": 2026080761
+  },
+  "evaluation": {
+    "primary_metric": "unique_edge_macro_causal_rule_use_exact",
+    "primary_contrast": "mean_of_three_lora_training_seeds_minus_concurrent_frozen_base",
+    "confirmation_requests_per_model_state": 48,
+    "registered_lora_training_seeds": 3,
+    "main_confirmation_request_total": 192,
+    "dev_checkpoint_request_total": 36,
+    "seen_diagnostic_request_total": 64,
+    "formal_generation_request_total": 292,
+    "strict_output_keys": ["red", "blue"],
+    "invalid_completion": "wrong_and_retained_in_denominator",
+    "missing_infrastructure_response": "resume_same_registered_request_before_scoring",
+    "confidence_interval": null,
+    "confidence_interval_reason": "finite_exhaustive_16_cell_panel_with_only_three_training_seed_repeats",
+    "performance_gate": null
+  },
+  "validity_failures": [
+    "the enumerated non-null semantic universe is not exactly 32 unique cells",
+    "development_train, development_holdout, and confirmation semantic keys overlap",
+    "a visible input maps to conflicting targets",
+    "a target is not recomputed from public state and supplied_rule by the fixed executor",
+    "model messages contain targets, scorer fields, context labels, root IDs, or sample IDs",
+    "confirmation data influence epoch, checkpoint, learning-rate, rank, or other recipe selection",
+    "frozen and LoRA conditions differ in base model identity, prompt, messages, generation profile, request seeds, or denominator",
+    "the direction-B run loads an evidence-to-rule or visual adapter",
+    "registered requests remain missing because of infrastructure failure at formal scoring",
+    "invalid or truncated completions are removed from the registered denominator",
+    "training produces non-finite loss or the wrong adapter is evaluated",
+    "the scorer does not recompute expected next states with the registered executor"
+  ],
+  "environment_adaptable": [
+    "compatible model and processor loading API",
+    "CUDA, PyTorch, Transformers, PEFT, and attention implementation",
+    "GPU count, topology, data parallelism, sharding, batching implementation, and launch mechanism",
+    "paths, caches, containers, schedulers, logs, and checkpoint storage",
+    "performance optimizations preserving global effective batch, messages, model state, seeds, and scoring"
+  ],
+  "excluded_claims": [
+    "unknown rule discovery",
+    "history, RGB, or JEPA evidence-to-rule improvement",
+    "visual understanding",
+    "online rule updating or active exploration",
+    "MOVE dynamics, long-horizon rollout, or planning",
+    "joint bidirectional training or EM",
+    "open-ended program synthesis",
+    "ARC-AGI-3 solution"
+  ]
+}

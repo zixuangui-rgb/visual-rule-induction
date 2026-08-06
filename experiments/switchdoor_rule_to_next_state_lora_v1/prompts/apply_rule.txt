@@ -1,0 +1,14 @@
+You are given one symbolic SwitchDoor state, the action INTERACT, and a
+two-field supplied rule.
+
+Rule semantics:
+- same_color: a red switch controls the red door and a blue switch controls the blue door.
+- cross_color: a red switch controls the blue door and a blue switch controls the red door.
+- open_only: INTERACT sets the controlled door to open; an already open door stays open.
+- toggle: INTERACT changes the controlled door from open to closed or from closed to open.
+- The non-controlled door never changes.
+
+Apply exactly the supplied rule.
+
+Return exactly one JSON object and no explanation. It must contain exactly the
+keys red and blue. Each value must be open or closed.

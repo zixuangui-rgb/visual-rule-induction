@@ -1,0 +1,13 @@
+{
+  "backend_id": "replace-with-server-backend-id",
+  "model_id": "Qwen/Qwen3.5-9B",
+  "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+  "precision": "bfloat16",
+  "quantization": "none",
+  "request_seed_applied": true,
+  "model_load_kwargs": {},
+  "processor_load_kwargs": {},
+  "language_backbone_prefix": "replace-with-the-audited-language-backbone-module-prefix",
+  "target_modules": ["replace-with-an-audited-full-language-linear-module-name"],
+  "gradient_checkpointing": true
+}
