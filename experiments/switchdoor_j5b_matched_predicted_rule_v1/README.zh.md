@@ -109,7 +109,7 @@ predicted_query_matched - observed_query_matched
 config/experiment.json       唯一机器可读科学事实源
 EXPERIMENT_PROTOCOL.zh.md    研究设计、指标与结论边界
 CLAUDE.md                    服务器 Agent 交接说明
-SERVER_CLOSEOUT_REQUEST.zh.md 正式运行完成后的只读收尾与工件回传任务
+SERVER_CLOSEOUT_REQUEST.zh.md 正式运行完成后的单 Markdown 只读收尾任务
 src/j5b_matched/             可运行参考实现
 tests/                       合同、泄漏、统计与回归测试
 data/                        已冻结的 8+64 root 数据

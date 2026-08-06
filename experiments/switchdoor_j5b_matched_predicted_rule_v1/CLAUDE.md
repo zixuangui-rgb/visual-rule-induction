@@ -4,8 +4,10 @@
 
 如果用户说明 J5B confirmation 已经完成，本轮不要重新运行 Qwen，也不要重新训练或
 生成 evidence。请优先执行 [SERVER_CLOSEOUT_REQUEST.zh.md](SERVER_CLOSEOUT_REQUEST.zh.md)：
-保护并回传正式工件，补齐 fixed-decoder、decoder×LLM 和 discordant-case 机制诊断。
-该收尾要求 0 次新增模型调用，且不能改写原正式结果。
+在服务器本地保护并读取正式工件，补齐 fixed-decoder、decoder×LLM 和 discordant-case
+机制诊断。服务器不需要 push 或交付原始附件；最终只生成一份自包含的
+`J5B_CLOSEOUT_RETURN.zh.md` 供用户手动传回。该收尾要求0次新增模型调用，且不能改写
+原正式结果。
 
 ## 你的任务
 
