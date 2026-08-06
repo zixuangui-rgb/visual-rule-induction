@@ -1,5 +1,12 @@
 # 服务器 Agent 交接：SwitchDoor J5B
 
+## 正式运行已经完成时
+
+如果用户说明 J5B confirmation 已经完成，本轮不要重新运行 Qwen，也不要重新训练或
+生成 evidence。请优先执行 [SERVER_CLOSEOUT_REQUEST.zh.md](SERVER_CLOSEOUT_REQUEST.zh.md)：
+保护并回传正式工件，补齐 fixed-decoder、decoder×LLM 和 discordant-case 机制诊断。
+该收尾要求 0 次新增模型调用，且不能改写原正式结果。
+
 ## 你的任务
 
 按 `switchdoor-j5b-matched-predicted-rule-v1` 完成 development 联调和 confirmation 正式运行。核心比较只有：
