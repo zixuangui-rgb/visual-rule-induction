@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "model_path_or_id": "Qwen/Qwen3.5-9B",
+  "model_revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+  "dtype": "bfloat16",
+  "model_load_kwargs": {
+    "device_map": "auto"
+  },
+  "tokenizer_load_kwargs": {},
+  "micro_batch_size": 1,
+  "backend_notes": "The reference loop derives accumulation separately for each stage. Adapt device mapping, parallelism, batching and compatible APIs to the server while preserving each registered global effective batch, then record the actual implementation. If model_path_or_id is changed to a local snapshot, also set local_model_revision to the registered Hugging Face commit after verifying that snapshot."
+}

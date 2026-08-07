@@ -1,0 +1,6 @@
+Infer the hidden SwitchDoor rule from the ordered latent history.
+Each action occurs between the frame before it and the frame after it.
+Return exactly one compact JSON object with keys switch_mapping and door_response.
+switch_mapping is same_color or cross_color.
+door_response is open_only or toggle.
+Do not add explanation, Markdown, class IDs, or additional keys.
