@@ -1,0 +1,39 @@
+{
+  "j6_data_dir": "/server/path/to/j6/formal_data",
+  "j6_observed_latent_dir": "/server/path/to/j6/latent_cache",
+  "j6_runtime_config": "/server/path/to/j6/runtime.json",
+  "j6_projector_checkpoints": [
+    {
+      "seed": 2026080811,
+      "checkpoint_dir": "/server/path/to/j6/final_seed_2026080811_epoch_3",
+      "expected_artifact_sha256": "FILL_FROM_THE_FROZEN_J6_FINAL_CHECKPOINT_BEFORE_INFERENCE"
+    },
+    {
+      "seed": 2026080812,
+      "checkpoint_dir": "/server/path/to/j6/final_seed_2026080812_epoch_3",
+      "expected_artifact_sha256": "FILL_FROM_THE_FROZEN_J6_FINAL_CHECKPOINT_BEFORE_INFERENCE"
+    },
+    {
+      "seed": 2026080813,
+      "checkpoint_dir": "/server/path/to/j6/final_seed_2026080813_epoch_3",
+      "expected_artifact_sha256": "FILL_FROM_THE_FROZEN_J6_FINAL_CHECKPOINT_BEFORE_INFERENCE"
+    }
+  ],
+  "j2f_predictor_checkpoints": [
+    {
+      "seed": 2026073101,
+      "checkpoint_path": "/server/path/to/j2f/seed_2026073101.pt"
+    },
+    {
+      "seed": 2026073102,
+      "checkpoint_path": "/server/path/to/j2f/seed_2026073102.pt"
+    },
+    {
+      "seed": 2026073103,
+      "checkpoint_path": "/server/path/to/j2f/seed_2026073103.pt"
+    }
+  ],
+  "device": "cuda",
+  "predictor_batch_size": 64,
+  "llm_batch_size": 1
+}
