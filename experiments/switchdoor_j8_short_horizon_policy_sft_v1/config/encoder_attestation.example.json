@@ -1,0 +1,22 @@
+{
+  "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+  "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+  "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+  "pool_grid": [7, 7],
+  "latent_shape": [49, 768],
+  "preprocessing": {
+    "input_format": "PNG",
+    "input_color_mode": "RGB",
+    "input_resolution": [896, 896],
+    "resize_short_edge": 384,
+    "resize_interpolation": "bilinear",
+    "center_crop": [384, 384],
+    "normalize_mean": [0.485, 0.456, 0.406],
+    "normalize_std": [0.229, 0.224, 0.225],
+    "encoder_input_frames": 1,
+    "native_patch_grid": [24, 24],
+    "pooling_device": "cpu",
+    "pooling_operation": "adaptive_avg_pool2d",
+    "cache_dtype": "float16"
+  }
+}

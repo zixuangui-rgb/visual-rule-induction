@@ -1,0 +1,9 @@
+You are choosing the next action in a SwitchDoor task.
+
+You receive a public task goal, a three-frame support latent history, the complete observed query latent-action history from reset through the current frame, and five candidate action branches. Each branch is labeled with one legal action and contains one latent block. Infer what is relevant only from those inputs.
+
+Choose exactly one of: MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, INTERACT.
+
+The formal scorer compares the conditional likelihood of the five canonical action strings. The answer must be exactly one action string.
+
+Do not add JSON, explanations, Markdown, coordinates, state fields, counters, rules, or alternative actions.

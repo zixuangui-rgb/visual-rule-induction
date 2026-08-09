@@ -1,0 +1,328 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j8-short-horizon-predicted-latent-policy-sft-v1",
+  "stage": "J8",
+  "status": "reference_implementation_included_pending_server_adaptation",
+  "research_question": "Does one-step action-conditioned predicted-latent branching improve supervised next-action selection and fresh-root closed-loop task success relative to an equal-budget current-latent-repeat control?",
+  "claim_boundary": "This experiment estimates the contribution of frozen J2f one-step predicted latent branches to a supervised short-horizon SwitchDoor policy recipe. It does not establish long-horizon planning, general world modelling, JEPA superiority, unknown-rule-family induction, or ARC-AGI-3 capability.",
+  "stage_order": [
+    "preflight_contract_and_data_audit",
+    "development_zero_shot_baseline",
+    "paired_formal_sft",
+    "frozen_final_confirmation"
+  ],
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "pool_grid": [7, 7],
+    "latent_shape": [49, 768],
+    "preprocessing": {
+      "input_format": "PNG",
+      "input_color_mode": "RGB",
+      "input_resolution": [896, 896],
+      "resize_short_edge": 384,
+      "resize_interpolation": "bilinear",
+      "center_crop": [384, 384],
+      "normalize_mean": [0.485, 0.456, 0.406],
+      "normalize_std": [0.229, 0.224, 0.225],
+      "encoder_input_frames": 1,
+      "native_patch_grid": [24, 24],
+      "pooling_device": "cpu",
+      "pooling_operation": "adaptive_avg_pool2d",
+      "cache_dtype": "float16"
+    },
+    "frozen": true
+  },
+  "predictor": {
+    "protocol_id": "switchdoor-j2f-replay-balanced-retention-v1",
+    "selection_rule": "lowest_registered_seed_fixed_before_any_J8_preflight_or_data_result",
+    "seed": 2026073101,
+    "checkpoint_sha256": "b0ca88f8e1f735291c59c22c6864e6d231f31ed164321a5a4c738c4a80177081",
+    "parameter_count": 1014584,
+    "architecture": {
+      "d_model": 128,
+      "history_patch_dim": 24,
+      "transformer_layers": 2,
+      "attention_heads": 4,
+      "feedforward_dim": 256,
+      "dropout": 0.0,
+      "action_embedding_dim": 32,
+      "action_vocabulary_size": 5
+    },
+    "frozen": true,
+    "candidate_actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "branch_horizon_steps": 1,
+    "branch_contract": "for_each_action_compute_P_of_support_context_current_latent_and_candidate_action",
+    "no_clipping_normalization_or_reencoding": true
+  },
+  "j6_start": {
+    "protocol_id": "switchdoor-j6-direct-observed-jepa-latent-sft-v1",
+    "recipe": "projector_only",
+    "epoch": 3,
+    "selection_rule": "lowest_registered_final_seed_fixed_before_any_J8_preflight_or_data_result",
+    "seed": 2026080811,
+    "projector_artifact_binding": "runtime_must_record_full_sha256_before_preflight"
+  },
+  "language_model": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "base_weights_frozen": true,
+    "token_embeddings_frozen": true,
+    "lm_head_frozen": true
+  },
+  "system_prompt": {
+    "file": "prompts/policy_action.txt",
+    "sha256": "06934c75547946cf39f00db0017fe26f230873abc4d06a2eb205d99cedddf12b"
+  },
+  "projector": {
+    "initialization": "registered_J6_projector_checkpoint",
+    "input_dim": 768,
+    "patch_count": 49,
+    "soft_tokens_per_frame": 4,
+    "resampler_heads": 8,
+    "mlp_width": 2048,
+    "dropout": 0.0,
+    "parameter_dtype": "float32",
+    "shared_across_all_support_query_and_branch_frames": true
+  },
+  "data": {
+    "generator_family": "fresh_switchdoor_short_horizon_policy_roots",
+    "split_unit": "root_id",
+    "root_counts": {
+      "preflight": 16,
+      "train": 1024,
+      "dev": 128,
+      "confirmation": 256
+    },
+    "split_seeds": {
+      "preflight": 2026081101,
+      "train": 2026081102,
+      "dev": 2026081103,
+      "confirmation": 2026081104
+    },
+    "prior_semantic_orbit_registry": {
+      "file": "upstream/prior_semantic_orbits.json",
+      "sha256": "cedab7115e3199bc7e1be461c6cb2c9ddd06270e6dcd6d2201d1b89f9c06d9f1",
+      "unique_orbit_count": 6620,
+      "semantic_unit": "complete_world_layout_including_agent_start"
+    },
+    "rule_ids_per_root": ["C0", "C1", "C2", "C3"],
+    "task_roles_per_rule": ["mapping_critical", "response_critical"],
+    "registered_training_decisions_per_task": 2,
+    "registered_training_decision_targets_per_task": [
+      "one_MOVE",
+      "one_INTERACT"
+    ],
+    "training_decisions_per_root": 16,
+    "training_decisions_total": 16384,
+    "move_direction_target_distribution": "reported_not_forced",
+    "layout_orientation": "seeded_independent_uniform_D4_transform_per_role_reported_not_forced",
+    "all_registered_decisions_have_one_unique_gold_next_action": true,
+    "support_history": {
+      "frames": ["H0", "H1", "H2"],
+      "actions": ["INTERACT", "INTERACT"],
+      "uniquely_identifies_rule": true
+    },
+    "query_history": {
+      "format": "Q0_action0_Q1_action1_through_Qt",
+      "visibility": "complete_observed_latent_action_history_since_query_reset",
+      "truncation": "none_within_the_registered_episode_action_cap",
+      "states_are_real_environment_observations": true
+    },
+    "mapping_critical_goal": "reach_the_public_goal_through_the_rule_relevant_door_with_MOVE_and_INTERACT_required",
+    "response_critical_public_goal": {
+      "minimum_interactions_with_each_switch": 2,
+      "required_final_red_door": "open",
+      "required_final_blue_door": "open",
+      "must_reach_public_goal": true
+    },
+    "closed_loop_action_cap": "oracle_shortest_action_count_plus_8",
+    "split_isolation": [
+      "root_ids_disjoint",
+      "D4_geometry_plus_global_color_swap_orbits_disjoint",
+      "exact_rendered_images_disjoint"
+    ],
+    "confirmation_never_enters_prompt_training_checkpoint_or_recipe_selection": true
+  },
+  "model_visible_input": {
+    "shared_by_both_arms": [
+      "public_task_goal_without_private_coordinates",
+      "three_support_JEPA_latents_H0_H1_H2_and_their_two_INTERACT_actions",
+      "complete_query_observed_JEPA_latent_action_history_Q0_a0_Q1_through_Qt",
+      "five_canonical_candidate_action_names",
+      "one_branch_latent_for_each_candidate_action"
+    ],
+    "query_action_history_is_public": true,
+    "condition_name_visible": false,
+    "forbidden": [
+      "RGB_or_pixel_values",
+      "symbolic_state_or_probe_or_observer_records",
+      "gold_rule_or_C0_C3_identity",
+      "agent_or_object_coordinates",
+      "explicit_switch_interaction_counters",
+      "gold_next_action_or_oracle_plan",
+      "root_sample_split_condition_checkpoint_or_file_identity",
+      "scorer_metadata"
+    ]
+  },
+  "arms": {
+    "predicted_branches": {
+      "branch_latent_for_action_a": "frozen_J2f_P_support_context_zQt_a",
+      "all_other_visible_input": "shared_exactly_with_current_repeat"
+    },
+    "current_repeat": {
+      "branch_latent_for_action_a": "exact_copy_of_zQt_for_all_five_actions",
+      "all_other_visible_input": "shared_exactly_with_predicted_branches"
+    }
+  },
+  "action_output": {
+    "method": "mean_conditional_log_likelihood_over_five_canonical_action_strings",
+    "canonical_candidate_order": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "score_tie_break": "earliest_canonical_candidate_order",
+    "free_generation_is_not_the_formal_scorer": true
+  },
+  "training": {
+    "arms": ["predicted_branches", "current_repeat"],
+    "starting_state": "same_frozen_J6_projector_and_same_base_language_model_for_every_arm_and_seed",
+    "trainable_scope": [
+      "J6_projector",
+      "rank_16_language_backbone_LoRA"
+    ],
+    "frozen_scope": [
+      "V_JEPA_encoder",
+      "J2f_predictor",
+      "base_language_model_weights",
+      "token_embeddings",
+      "lm_head"
+    ],
+    "paired_training_seeds": [2026081001, 2026081002, 2026081003],
+    "paired_training_rng_reset_after_all_arm_specific_loading": true,
+    "epochs": 3,
+    "checkpoint_selection": "none_use_fixed_epoch_3_for_every_arm_and_seed",
+    "development_affects_training_choice": false,
+    "optimizer": "adamw",
+    "scheduler": "cosine",
+    "warmup_ratio": 0.03,
+    "global_batch_size": 32,
+    "projector_learning_rate": 0.0001,
+    "lora_learning_rate": 0.00002,
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "loss_scope": "gold_action_candidate_target_tokens_only",
+    "lora": {
+      "rank": 16,
+      "alpha": 32,
+      "dropout": 0.05,
+      "target_scope": "resolved_language_backbone_q_k_v_o_gate_up_down_projections_only"
+    },
+    "no_early_stopping": true,
+    "no_result_dependent_retry_or_seed_selection": true,
+    "performance_gate": null
+  },
+  "preflight": {
+    "split": "preflight",
+    "purpose": "audit_data_visibility_pairing_artifact_identity_and_finite_forward_execution",
+    "checks": [
+      "all_four_rules_and_two_tasks_present_per_root",
+      "one_registered_MOVE_and_one_registered_INTERACT_decision_per_task",
+      "support_history_uniquely_identifies_the_rule",
+      "query_history_is_complete_and_matches_real_environment_replay",
+      "response_goal_counters_are_recoverable_only_from_visible_history_not_private_fields",
+      "five_actions_produce_five_finite_branch_tensors",
+      "predicted_branch_uses_the_registered_action_and_current_latent",
+      "current_repeat_branches_are_bitwise_equal_to_current_latent",
+      "both_arms_share_every_other_visible_token_and_training_target"
+    ],
+    "low_capability_scores_do_not_stop_later_stages": true
+  },
+  "zero_shot_baseline": {
+    "split": "dev",
+    "model_state": "frozen_J6_start_without_J8_policy_training",
+    "conditions": ["predicted_branches", "current_repeat"],
+    "does_not_select_prompt_epoch_recipe_seed_or_whether_training_continues": true
+  },
+  "evaluation": {
+    "primary_split": "confirmation",
+    "primary_metric": "root_macro_closed_loop_task_success",
+    "primary_contrast": "predicted_branches_minus_current_repeat",
+    "independent_unit": "root_id",
+    "within_root_aggregation": "average_C0_C3_mapping_response_and_then_the_three_paired_training_seeds",
+    "paired_bootstrap_resamples": 5000,
+    "paired_bootstrap_seed": 2026081091,
+    "secondary_metrics": [
+      "root_macro_fixed_decision_next_action_exact",
+      "mapping_critical_closed_loop_success",
+      "response_critical_closed_loop_success",
+      "MOVE_target_next_action_exact",
+      "INTERACT_target_next_action_exact",
+      "action_count_regret",
+      "wall_collision_count",
+      "off_switch_interact_count",
+      "per_training_seed_metrics",
+      "five_action_prediction_distribution_and_confusion"
+    ],
+    "invalid_missing_or_nonfinite": "repair_infrastructure_and_complete_the_same_registered_rows_never_remove_them_from_the_denominator",
+    "performance_gate": null
+  },
+  "mechanism_controls": {
+    "scope": "fixed_confirmation_decision_panel_only_not_closed_loop",
+    "auxiliary_predicted_checkpoint_current_repeat_input": "replace_all_five_branches_with_the_current_latent_without_switching_to_the_separately_trained_current_repeat_checkpoint",
+    "action_shuffled": "within_each_decision_permute_the_five_branch_latents_across_action_labels_while_everything_else_stays_fixed",
+    "cross_rule_history": "within_the_same_root_task_and_query_state_replace_the_complete_support_history_with_a_fixed_different_rule_donor_recompute_predicted_branches_and_keep_target_gold_unchanged",
+    "cross_rule_donor_map": {
+      "C0": "C3",
+      "C1": "C2",
+      "C2": "C1",
+      "C3": "C0"
+    },
+    "controls_do_not_enter_training_or_checkpoint_selection": true
+  },
+  "validity_failures": [
+    "root_or_visual_orbit_or_exact_image_overlap_across_splits",
+    "registered_task_or_decision_counts_differ",
+    "a_registered_decision_has_no_unique_gold_next_action",
+    "support_history_does_not_uniquely_identify_the_rule",
+    "rendered_observation_latent_or_symbolic_replay_identity_is_misaligned",
+    "query_history_is_truncated_reordered_or_contains_unobserved_future_latents",
+    "private_state_coordinate_counter_rule_label_or_oracle_plan_enters_model_visible_input",
+    "the_two_arms_differ_outside_the_five_branch_latent_values",
+    "a_predicted_branch_uses_the_wrong_action_state_history_or_checkpoint",
+    "V_JEPA_or_J2f_is_updated",
+    "trainable_parameters_leave_the_registered_projector_plus_LoRA_scope",
+    "dev_or_confirmation_selects_epoch_recipe_prompt_seed_or_continuation",
+    "one_arm_or_training_seed_is_omitted_because_of_its_score",
+    "registered_rows_or_episodes_are_removed_from_the_denominator",
+    "training_or_candidate_scores_are_nonfinite",
+    "decisions_episodes_or_training_seeds_are_treated_as_independent_instead_of_roots"
+  ],
+  "environment_adaptable": [
+    "python_cuda_pytorch_transformers_peft_versions",
+    "single_or_multi_device_parallelism_sharding_batching_and_launch_method",
+    "microbatch_and_gradient_accumulation_while_preserving_global_effective_batch",
+    "artifact_cache_output_and_log_locations",
+    "attention_backend_and_equivalent_model_loading_or_candidate_scoring_API",
+    "checkpoint_storage_and_recovery_without_result_dependent_reruns"
+  ],
+  "excluded_claims": [
+    "long_horizon_planning_or_general_closed_loop_control",
+    "J2f_is_a_general_world_model",
+    "JEPA_is_better_than_RGB_or_another_encoder",
+    "reinforcement_learning_or_unsupervised_policy_learning",
+    "unknown_DSL_or_open_ended_program_induction",
+    "EM_or_BoLT_training",
+    "ARC_AGI_3_solution"
+  ]
+}

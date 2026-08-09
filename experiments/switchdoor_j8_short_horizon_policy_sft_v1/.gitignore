@@ -1,0 +1,14 @@
+.venv/
+*.egg-info/
+build/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+artifacts/
+outputs/
+checkpoints/
+data/
+latents/
+runtime.json
+uv.lock

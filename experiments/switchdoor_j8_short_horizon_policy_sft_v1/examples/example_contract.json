@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "purpose": "Illustrative interface contract, not a serialized model request. Each SOFT_TOKEN_BLOCK denotes an in-memory tensor and is never literal prompt text.",
+  "condition_name_visible_to_model": false,
+  "model_visible": {
+    "public_goal": "Complete the registered public task objective.",
+    "support_history": [
+      {"latent": "SOFT_TOKEN_BLOCK", "then_action": "INTERACT"},
+      {"latent": "SOFT_TOKEN_BLOCK", "then_action": "INTERACT"},
+      {"latent": "SOFT_TOKEN_BLOCK"}
+    ],
+    "complete_query_history": [
+      {"latent": "SOFT_TOKEN_BLOCK", "then_action": "MOVE_RIGHT"},
+      {"latent": "SOFT_TOKEN_BLOCK", "then_action": "INTERACT"},
+      {"latent": "SOFT_TOKEN_BLOCK"}
+    ],
+    "candidate_branches": [
+      {"action": "MOVE_UP", "latent": "SOFT_TOKEN_BLOCK"},
+      {"action": "MOVE_DOWN", "latent": "SOFT_TOKEN_BLOCK"},
+      {"action": "MOVE_LEFT", "latent": "SOFT_TOKEN_BLOCK"},
+      {"action": "MOVE_RIGHT", "latent": "SOFT_TOKEN_BLOCK"},
+      {"action": "INTERACT", "latent": "SOFT_TOKEN_BLOCK"}
+    ]
+  },
+  "arm_semantics": {
+    "predicted_branches": "Each branch tensor is frozen J2f P(support_context, current_latent, branch_action).",
+    "current_repeat": "All five branch tensors are exact copies of the current query latent."
+  },
+  "formal_output_candidates": [
+    "MOVE_UP",
+    "MOVE_DOWN",
+    "MOVE_LEFT",
+    "MOVE_RIGHT",
+    "INTERACT"
+  ],
+  "forbidden_model_visible_fields": [
+    "symbolic_state",
+    "coordinates",
+    "explicit_interaction_counter",
+    "gold_rule",
+    "gold_action",
+    "oracle_plan",
+    "sample_or_condition_identity"
+  ]
+}

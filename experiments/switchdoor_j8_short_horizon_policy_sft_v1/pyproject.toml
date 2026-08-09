@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-j8-policy"
+version = "0.1.0"
+description = "Short-horizon predicted-latent policy SFT for SwitchDoor"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "Pillow>=10"]
+
+[project.optional-dependencies]
+runtime = [
+  "accelerate>=1.2",
+  "peft>=0.14",
+  "torch>=2.5",
+  "transformers>=4.57",
+]
+test = ["pytest>=8", "ruff>=0.9"]
+
+[project.scripts]
+j8-policy = "j8_policy.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 96
+target-version = "py311"

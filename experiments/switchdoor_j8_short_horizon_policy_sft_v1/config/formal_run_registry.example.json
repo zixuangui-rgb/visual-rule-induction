@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j8-short-horizon-predicted-latent-policy-sft-v1",
+  "checkpoints": [
+    {"arm": "predicted_branches", "seed": 2026081001, "path": null},
+    {"arm": "predicted_branches", "seed": 2026081002, "path": null},
+    {"arm": "predicted_branches", "seed": 2026081003, "path": null},
+    {"arm": "current_repeat", "seed": 2026081001, "path": null},
+    {"arm": "current_repeat", "seed": 2026081002, "path": null},
+    {"arm": "current_repeat", "seed": 2026081003, "path": null}
+  ]
+}
