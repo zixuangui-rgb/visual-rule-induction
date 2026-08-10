@@ -1,0 +1,19 @@
+{
+  "data_dir": "/server/path/to/j62_data",
+  "latent_dir": "/server/path/to/j62_latents",
+  "model_path_or_id": "Qwen/Qwen3.5-9B",
+  "local_model_revision": null,
+  "dtype": "bfloat16",
+  "initial_projector_checkpoints": {
+    "2026081301": "/server/path/to/seed_2026081301/projector.pt",
+    "2026081302": "/server/path/to/seed_2026081302/projector.pt",
+    "2026081303": "/server/path/to/seed_2026081303/projector.pt"
+  },
+  "model_load_kwargs": {},
+  "tokenizer_load_kwargs": {},
+  "dataloader_workers": null,
+  "micro_batch_size": null,
+  "gradient_accumulation_steps": null,
+  "device_strategy": null,
+  "attention_backend": null
+}

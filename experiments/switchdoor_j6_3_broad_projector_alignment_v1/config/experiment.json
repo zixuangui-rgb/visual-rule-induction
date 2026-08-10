@@ -1,0 +1,189 @@
+{
+  "schema_version": "switchdoor-j63-config-v1",
+  "protocol_id": "switchdoor-j6-3-broad-projector-alignment-v1",
+  "research_question": "Under matched roots, paired examples, optimizer-update schedules and a shared 16-token initialization, does broad observable visual-language alignment produce a projector that supports better hidden-rule recovery than continuing the existing narrow three-field alignment?",
+  "upstream": {
+    "data_protocol_id": "switchdoor-j6-2-factor-balanced-no-anchor-v1",
+    "required_files": [
+      "public/train.jsonl",
+      "public/dev.jsonl",
+      "public/confirmation.jsonl",
+      "private/labels_train.jsonl",
+      "private/labels_dev.jsonl",
+      "private/labels_confirmation.jsonl",
+      "private/roots.jsonl",
+      "private/state_targets.jsonl",
+      "encoder_only/frames.jsonl"
+    ],
+    "initial_projector": {
+      "source_stage": "three_field_aligned_16_token_projector",
+      "must_be_shared_within_paired_seed": true,
+      "soft_tokens_per_frame": 16,
+      "latent_shape": [49, 768]
+    }
+  },
+  "data": {
+    "root_counts": {
+      "train": 2048,
+      "dev": 256,
+      "confirmation": 512
+    },
+    "confirmation_strata": {
+      "iid": 128,
+      "layout_ood": 128,
+      "action_ood": 128,
+      "combined_ood": 128
+    },
+    "rules_per_root": 4,
+    "history": {
+      "minimum_actions": 7,
+      "maximum_actions": 10,
+      "minimum_frames": 8,
+      "maximum_frames": 11,
+      "same_action_script_within_root": true
+    },
+    "alignment_examples_per_episode": {
+      "scene_description": 1,
+      "atomic_state": 3,
+      "spatial_relation": 2,
+      "transition": 2,
+      "history_summary": 1
+    },
+    "paired_arms_use_identical_visible_inputs": true,
+    "private_fields_forbidden_from_model_input": [
+      "root_id",
+      "split",
+      "stratum",
+      "rule_id",
+      "gold_state",
+      "gold_answer",
+      "candidate_scores",
+      "file_path",
+      "hash"
+    ]
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "architecture": "ViT-B/16",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "checkpoint_key": "ema_encoder",
+    "model_input_size": 384,
+    "native_patch_grid": [24, 24],
+    "pool_grid": [7, 7],
+    "latent_shape": [49, 768],
+    "cache_dtype": "float16",
+    "frozen": true
+  },
+  "projector": {
+    "latent_dim": 768,
+    "patch_count": 49,
+    "soft_tokens_per_frame": 16,
+    "attention_heads": 8,
+    "mlp_width": 2048,
+    "dropout": 0.0,
+    "max_history_frames": 11,
+    "time_encoding": "fixed_sinusoidal",
+    "incoming_action_embedding": true
+  },
+  "language_model": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "thinking": false,
+    "base_frozen_during_alignment": true,
+    "base_frozen_during_rule_sft": true
+  },
+  "arms": {
+    "narrow_continue": {
+      "alignment_target": "three_field_state_json",
+      "description": "Continue the existing agent-on-switch plus two-door-state generation alignment."
+    },
+    "broad_alignment": {
+      "alignment_target": "scene_atomic_spatial_transition_history",
+      "description": "Train the same projector on deterministic observable descriptions and QA derived from the same visible histories."
+    }
+  },
+  "alignment_training": {
+    "epochs": 2,
+    "paired_training_seeds": [2026081301, 2026081302, 2026081303],
+    "optimizer": "AdamW",
+    "projector_learning_rate": 0.0001,
+    "weight_decay": 0.01,
+    "warmup_ratio": 0.03,
+    "schedule": "cosine",
+    "global_effective_batch_size": 64,
+    "loss": "per_example_mean_target_token_nll",
+    "family_balancing": "inverse_examples_per_family_with_root_equal_weight",
+    "budget_matching": "same_roots_examples_batch_order_and_optimizer_updates_target_token_exposure_reported_not_equalized",
+    "trainable": ["projector"],
+    "frozen": ["encoder", "language_model"]
+  },
+  "rule_sft": {
+    "epochs": 3,
+    "optimizer": "AdamW",
+    "learning_rate": 0.00002,
+    "weight_decay": 0.01,
+    "warmup_ratio": 0.03,
+    "schedule": "cosine",
+    "global_effective_batch_size": 32,
+    "projector_frozen": true,
+    "lora": {
+      "rank": 16,
+      "alpha": 32,
+      "dropout": 0.05,
+      "bias": "none"
+    },
+    "loss": "balanced_mapping_and_response_value_token_nll",
+    "trainable": ["language_backbone_lora"],
+    "frozen": ["encoder", "projector", "language_model_base"]
+  },
+  "evaluation": {
+    "primary_metric": "root_macro_single_factor_edge_exact",
+    "secondary_metrics": [
+      "root_macro_full_rule_exact",
+      "switch_mapping_exact",
+      "door_response_exact",
+      "broad_family_macro_exact",
+      "minimal_pair_consistency"
+    ],
+    "report_confirmation_strata": true,
+    "candidate_scoring": "mean_conditional_log_likelihood",
+    "bootstrap_unit": "root",
+    "bootstrap_resamples": 5000,
+    "bootstrap_seed": 2026081399,
+    "primary_contrast": "broad_alignment_minus_narrow_continue",
+    "confirmation_used_once_after_training_freeze": true,
+    "performance_gate": null
+  },
+  "recoverability_diagnostic": {
+    "enabled": true,
+    "targets": [
+      "agent_position",
+      "agent_on_switch",
+      "red_door_state",
+      "blue_door_state"
+    ],
+    "representations": ["raw_jepa_latent", "projected_soft_tokens"],
+    "decoder": "matched_four_query_attention_readout",
+    "readout_queries": 4,
+    "attention_heads": 4,
+    "hidden_width": 256,
+    "epochs": 5,
+    "seed": 2026081398,
+    "learning_rate": 0.001,
+    "global_effective_batch_size": 64,
+    "independent_unit": "root",
+    "interpretation": "supervised_recoverability_not_mutual_information"
+  },
+  "validity_failures": [
+    "root_or_rendered_frame_overlap_across_splits",
+    "different_visible_input_within_a_paired_alignment_example",
+    "different_initial_projector_within_a_paired_seed",
+    "different_alignment_or_rule_sft_budget_between_arms",
+    "confirmation_used_for_training_selection_or_early_stopping",
+    "private_rule_or_state_label_visible_in_model_input",
+    "missing_registered_root_or_rule",
+    "nonfinite_training_or_candidate_score",
+    "wrong_model_encoder_or_checkpoint_identity"
+  ]
+}

@@ -1,0 +1,1 @@
+Infer the hidden switch-door rule from the complete ordered latent history and the actions between frames. Return exactly one JSON object with exactly two fields: {"switch_mapping":"same_color|cross_color","door_response":"open_only|toggle"}. Do not add analysis, Markdown, or any other field.

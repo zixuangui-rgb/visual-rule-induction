@@ -1,0 +1,29 @@
+{
+  "public_visible_evidence": {
+    "family": "transition",
+    "frame_ids": ["opaque_frame_before", "opaque_frame_after"],
+    "actions": ["INTERACT"],
+    "frame_indices": [4, 5],
+    "incoming_actions": ["MOVE_RIGHT", "INTERACT"]
+  },
+  "narrow_continue": {
+    "question": "Report agent_on_switch, red_door, and blue_door for the final observation.",
+    "target": {
+      "agent_on_switch": "red",
+      "red_door": "open",
+      "blue_door": "closed"
+    }
+  },
+  "broad_alignment": {
+    "question": "Describe exactly what changed across this action.",
+    "target": {
+      "action": "INTERACT",
+      "agent_moved": false,
+      "agent_position_before": 17,
+      "agent_position_after": 17,
+      "red_door_change": "opened",
+      "blue_door_change": "none"
+    }
+  },
+  "note": "The two arms share the exact same latent frames and action. This human-readable file is illustrative and is never used as formal data."
+}
