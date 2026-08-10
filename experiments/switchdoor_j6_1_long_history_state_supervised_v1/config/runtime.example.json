@@ -1,0 +1,9 @@
+{
+  "model_path_or_id": "Qwen/Qwen3.5-9B",
+  "vjepa_repository_or_package": "/server/path/to/vjepa2",
+  "vjepa_checkpoint": "/server/path/to/vjepa2_1_vit_base_384.pth",
+  "source_rgb_experiment": "/server/path/to/qwen35_9b_dynamic_rule_lora_baseline_v1",
+  "work_dir": "/server/path/to/j61_work",
+  "device_strategy": "adapt_to_server",
+  "notes": "Paths, cache placement, distributed launch, precision-compatible attention and batch implementation are environment choices. They must not change the scientific config."
+}

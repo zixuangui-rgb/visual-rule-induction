@@ -1,0 +1,307 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j6-1-long-history-state-supervised-v1",
+  "stage": "J6.1",
+  "status": "reference_implementation_ready_for_server_adaptation",
+  "research_question": "Can a frozen observed V-JEPA 49-token history, compressed to 16 soft tokens per frame and augmented with explicit time and action metadata, support generalizable recovery of the two hidden SwitchDoor rule fields when the bridge is directly supervised to preserve the complete seven-field observable state?",
+  "claim_boundary": "A positive result qualifies one supervised direct-observed-latent interface for the fixed four-rule SwitchDoor DSL. It does not establish JEPA superiority, predictor usefulness, general action-conditioned dynamics, planning, open-ended program induction, EM training, or ARC-AGI-3 performance.",
+  "task": {
+    "environment": "Switch-Door",
+    "grid_size": 7,
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "rule_order": ["C0", "C1", "C2", "C3"],
+    "rule_configs": {
+      "C0": {"switch_mapping": "same_color", "door_response": "open_only"},
+      "C1": {"switch_mapping": "same_color", "door_response": "toggle"},
+      "C2": {"switch_mapping": "cross_color", "door_response": "open_only"},
+      "C3": {"switch_mapping": "cross_color", "door_response": "toggle"}
+    },
+    "movement_semantics": "A move into a wall, closed door, or boundary is a deterministic no-op.",
+    "interaction_semantics": "INTERACT affects only the switch under the agent; elsewhere it is a deterministic no-op.",
+    "initial_doors": {"red": "closed", "blue": "closed"}
+  },
+  "data": {
+    "source_experiment": "qwen35_9b_dynamic_rule_lora_baseline_v1",
+    "source_protocol_id": "qwen35-9b-switchdoor-dynamic-rule-lora-baseline-v1",
+    "independent_unit": "root_family_id",
+    "split_unit": "root_family_id",
+    "rules_per_root": 4,
+    "root_counts": {"train": 1024, "dev": 128, "confirmation": 256},
+    "rule_episode_counts": {"train": 4096, "dev": 512, "confirmation": 1024},
+    "generator_source_split_mapping": {"train": "train", "dev": "dev"},
+    "confirmation_strata": {
+      "iid": {"roots": 64, "source_split": "final_iid", "layout_family": "near", "action_family": "core"},
+      "layout_ood": {"roots": 64, "source_split": "final_layout_ood", "layout_family": "far", "action_family": "core"},
+      "action_ood": {"roots": 64, "source_split": "final_action_ood", "layout_family": "near", "action_family": "five"},
+      "combined_ood": {"roots": 64, "source_split": "final_combined_ood", "layout_family": "far", "action_family": "five"}
+    },
+    "train_dev_conditions": {"layout_family": "near", "action_family": "core"},
+    "layout_families": {
+      "near": {"switch_manhattan_distance": 1},
+      "far": {"switch_manhattan_distance": 2}
+    },
+    "action_families": {
+      "core": [[1, 3], [3, 1], [3, 3]],
+      "five": [[1, 5], [5, 1]]
+    },
+    "history_contract": {
+      "minimum_actions": 7,
+      "maximum_actions": 10,
+      "minimum_frames": 8,
+      "maximum_frames": 11,
+      "same_rule_independent_actions_across_C0_C3": true,
+      "one_blocked_move_noop_at_each_switch": true,
+      "mapping_and_response_witness_required": true,
+      "unique_symbolic_rule_required": true,
+      "unique_rendered_rule_required": true,
+      "terminal_state_and_png_equal_across_rules": true,
+      "all_declared_frames_must_reach_encoder": true,
+      "all_cached_frame_latents_must_reach_bridge": true,
+      "short_history_ablation": "three consecutive frames around the first two INTERACT actions at the registered repeatedly interacted switch",
+      "short_history_actions": ["INTERACT", "INTERACT"]
+    },
+    "state_target_fields": [
+      "agent_position",
+      "red_switch_position",
+      "blue_switch_position",
+      "red_door_position",
+      "red_door_state",
+      "blue_door_position",
+      "blue_door_state"
+    ],
+    "state_head_targets": {
+      "agent_position": {"classes": 49},
+      "red_switch_position": {"classes": 49},
+      "blue_switch_position": {"classes": 49},
+      "red_door_joint": {"classes": 98, "encoding": "2 * red_door_position + red_door_state"},
+      "blue_door_joint": {"classes": 98, "encoding": "2 * blue_door_position + blue_door_state"}
+    },
+    "renderer": "salient",
+    "visual_condition_id": "r896__salient__operational",
+    "render_resolution": 896,
+    "exact_rule_balance_within_every_root": true,
+    "source_visual_orbits_disjoint_across_splits": true,
+    "source_pngs_disjoint_across_splits": true,
+    "confirmation_never_enters_training_or_selection": true,
+    "model_visible_identifiers": false,
+    "seeds": {
+      "train": 2026081011,
+      "dev": 2026081012,
+      "final_iid": 2026081013,
+      "final_layout_ood": 2026081014,
+      "final_action_ood": 2026081015,
+      "final_combined_ood": 2026081016,
+      "opaque_ids": 2026081017
+    }
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "architecture": "ViT-B/16",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "checkpoint_key": "ema_encoder",
+    "model_input_size": 384,
+    "native_patch_grid": [24, 24],
+    "pool_grid": [7, 7],
+    "latent_shape": [49, 768],
+    "cache_dtype": "float16",
+    "frozen": true
+  },
+  "language_model": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "start_from_original_pretrained_checkpoint": true,
+    "base_weights_frozen": true,
+    "token_embeddings_frozen": true,
+    "lm_head_frozen": true,
+    "thinking": false
+  },
+  "bridge": {
+    "input_tokens_per_frame": 49,
+    "input_dim": 768,
+    "soft_tokens_per_frame": 16,
+    "four_token_ablation_soft_tokens_per_frame": 4,
+    "resampler_heads": 8,
+    "mlp_width": 2048,
+    "dropout": 0.0,
+    "learned_patch_position": true,
+    "structure": "layernorm_then_learned_query_cross_attention_then_two_layer_mlp_to_llm_hidden_size",
+    "shared_across_frames": true,
+    "temporal_transformer": false,
+    "time_encoding": {
+      "enabled": true,
+      "type": "fixed_sinusoidal_frame_index",
+      "added_to_each_visual_soft_token": true
+    },
+    "action_encoding": {
+      "enabled": true,
+      "type": "learned_incoming_action_embedding_added_to_each_frame_visual_soft_token",
+      "vocabulary": ["START", "MOVE_UP", "MOVE_DOWN", "MOVE_LEFT", "MOVE_RIGHT", "INTERACT"],
+      "frame_zero_incoming_action": "START",
+      "later_frame_incoming_action": "the action executed between the preceding frame and this frame",
+      "action_text_also_visible_to_llm": true
+    },
+    "state_head": {
+      "input": "each frame's projected visual soft tokens before time and incoming-action context",
+      "pooling": "mean_over_visual_soft_tokens",
+      "targets": ["agent_position", "red_switch_position", "blue_switch_position", "red_door_joint", "blue_door_joint"],
+      "represents_all_seven_state_fields": true,
+      "frozen_after_stage_a1": true,
+      "used_at_inference": false
+    },
+    "parameter_dtype": "float32"
+  },
+  "output_contract": {
+    "exact_keys": ["switch_mapping", "door_response"],
+    "switch_mapping_values": ["same_color", "cross_color"],
+    "door_response_values": ["open_only", "toggle"],
+    "canonical_candidates": [
+      "{\"switch_mapping\":\"same_color\",\"door_response\":\"open_only\"}",
+      "{\"switch_mapping\":\"same_color\",\"door_response\":\"toggle\"}",
+      "{\"switch_mapping\":\"cross_color\",\"door_response\":\"open_only\"}",
+      "{\"switch_mapping\":\"cross_color\",\"door_response\":\"toggle\"}"
+    ],
+    "target_only_loss": true,
+    "synthetic_chain_of_thought": false
+  },
+  "training": {
+    "optimizer": "adamw",
+    "scheduler": "cosine",
+    "warmup_ratio": 0.03,
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "stage_a1_direct_state": {
+      "input": "one observed 49x768 frame latent",
+      "target": "complete seven-field observable state through five categorical heads",
+      "loss": "equal_mean_cross_entropy_over_agent_red_switch_blue_switch_red_door_joint_blue_door_joint",
+      "trainable_scope": ["bridge", "state_head"],
+      "frozen_scope": ["vjepa_encoder", "language_model"],
+      "epochs": 2,
+      "bridge_learning_rate": 0.0002,
+      "state_head_learning_rate": 0.0003,
+      "global_effective_batch": 256
+    },
+    "stage_a2_language_alignment": {
+      "input": "one observed 49x768 frame latent",
+      "target": "canonical seven-field observable-state JSON",
+      "loss_weights": {"state_json_target_tokens": 1.0, "frozen_state_head_anchor": 0.5},
+      "trainable_scope": ["bridge"],
+      "frozen_scope": ["vjepa_encoder", "state_head", "language_model"],
+      "epochs": 1,
+      "balanced_frame_occurrences": 8192,
+      "bridge_learning_rate": 0.0001,
+      "global_effective_batch": 64
+    },
+    "stage_b_rule_sft": {
+      "input": "chronologically interleaved 8-11 observed latent frames and 7-10 actions",
+      "target": "canonical two-field rule JSON",
+      "loss_weights": {"rule_target_tokens": 1.0, "frozen_state_head_anchor": 0.25},
+      "candidate_epochs": [1, 2, 3, 4],
+      "trajectory_horizon_epochs": 4,
+      "bridge_learning_rate": 0.00005,
+      "lora_learning_rate": 0.00002,
+      "global_effective_batch": 32,
+      "lora": {
+        "rank": 16,
+        "alpha": 32,
+        "dropout": 0.05,
+        "target_scope": "language_backbone_linear_modules_only"
+      }
+    },
+    "development_arms": {
+      "full_projector_only": {"selection_eligible": true, "history": "long", "soft_tokens_per_frame": 16, "time_action_encoding": true, "state_anchor_in_stage_b": true, "recipe": "projector_only"},
+      "full_projector_plus_lora": {"selection_eligible": true, "history": "long", "soft_tokens_per_frame": 16, "time_action_encoding": true, "state_anchor_in_stage_b": true, "recipe": "projector_plus_lora"},
+      "four_token_projector_only": {"selection_eligible": false, "history": "long", "soft_tokens_per_frame": 4, "time_action_encoding": true, "state_anchor_in_stage_b": true, "recipe": "projector_only"},
+      "short_history_projector_only": {"selection_eligible": false, "history": "registered_three_frame_witness", "soft_tokens_per_frame": 16, "time_action_encoding": true, "state_anchor_in_stage_b": true, "recipe": "projector_only"},
+      "no_state_anchor_projector_only": {"selection_eligible": false, "history": "long", "soft_tokens_per_frame": 16, "time_action_encoding": true, "state_anchor_in_stage_b": false, "recipe": "projector_only"},
+      "matched_j6_reference": {"selection_eligible": false, "history": "registered_three_frame_witness", "soft_tokens_per_frame": 4, "time_action_encoding": false, "state_contract": "legacy_three_visible_fields", "state_fields": ["agent_on_switch", "red_door", "blue_door"], "state_prompt": "legacy_state_alignment.txt", "training_contract": "j6_interface_matched_target_only_under_j61_budget", "recipe": "projector_only"}
+    },
+    "selection_seed": 2026081021,
+    "selection_rule": [
+      "eligible_dev_root_macro_single_factor_edge_exact_desc",
+      "eligible_dev_root_macro_full_rule_exact_desc",
+      "fewer_trainable_parameters",
+      "earlier_epoch"
+    ],
+    "development_ablation_epoch_policy": "evaluate every noneligible arm at the epoch number selected between the two FULL recipes",
+    "final_training": {
+      "data": "train_plus_dev_after_arm_recipe_and_epoch_are_frozen",
+      "selected_full_arm_only": true,
+      "training_seeds": [2026081031, 2026081032, 2026081033],
+      "confirmation_opened_once_after_all_three_runs_complete": true
+    },
+    "performance_gate": null
+  },
+  "evaluation": {
+    "primary_metric": "root_macro_single_factor_edge_exact",
+    "secondary_metrics": [
+      "root_macro_full_rule_exact",
+      "mapping_exact",
+      "door_response_exact",
+      "prediction_distribution",
+      "confusion_matrix",
+      "root_macro_full_seven_field_state_exact",
+      "per_field_state_exact",
+      "stage_a2_to_stage_b_state_retention_change"
+    ],
+    "candidate_scoring": "mean_conditional_log_likelihood_over_four_canonical_rule_strings",
+    "state_metric_contract": "decode the frozen A1 state head on unique frame-root associations; A2 state-language target loss is an optimization method, not a separately claimed generation result",
+    "independent_unit": "root_family_id",
+    "dev_conditions": ["full_projector_only", "full_projector_plus_lora", "four_token_projector_only", "short_history_projector_only", "no_state_anchor_projector_only", "matched_j6_reference"],
+    "dev_inference_diagnostics": ["history_masked", "cross_root_history_swap", "action_order_shuffled", "frame_order_shuffled"],
+    "diagnostics_do_not_enter_selection": true,
+    "confirmation_strata": ["iid", "layout_ood", "action_ood", "combined_ood"],
+    "confirmation_overall_aggregation": "equal-weight root macro over all 256 roots",
+    "confirmation_seed_aggregation": "average the three registered training-seed values within each root before root-macro reporting and bootstrap",
+    "paired_root_bootstrap_resamples": 5000,
+    "paired_root_bootstrap_seed": 2026081099,
+    "registered_development_contrasts": [
+      "full_projector_only_minus_matched_j6_reference",
+      "full_projector_only_minus_four_token_projector_only",
+      "full_projector_only_minus_short_history_projector_only",
+      "full_projector_only_minus_no_state_anchor_projector_only"
+    ],
+    "performance_gate": null
+  },
+  "validity_failures": [
+    "a_history_is_not_uniquely_rule_identifying",
+    "actions_or_history_length_differ_across_C0_C3_within_a_root",
+    "root_or_visual_orbit_or_png_overlap_across_splits",
+    "a_rendered_frame_disagrees_with_its_symbolic_state",
+    "a_cached_latent_is_not_finite_float16_shape_49x768",
+    "a_declared_frame_or_action_is_dropped_before_the_bridge",
+    "the_main_llm_input_contains_rgb_structured_state_rule_ids_paths_or_scorer_metadata",
+    "the_vjepa_encoder_is_updated",
+    "the_state_head_is_updated_after_stage_a1",
+    "trainable_parameters_fall_outside_the_registered_arm_scope",
+    "a_development_ablation_influences_full_recipe_or_epoch_selection",
+    "confirmation_influences_any_training_selection_or_retry_decision",
+    "registered_rows_are_missing_or_removed_from_the_denominator",
+    "nonfinite_training_loss_or_candidate_score",
+    "the_four_candidate_set_or_root_macro_scoring_contract_is_changed"
+  ],
+  "environment_adaptable": [
+    "python_cuda_pytorch_transformers_peft_versions",
+    "gpu_count_topology_sharding_parallelism_and_launch_method",
+    "microbatch_gradient_accumulation_and_dataloader_workers_while_preserving_global_effective_batch",
+    "absolute_paths_caches_containers_scheduler_and_logging",
+    "attention_backend_and_equivalent_model_loading_api",
+    "checkpoint_storage_layout_and_equivalent_distributed_implementation"
+  ],
+  "excluded_claims": [
+    "jepa_is_better_than_rgb_or_another_encoder",
+    "predicted_latent_or_predictor_usefulness",
+    "general_action_conditioned_dynamics",
+    "planning_or_closed_loop_control",
+    "unknown_dsl_discovery",
+    "open_ended_program_synthesis",
+    "em_or_bolt_training",
+    "arc_agi_3_solution"
+  ]
+}

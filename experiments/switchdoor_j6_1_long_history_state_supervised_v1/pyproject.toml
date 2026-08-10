@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-j61-long-history"
+version = "0.1.0"
+description = "State-supervised long-history observed JEPA latent to rule SFT"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "Pillow>=10"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+server = ["torch>=2.2", "transformers>=4.48", "peft>=0.14"]
+
+[project.scripts]
+switchdoor-j61 = "j61_long_history.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"

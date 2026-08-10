@@ -1,0 +1,33 @@
+{
+  "schema_version": "switchdoor-j61-smoke-root-example-v1",
+  "source_split": "train",
+  "generation_index": 0,
+  "generation_seed": 2026081011,
+  "root_id": "j61root_e799af1854c39f1465f4ea75",
+  "template_name": "i1_i3_d1_bmove_left",
+  "layout_sha256": "26487eef34b3fe10d65eaa6e4df05ee292f2ac37b77b69aa38348e545c48cbc4",
+  "shell_sha256": "bedbd87c7f0ae61597fdd2d026e07d13331f58153014c09088b225b5f8205edf",
+  "actions": [
+    "INTERACT",
+    "MOVE_LEFT",
+    "MOVE_UP",
+    "INTERACT",
+    "INTERACT",
+    "INTERACT",
+    "MOVE_LEFT"
+  ],
+  "registered_short_witness": {
+    "action_start_index": 3,
+    "actions": ["INTERACT", "INTERACT"],
+    "frame_indices": [3, 4, 5]
+  },
+  "expected_invariants": {
+    "rule_ids": ["C0", "C1", "C2", "C3"],
+    "action_count": 7,
+    "frame_count_per_rule": 8,
+    "rule_independent_actions": true,
+    "each_full_history_is_uniquely_rule_identifying": true,
+    "terminal_symbolic_state_and_png_equal_across_rules": true,
+    "all_four_rendered_histories_are_distinct": true
+  }
+}

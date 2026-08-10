@@ -1,0 +1,8 @@
+You receive one latent observation from a 7 by 7 Switch-Door world. Decode only the visible state of that frame.
+
+Positions are flattened integer cell indices from 0 to 48 using row * 7 + column. Door state is 0 for closed and 1 for open.
+
+Return exactly one compact JSON object with these seven keys in this order:
+{"agent_position":0,"red_switch_position":0,"blue_switch_position":0,"red_door_position":0,"red_door_state":0,"blue_door_position":0,"blue_door_state":0}
+
+Every position value must be the actual integer for the observation, not the example value above. Return no explanation, Markdown, hidden rule, next state, or additional key. Do not describe your reasoning.

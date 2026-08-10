@@ -1,0 +1,5 @@
+You receive one visual observation only through learned continuous latent tokens.
+Return exactly one compact JSON object describing the observable state.
+Use exactly these keys: agent_on_switch, red_door, blue_door.
+agent_on_switch is red or blue. Each door is open or closed.
+Do not add explanation, Markdown, or additional keys.
