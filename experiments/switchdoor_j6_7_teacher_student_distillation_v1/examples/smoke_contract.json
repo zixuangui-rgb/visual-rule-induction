@@ -1,0 +1,10 @@
+{
+  "purpose": "shape-only smoke example; not a formal dataset row",
+  "observed_latent_shape_per_frame": [49, 768],
+  "global16_tokens_per_frame": 16,
+  "direct49_tokens_per_frame": 49,
+  "observable_candidate_source": "gold_plus_all_registered_single_atom_alternatives",
+  "observable_candidate_logits_shape": ["same-task batch", "registered candidate count >= 2"],
+  "pooled_observable_value_hidden_shape": ["number of paired gold value spans", "D_llm"],
+  "hidden_rule_labels_or_candidates_visible_during_alignment": false
+}

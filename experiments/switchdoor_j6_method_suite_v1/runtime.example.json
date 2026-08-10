@@ -1,0 +1,23 @@
+{
+  "backend_factory": "switchdoor_j6_method_core.reference_backend:build_backend",
+  "model_path_or_id": "Qwen/Qwen3.5-9B",
+  "dtype": "bfloat16",
+  "model_load_kwargs": {},
+  "tokenizer_load_kwargs": {},
+  "execution_attestation": {
+    "model_id": "fill_from_suite_config",
+    "model_revision": "fill_from_suite_config",
+    "tokenizer_id": "fill_from_suite_config",
+    "tokenizer_revision": "fill_from_suite_config",
+    "thinking": false,
+    "start_from_original_pretrained_checkpoint": true,
+    "base_weights_frozen": true,
+    "token_embeddings_frozen": true,
+    "lm_head_frozen": true,
+    "encoder_model_id": "fill_from_suite_config",
+    "encoder_source_commit": "fill_from_suite_config",
+    "encoder_checkpoint_sha256": "fill_from_suite_config",
+    "encoder_frozen": true,
+    "verification_basis": "programmatically_verified"
+  }
+}

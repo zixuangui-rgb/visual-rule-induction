@@ -1,0 +1,9 @@
+{
+  "purpose": "shape-only smoke example; not a formal dataset row",
+  "input_grid": [7, 7],
+  "query_grid": [4, 4],
+  "query_order": "row_major",
+  "queries": 16,
+  "keys_visible_per_query": 49,
+  "hard_window": false
+}

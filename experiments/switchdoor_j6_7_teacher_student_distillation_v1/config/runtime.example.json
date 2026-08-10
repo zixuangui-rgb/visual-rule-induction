@@ -1,0 +1,10 @@
+{
+  "base_template": "../../switchdoor_j6_method_suite_v1/runtime.example.json",
+  "backend_factory": "switchdoor_j6_method_core.reference_backend:build_backend",
+  "teacher_training_receipts": {
+    "2026081601": "/server/path/to/teacher_2026081601/training_receipt.json",
+    "2026081602": "/server/path/to/teacher_2026081602/training_receipt.json",
+    "2026081603": "/server/path/to/teacher_2026081603/training_receipt.json"
+  },
+  "note": "Materialize all execution attestation, initialization and paired-stream fields from the shared suite template for each seed; this file only adds J6.7 teacher lineage."
+}

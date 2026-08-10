@@ -1,0 +1,18 @@
+{
+  "purpose": "shape-only smoke example; not a formal dataset row",
+  "observed_latent_shape_per_frame": [49, 768],
+  "history_frames": 9,
+  "incoming_actions": [
+    "START",
+    "MOVE_RIGHT",
+    "INTERACT",
+    "MOVE_LEFT",
+    "MOVE_DOWN",
+    "MOVE_RIGHT",
+    "INTERACT",
+    "MOVE_UP",
+    "MOVE_LEFT"
+  ],
+  "base_soft_token_shape_per_frame": [16, "D_llm"],
+  "reconstruction_target_shape_per_frame": [49, 768]
+}

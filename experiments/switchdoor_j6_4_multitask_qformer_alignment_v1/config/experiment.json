@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j6-4-multitask-qformer-alignment-v1",
+  "stage": "J6.4",
+  "status": "reference_implementation_ready_for_server_adaptation",
+  "shared_suite_contract": {
+    "protocol_id": "switchdoor-j6-method-suite-v1",
+    "core_protocol_id": "switchdoor-j6-method-core-v1",
+    "config_relative_path": "../_shared/switchdoor_j6_method_core_v1/config/suite.json",
+    "control_recipe_id": "common.global16_reference",
+    "treatment_recipe_id": "j64.multitask_qformer",
+    "control_reused_not_retrained": true
+  },
+  "research_question": "Holding the shared observed-latent global16 pipeline fixed, does adding input-resolvable ITC and ITM objectives improve generalizable recovery of the two hidden SwitchDoor rule factors?",
+  "claim_boundary": "This comparison estimates the combined practical effect of the registered ITC-plus-ITM alignment treatment. It does not isolate ITC from ITM, establish latent sufficiency, compare encoders or demonstrate planning.",
+  "arms": {
+    "generation_only": {
+      "generation_loss_weight": 1.0,
+      "itc_loss_weight": 0.0,
+      "itm_loss_weight": 0.0,
+      "checkpoint_source": "suite_registry_recipe:common.global16_reference",
+      "trained_by_this_package": false
+    },
+    "generation_plus_itc_itm": {
+      "generation_loss_weight": 1.0,
+      "itc_loss_weight": 0.25,
+      "itm_loss_weight": 0.25,
+      "checkpoint_source": "trained_by_this_package",
+      "trained_by_this_package": true
+    }
+  },
+  "hard_negatives": {
+    "negative_count_per_positive": 1,
+    "construction": "deterministic_same_root_single_observable_fact_mutation",
+    "requires_declared_witness_in_visible_evidence": true,
+    "mutation_count_must_equal": 1,
+    "rule_factor_names_forbidden": true,
+    "private_rule_id_forbidden": true,
+    "ambiguous_or_counterfactual_without_visible_witness_forbidden": true
+  },
+  "multi_positive_itc": {
+    "projection_dim": 512,
+    "temperature": 0.07,
+    "text_encoder": "shared_suite_registered_frozen_language_model",
+    "text_hidden_state_layer_index": -2,
+    "text_pooling": "mean_over_canonical_observable_target_tokens",
+    "text_stop_gradient": true,
+    "similarity": "l2_normalized_dot_product",
+    "positive_relation": "same_canonical_observable_semantic_key",
+    "image_to_text_and_text_to_image": true,
+    "semantically_equivalent_batch_texts_are_positives_not_negatives": true
+  },
+  "itm": {
+    "scorer": "two_layer_mlp_over_visual_text_absdiff_and_product",
+    "positive_negative_weight": 0.5,
+    "heads_train_only_and_discarded_before_rule_sft": true
+  },
+  "paired_design": {
+    "same_raw_projector_initialization_within_seed": true,
+    "same_data_order_within_seed": true,
+    "control_reused_not_retrained": "common.global16_reference"
+  },
+  "evaluation": {
+    "primary_contrast": "j64.multitask_qformer_minus_common.global16_reference",
+    "method_diagnostics": [
+      "itc_retrieval_recall_at_1",
+      "itm_balanced_accuracy",
+      "hard_negative_accuracy"
+    ]
+  },
+  "excluded_objectives": ["latent_reconstruction", "semantic_embedding", "distillation"],
+  "validity_failures": [
+    "hard_negative_changes_zero_or_more_than_one_observable_fact",
+    "hard_negative_fact_not_resolvable_from_visible_evidence",
+    "hidden_rule_value_or_identifier_reaches_model_input",
+    "semantically_equivalent_text_treated_as_an_ITC_negative",
+    "train_only_head_reaches_rule_sft_or_inference"
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j6-6-latent-reconstruction-v1",
+  "stage": "J6.6",
+  "status": "reference_implementation_ready_for_server_adaptation",
+  "shared_suite_contract": {
+    "protocol_id": "switchdoor-j6-method-suite-v1",
+    "core_protocol_id": "switchdoor-j6-method-core-v1",
+    "config_relative_path": "../_shared/switchdoor_j6_method_core_v1/config/suite.json"
+  },
+  "research_question": "Does adding training-only reconstruction of each original observed 49x768 JEPA latent from the pre-time/action global16 base tokens during projector alignment improve generalizable SwitchDoor rule recovery?",
+  "arms": {
+    "alignment_only": {
+      "latent_reconstruction": false,
+      "checkpoint_source": "suite_registry_recipe:common.global16_reference",
+      "trained_by_this_package": false
+    },
+    "alignment_plus_latent_reconstruction": {
+      "latent_reconstruction": true,
+      "checkpoint_source": "trained_by_this_package",
+      "trained_by_this_package": true
+    }
+  },
+  "reconstruction": {
+    "decoder_input": "pre_time_action_base_tokens_only",
+    "decoder_target": "same_frame_raw_observed_jepa_latent_stop_gradient",
+    "decoder": "49_fixed_output_queries_cross_attend_16_projected_memory_tokens",
+    "decoder_attention_heads": 8,
+    "decoder_mlp_width": 2048,
+    "target_normalization": "parameter_free_layer_norm_over_latent_dimension",
+    "prediction_normalization": "parameter_free_layer_norm_over_latent_dimension",
+    "loss": {
+      "normalized_mse_weight": 0.5,
+      "cosine_distance_weight": 0.5,
+      "weight_in_alignment_objective": 0.1,
+      "reduction": "mean_frames_within_record_then_core_root_family_weights"
+    },
+    "rgb_reconstruction": false,
+    "target_or_latent_skip_connection": false,
+    "time_or_action_visible_to_decoder": false,
+    "active_during_rule_sft": false,
+    "discard_before_rule_sft_and_inference": true
+  },
+  "paired_design": {
+    "same_raw_projector_initialization_within_seed": true,
+    "control_reused_not_retrained": "common.global16_reference",
+    "same_root_order_within_seed": true
+  },
+  "evaluation": {
+    "primary_contrast": "alignment_plus_latent_reconstruction_minus_alignment_only",
+    "reconstruction_diagnostics": [
+      "normalized_mse",
+      "mean_patch_cosine",
+      "dataset_aggregated_variance_normalized_r2"
+    ]
+  }
+}

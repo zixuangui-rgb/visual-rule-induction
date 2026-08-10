@@ -1,0 +1,3 @@
+Encode the meaning of this observable SwitchDoor fact.
+Field={field}
+Value={value}

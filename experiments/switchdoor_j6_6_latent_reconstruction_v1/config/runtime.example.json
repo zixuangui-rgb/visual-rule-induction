@@ -1,0 +1,5 @@
+{
+  "base_template": "../../switchdoor_j6_method_suite_v1/runtime.example.json",
+  "backend_factory": "switchdoor_j6_method_core.reference_backend:build_backend",
+  "note": "Materialize execution attestation, initialization and paired-stream fields from the shared suite template for each seed. Data, latent and output paths remain CLI inputs."
+}

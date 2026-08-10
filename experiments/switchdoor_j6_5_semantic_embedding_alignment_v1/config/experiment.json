@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j6-5-semantic-embedding-alignment-v1",
+  "stage": "J6.5",
+  "status": "reference_implementation_ready_for_server_adaptation",
+  "shared_suite_contract": {
+    "protocol_id": "switchdoor-j6-method-suite-v1",
+    "core_protocol_id": "switchdoor-j6-method-core-v1",
+    "config_relative_path": "../_shared/switchdoor_j6_method_core_v1/config/suite.json",
+    "control_recipe_id": "common.global16_reference",
+    "treatment_recipe_id": "j65.semantic_embedding",
+    "control_reused_not_retrained": true
+  },
+  "research_question": "Holding the shared observed-latent global16 pipeline fixed, does an auxiliary field-level target in the frozen LLM semantic space improve generalizable recovery of the two hidden SwitchDoor rule factors?",
+  "claim_boundary": "This comparison estimates the effect of the registered atom-level semantic regression treatment. It does not show that language embeddings preserve every visual detail, compare encoders or demonstrate planning.",
+  "arms": {
+    "generation_only": {
+      "generation_loss_weight": 1.0,
+      "semantic_embedding_loss_weight": 0.0,
+      "checkpoint_source": "suite_registry_recipe:common.global16_reference",
+      "trained_by_this_package": false
+    },
+    "generation_plus_semantic_embedding": {
+      "generation_loss_weight": 1.0,
+      "semantic_embedding_loss_weight": 0.25,
+      "checkpoint_source": "trained_by_this_package",
+      "trained_by_this_package": true
+    }
+  },
+  "semantic_annotations": {
+    "field_schema_source": "switchdoor_j6_method_core.OBSERVABLE_ATOM_FIELDS",
+    "value_schema_source": "switchdoor_j6_method_core.OBSERVABLE_ATOM_VALUE_SCHEMA",
+    "every_atom_requires_explicit_evidence_frame_indices": true,
+    "hidden_rule_atoms_forbidden": true
+  },
+  "semantic_target": {
+    "encoder": "shared_suite_registered_frozen_language_model",
+    "hidden_state_layer_index": -2,
+    "prompt_file": "prompts/semantic_atom_target.txt",
+    "pooling": "mean_over_tokens_overlapping_the_registered_value_character_span",
+    "normalization": "l2",
+    "stop_gradient": true,
+    "whole_sentence_pooling": false
+  },
+  "semantic_head": {
+    "type": "field_query_cross_attention_over_atom_evidence_visual_tokens",
+    "attention_heads": 8,
+    "output_dim": "language_model_hidden_size",
+    "loss": "one_minus_cosine_similarity",
+    "aggregation": "shared_core_root_and_alignment_family_balancing",
+    "train_only_and_discarded_before_rule_sft": true
+  },
+  "paired_design": {
+    "same_raw_projector_initialization_within_seed": true,
+    "same_data_order_within_seed": true,
+    "control_reused_not_retrained": "common.global16_reference"
+  },
+  "evaluation": {
+    "primary_contrast": "j65.semantic_embedding_minus_common.global16_reference",
+    "method_diagnostics": [
+      "semantic_atom_cosine_macro",
+      "semantic_atom_cosine_by_field",
+      "semantic_prediction_variance_by_field"
+    ]
+  },
+  "excluded_objectives": ["itc", "itm", "latent_reconstruction", "distillation"],
+  "validity_failures": [
+    "semantic_target_uses_wrong_model_layer_or_value_span",
+    "gradient_reaches_frozen_semantic_target_or_language_model",
+    "semantic_atom_lacks_visible_evidence_indices",
+    "hidden_rule_atom_or_identifier_reaches_model_input",
+    "semantic_head_reaches_rule_sft_or_inference"
+  ]
+}

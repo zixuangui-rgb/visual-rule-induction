@@ -1,0 +1,279 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j6-method-suite-v1",
+  "core_protocol_id": "switchdoor-j6-method-core-v1",
+  "stage_range": ["J6.4", "J6.5", "J6.6", "J6.7", "J6.8"],
+  "status": "reference_implementation_ready_for_server_adaptation",
+  "research_question": "Which one-at-a-time projector or alignment intervention most improves generalizable two-factor SwitchDoor rule recovery from frozen observed V-JEPA histories through an LLM soft-token interface?",
+  "claim_boundary": "The suite compares five pre-registered supervised interfaces inside the fixed four-rule SwitchDoor DSL. It does not establish JEPA superiority, lossless latent compression, predictor usefulness, planning, open-ended program induction, or ARC-AGI-3 performance.",
+  "performance_gate": null,
+  "data": {
+    "source_protocol_ids": ["switchdoor-j6-2-factor-balanced-no-anchor-v1"],
+    "source_data_contract_sha256": "bf6aacfcb4a60fb0586fbb3ad8f6d9170380d0ef3a46b82fb30e621726d2cac7",
+    "independent_unit": "root_family_id",
+    "root_counts": {"train": 2048, "dev": 256, "confirmation": 512},
+    "rule_episode_counts": {"train": 8192, "dev": 1024, "confirmation": 2048},
+    "confirmation_strata": {
+      "iid": 128,
+      "layout_ood": 128,
+      "action_ood": 128,
+      "combined_ood": 128
+    },
+    "artifact_schemas": {
+      "public": "switchdoor-j62-public-latent-history-v1",
+      "private_label": "switchdoor-j62-private-rule-label-v1",
+      "feature_contract_file": "FEATURE_CONTRACT.json",
+      "feature_index_file": "FEATURE_INDEX.json"
+    },
+    "history_contract": {
+      "minimum_actions": 7,
+      "maximum_actions": 10,
+      "minimum_frames": 8,
+      "maximum_frames": 11,
+      "mapping_and_response_witness_required": true,
+      "unique_rule_required": true,
+      "same_root_quartet_uses_rule_independent_actions": true,
+      "all_frames_and_actions_reach_the_model_interface": true
+    },
+    "broad_alignment": {
+      "records_per_root_rule": 9,
+      "records_per_root": 36,
+      "family_quotas_per_root_rule": {
+        "scene": 1,
+        "atomic": 3,
+        "spatial": 2,
+        "transition": 2,
+        "history": 1
+      },
+      "family_loss_weights": {
+        "scene": 0.2,
+        "atomic": 0.2,
+        "spatial": 0.2,
+        "transition": 0.2,
+        "history": 0.2
+      },
+      "loss_reduction": "mean_within_root_and_family_then_equal_weight_families",
+      "transition_witnesses": ["mapping_witness", "response_witness"],
+      "derived_from_observable_state_and_registered_history": true,
+      "hidden_rule_names_forbidden_from_targets": true
+    },
+    "confirmation_never_enters_training_or_selection": true
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "architecture": "ViT-B/16",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "checkpoint_key": "ema_encoder",
+    "latent_shape": [49, 768],
+    "pool_grid": [7, 7],
+    "cache_dtype": "float16",
+    "frozen": true,
+    "feature_contract_semantic_sha256": "790bd14602da5d76a2a7e3aa4f888cb32e154981fe53ffcec002264191407523",
+    "feature_contract": {
+      "schema_version": 1,
+      "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+      "architecture": "ViT-B/16",
+      "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+      "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+      "checkpoint_key": "ema_encoder",
+      "model_input_size": 384,
+      "native_patch_grid": [24, 24],
+      "pool_grid": [7, 7],
+      "source_image": {
+        "format": "PNG",
+        "mode": "RGB",
+        "size": [896, 896]
+      },
+      "preprocessing": {
+        "implementation": "torchvision.transforms.Compose",
+        "resize": {
+          "size": 384,
+          "semantics": "shorter_edge",
+          "interpolation": "bilinear",
+          "antialias": true
+        },
+        "center_crop": [384, 384],
+        "to_tensor": {
+          "layout": "CHW_RGB",
+          "input_range": [0, 255],
+          "output_range": [0.0, 1.0],
+          "dtype": "float32"
+        },
+        "normalize": {
+          "mean": [0.485, 0.456, 0.406],
+          "std": [0.229, 0.224, 0.225]
+        }
+      },
+      "encoder_call": {
+        "mode": "single_observed_frame",
+        "input_shape": ["B", 3, 1, 384, 384],
+        "native_output_shape": ["B", 576, 768]
+      },
+      "pooling": {
+        "implementation": "torch.nn.functional.adaptive_avg_pool2d",
+        "input_dtype_and_device": "float32_cpu",
+        "input_layout": "B_C_24_24",
+        "output_grid": [7, 7],
+        "flatten_order": "row_major_spatial_then_channel",
+        "output_shape": ["B", 49, 768]
+      },
+      "output_shape": [49, 768],
+      "cache_dtype": "float16",
+      "cache_cast": "numpy_astype_float16_after_float32_cpu_pooling",
+      "compatibility_reference": "switchdoor_j6_direct_observed_latent_sft_v1",
+      "frozen": true
+    }
+  },
+  "language_model": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "tokenizer_id": "Qwen/Qwen3.5-9B",
+    "tokenizer_revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "start_from_original_pretrained_checkpoint": true,
+    "base_weights_frozen": true,
+    "token_embeddings_frozen": true,
+    "lm_head_frozen": true,
+    "thinking": false
+  },
+  "model_visible_input": {
+    "observed_latents": true,
+    "ordinary_text_actions": true,
+    "rgb_pixels": false,
+    "structured_state": false,
+    "rule_labels": false,
+    "root_split_or_hash_identifiers": false,
+    "predicted_latents": false
+  },
+  "output_contract": {
+    "exact_keys": ["switch_mapping", "door_response"],
+    "rule_order": ["C0", "C1", "C2", "C3"],
+    "rule_configs": {
+      "C0": {"switch_mapping": "same_color", "door_response": "open_only"},
+      "C1": {"switch_mapping": "same_color", "door_response": "toggle"},
+      "C2": {"switch_mapping": "cross_color", "door_response": "open_only"},
+      "C3": {"switch_mapping": "cross_color", "door_response": "toggle"}
+    }
+  },
+  "global16_reference": {
+    "input_tokens_per_frame": 49,
+    "input_dim": 768,
+    "soft_tokens_per_frame": 16,
+    "attention_heads": 8,
+    "mlp_width": 2048,
+    "dropout": 0.0,
+    "time_encoding": "fixed_sinusoidal_frame_index",
+    "incoming_action_encoding": "learned_embedding",
+    "shared_across_frames": true
+  },
+  "recipe_contracts": {
+    "common.global16_reference": {
+      "stage": "common",
+      "bridge": "global16_learned_query",
+      "alignment_objectives": ["broad_generation"],
+      "alignment_trainable_scope": ["projector"],
+      "rule_trainable_scope": ["rank16_lora"],
+      "projector_frozen_during_rule_sft": true
+    },
+    "j64.multitask_qformer": {
+      "stage": "J6.4",
+      "bridge": "global16_learned_query",
+      "alignment_objectives": ["broad_generation", "itc", "itm"],
+      "alignment_trainable_scope": ["projector", "itc_head", "itm_head"],
+      "rule_trainable_scope": ["rank16_lora"],
+      "projector_frozen_during_rule_sft": true
+    },
+    "j65.semantic_embedding": {
+      "stage": "J6.5",
+      "bridge": "global16_learned_query",
+      "alignment_objectives": ["broad_generation", "semantic_embedding"],
+      "alignment_trainable_scope": ["projector", "semantic_head"],
+      "rule_trainable_scope": ["rank16_lora"],
+      "projector_frozen_during_rule_sft": true
+    },
+    "j66.latent_reconstruction": {
+      "stage": "J6.6",
+      "bridge": "global16_learned_query",
+      "alignment_objectives": ["broad_generation", "latent_reconstruction"],
+      "alignment_trainable_scope": ["projector", "reconstruction_decoder"],
+      "rule_trainable_scope": ["rank16_lora"],
+      "projector_frozen_during_rule_sft": true
+    },
+    "j67.direct49_teacher": {
+      "stage": "J6.7",
+      "bridge": "direct49_per_token_mlp",
+      "alignment_objectives": ["broad_generation"],
+      "alignment_trainable_scope": ["teacher_bridge"],
+      "rule_trainable_scope": ["rank16_lora"],
+      "projector_frozen_during_rule_sft": true
+    },
+    "j67.global16_distilled_student": {
+      "stage": "J6.7",
+      "bridge": "global16_learned_query",
+      "alignment_objectives": ["broad_generation", "teacher_hidden_distillation", "teacher_observable_candidate_distribution_distillation"],
+      "alignment_trainable_scope": ["student_projector"],
+      "rule_trainable_scope": ["rank16_lora"],
+      "projector_frozen_during_rule_sft": true
+    },
+    "j68.local16_soft_grid": {
+      "stage": "J6.8",
+      "bridge": "local16_soft_grid",
+      "alignment_objectives": ["broad_generation"],
+      "alignment_trainable_scope": ["local_projector"],
+      "rule_trainable_scope": ["rank16_lora"],
+      "projector_frozen_during_rule_sft": true
+    }
+  },
+  "training": {
+    "alignment_epochs": 2,
+    "rule_sft_epochs": 5,
+    "training_seeds": [2026081601, 2026081602, 2026081603],
+    "checkpoint_recipes": [
+      "common.global16_reference",
+      "j64.multitask_qformer",
+      "j65.semantic_embedding",
+      "j66.latent_reconstruction",
+      "j67.direct49_teacher",
+      "j67.global16_distilled_student",
+      "j68.local16_soft_grid"
+    ],
+    "optimizer": "adamw",
+    "scheduler": "cosine",
+    "warmup_ratio": 0.03,
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "alignment_learning_rate": 0.0001,
+    "rule_lora_learning_rate": 0.00002,
+    "alignment_global_effective_batch": 72,
+    "rule_global_effective_batch": 32,
+    "lora_rank": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "rule_value_weights": {"switch_mapping": 0.5, "door_response": 0.5},
+    "paired_initialization_and_data_order": true,
+    "performance_gate": null
+  },
+  "evaluation": {
+    "primary_metric": "root_macro_single_factor_edge_exact",
+    "main_comparisons": [
+      {"treatment": "j64.multitask_qformer", "control": "common.global16_reference"},
+      {"treatment": "j65.semantic_embedding", "control": "common.global16_reference"},
+      {"treatment": "j66.latent_reconstruction", "control": "common.global16_reference"},
+      {"treatment": "j67.global16_distilled_student", "control": "common.global16_reference"},
+      {"treatment": "j68.local16_soft_grid", "control": "common.global16_reference"}
+    ],
+    "familywise_multiple_comparison_correction": null,
+    "suite_wide_winner_claim_allowed": false,
+    "secondary_metrics": [
+      "root_macro_full_rule_exact",
+      "mapping_exact",
+      "door_response_exact"
+    ],
+    "candidate_value_weights": {"switch_mapping": 0.5, "door_response": 0.5},
+    "root_bootstrap_resamples": 5000,
+    "root_bootstrap_seed": 2026081691,
+    "average_registered_seeds_inside_each_root_before_macro": true,
+    "open_confirmation_once_after_all_21_frozen": true,
+    "missing_or_invalid_predictions_remain_in_denominator": true
+  }
+}

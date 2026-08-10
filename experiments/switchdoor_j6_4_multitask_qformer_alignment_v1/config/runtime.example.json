@@ -1,0 +1,5 @@
+{
+  "base_template": "../../switchdoor_j6_method_suite_v1/runtime.example.json",
+  "backend_factory": "switchdoor_j6_method_core.reference_backend:build_backend",
+  "note": "This is an overlay, not a complete runnable runtime. For each seed, materialize execution_attestation, raw_projector_initialization, lora_initialization and paired_stochastic_stream from the shared suite template; pass data, latent and output paths through the CLI."
+}

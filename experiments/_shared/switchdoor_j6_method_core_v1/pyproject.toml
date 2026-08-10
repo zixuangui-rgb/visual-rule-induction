@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-j6-method-core"
+version = "0.1.0"
+description = "Shared scientific contracts for the SwitchDoor J6 projector-method suite"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "torch>=2.2"]
+server = ["torch>=2.2", "transformers>=4.48", "peft>=0.14"]
+
+[project.scripts]
+switchdoor-j6-core = "switchdoor_j6_method_core.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"

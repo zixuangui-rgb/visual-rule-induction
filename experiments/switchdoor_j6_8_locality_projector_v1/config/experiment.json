@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j6-8-locality-projector-v1",
+  "stage": "J6.8",
+  "status": "reference_implementation_ready_for_server_adaptation",
+  "shared_suite_contract": {
+    "protocol_id": "switchdoor-j6-method-suite-v1",
+    "core_protocol_id": "switchdoor-j6-method-core-v1",
+    "config_relative_path": "../_shared/switchdoor_j6_method_core_v1/config/suite.json"
+  },
+  "research_question": "Does a parameter-matched ordered 4x4 soft-grid projector with fixed 2D locality bias improve rule recovery over the free global16 query projector?",
+  "arms": {
+    "global16_reference": {
+      "projector": "shared_global16",
+      "checkpoint_source": "suite_registry_recipe:common.global16_reference",
+      "trained_by_this_package": false
+    },
+    "local16_soft_grid": {
+      "projector": "ordered_4x4_learned_queries_with_soft_2d_bias",
+      "trained_by_this_package": true
+    }
+  },
+  "locality_projector": {
+    "query_grid": [4, 4],
+    "query_order": "row_major",
+    "query_content": "same_paired_learned_queries_as_global16",
+    "attention_source": "all_49_patches",
+    "hard_attention_window": false,
+    "fixed_bias": {
+      "type": "negative_squared_normalized_2d_distance_over_two_sigma_squared",
+      "sigma": 0.3333333333333333,
+      "trainable": false
+    },
+    "additional_global_mixer": false,
+    "additional_trainable_head": false,
+    "trainable_parameter_names_shapes_and_count_equal_to_global16": true,
+    "raw_trainable_parameters_copied_from_paired_global16_initialization": true
+  },
+  "paired_design": {
+    "same_root_order_within_seed": true,
+    "control_reused_not_retrained": "common.global16_reference"
+  },
+  "evaluation": {
+    "primary_contrast": "local16_soft_grid_minus_global16_reference",
+    "mechanism_diagnostics": [
+      "attention_locality_mass",
+      "soft_token_pairwise_cosine"
+    ],
+    "diagnostics_never_enter_model_input_loss_or_selection": true
+  }
+}

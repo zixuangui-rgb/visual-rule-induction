@@ -1,0 +1,27 @@
+{
+  "note": "Illustration only; the suite core derives the formal record from J6.2 inputs.",
+  "host_lookup": {
+    "frame_ids": ["opaque_frame_0"]
+  },
+  "model_input_payload": {
+    "frame_indices": [0],
+    "incoming_actions": ["START"],
+    "question": "Report the red door state."
+  },
+  "supervision": {
+    "target_text": "The red door is open.",
+    "candidate_texts": [
+      "The red door is open.",
+      "The red door is closed."
+    ],
+    "semantic_atoms": [
+      {
+        "fact_path": "frame[0].red_door",
+        "field": "red_door",
+        "value": "open",
+        "allowed_values": ["closed", "open"],
+        "evidence_frame_indices": [0]
+      }
+    ]
+  }
+}

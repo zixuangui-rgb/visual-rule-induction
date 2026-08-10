@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j6-7-teacher-student-distillation-v1",
+  "stage": "J6.7",
+  "status": "reference_implementation_ready_for_server_adaptation",
+  "shared_suite_contract": {
+    "protocol_id": "switchdoor-j6-method-suite-v1",
+    "core_protocol_id": "switchdoor-j6-method-core-v1",
+    "config_relative_path": "../_shared/switchdoor_j6_method_core_v1/config/suite.json"
+  },
+  "research_questions": [
+    "Does an uncompressed direct49 JEPA-to-LLM bridge outperform the global16 baseline?",
+    "Does training a global16 student with the frozen direct49 teacher outperform the paired undistilled global16 baseline?"
+  ],
+  "arms": {
+    "global16_baseline": {
+      "projector": "shared_global16",
+      "distillation": false,
+      "checkpoint_source": "suite_registry_recipe:common.global16_reference",
+      "trained_by_this_package": false
+    },
+    "direct49_teacher": {
+      "projector": "direct49_per_patch_lift",
+      "distillation": false,
+      "trained_by_this_package": true
+    },
+    "global16_distilled_student": {
+      "projector": "shared_global16",
+      "distillation": true,
+      "trained_by_this_package": true
+    }
+  },
+  "teacher": {
+    "soft_tokens_per_frame": 49,
+    "structure": "layernorm_then_shared_two_layer_mlp_per_ordered_patch_to_llm_width",
+    "ordered_patch_position_embedding": true,
+    "query_resampling": false,
+    "time_and_incoming_action_context": true,
+    "frozen_before_student_training": true,
+    "qualification_metric_is_diagnostic_not_a_gate": true
+  },
+  "distillation": {
+    "observable_candidate_kl": {
+      "temperature": 2.0,
+      "weight": 1.0,
+      "candidate_source": "gold_plus_all_registered_single_atom_alternatives",
+      "candidate_scoring": "semantic_value_tokens_only",
+      "loss_reduction": "per_record_then_core_root_family_weights",
+      "variable_candidate_counts": "pad_only_for_tensor_shape_and_mask_padding_out_of_softmax_and_kl",
+      "hidden_rule_values_or_rule_candidates_forbidden": true,
+      "teacher_stop_gradient": true
+    },
+    "observable_value_hidden": {
+      "source": "last_hidden_state_before_lm_head",
+      "mask": "registered_gold_observable_value_spans_only",
+      "pool_within_value_span": "mean",
+      "loss": "cosine_distance",
+      "aggregate_spans": "mean_within_record_then_core_root_family_weights",
+      "weight": 0.1,
+      "teacher_stop_gradient": true
+    },
+    "observable_alignment_loss_weight": 1.0,
+    "latent_or_rgb_reconstruction": false,
+    "active_only_during_student_alignment": true,
+    "active_during_rule_sft": false,
+    "teacher_binding": {
+      "live_rehash_alignment_checkpoint": true,
+      "match_suite_data_latent_alignment_records_prompt_tokenizer_and_model": true,
+      "record_teacher_identity_in_student_final_receipt": true
+    }
+  },
+  "paired_design": {
+    "same_raw_global16_initialization_for_baseline_and_student_within_seed": true,
+    "control_reused_not_retrained": "common.global16_reference",
+    "same_root_order_across_all_arms_within_seed": true,
+    "teacher_alignment_checkpoint_frozen_before_same_seed_student": true,
+    "distillation_never_uses_hidden_rule_labels_or_candidates": true,
+    "all_three_arms_run_regardless_of_teacher_score": true
+  },
+  "evaluation": {
+    "primary_contrast": "global16_distilled_student_minus_global16_baseline",
+    "diagnostic_contrasts": [
+      "direct49_teacher_minus_global16_baseline",
+      "global16_distilled_student_minus_direct49_teacher"
+    ],
+    "method_diagnostics": [
+      "observable_candidate_kl",
+      "observable_value_hidden_cosine"
+    ]
+  }
+}
