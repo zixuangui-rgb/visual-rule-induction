@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+uv.lock
+build/
+dist/
+*.egg-info/
+work/
+outputs/
+checkpoints/
+cache/

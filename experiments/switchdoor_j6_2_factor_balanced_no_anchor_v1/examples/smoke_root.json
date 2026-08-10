@@ -1,0 +1,34 @@
+{
+  "schema_version": "switchdoor-j62-illustrative-root-contract-v1",
+  "purpose": "human_readable_non_scored_example",
+  "formal_data_identity": false,
+  "root_contract": {
+    "root_family_id": "opaque_in_formal_data",
+    "rule_ids": ["C0", "C1", "C2", "C3"],
+    "same_layout_and_initial_state": true,
+    "same_rule_independent_action_script": true,
+    "actions_per_episode_range": [7, 10],
+    "frames_per_episode_range": [8, 11],
+    "mapping_and_response_witness_required": true,
+    "symbolic_and_rendered_rule_uniqueness_required": true
+  },
+  "rule_stage_model_visible": {
+    "ordered_observed_latent_frames": true,
+    "ordinary_text_actions": true,
+    "time_and_incoming_action_context": true,
+    "rgb_pixels": false,
+    "structured_state": false,
+    "rule_id_or_gold_answer": false,
+    "predictor_output": false
+  },
+  "stage_a_target_example": {
+    "agent_on_switch": "red",
+    "red_door": "closed",
+    "blue_door": "open"
+  },
+  "stage_b_target_example": {
+    "switch_mapping": "cross_color",
+    "door_response": "toggle"
+  },
+  "warning": "The two targets only illustrate valid schemas. They are not paired with an image, latent, history, root, or formal label and must never be used as a training or evaluation row."
+}

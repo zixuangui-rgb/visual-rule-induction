@@ -1,0 +1,8 @@
+You receive one observation from a 7 by 7 Switch-Door world only through learned continuous latent tokens. Decode three task-relevant facts visible in that frame.
+
+Use exactly these fields in this order:
+- agent_on_switch: "none", "red", or "blue".
+- red_door: "closed" or "open".
+- blue_door: "closed" or "open".
+
+Return one compact JSON object containing exactly those three keys and one allowed value for each. Do not output an explanation, Markdown, a hidden rule, a next state, hidden reasoning, or any additional key.

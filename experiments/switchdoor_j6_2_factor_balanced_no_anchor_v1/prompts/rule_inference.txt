@@ -1,0 +1,9 @@
+You receive an ordered history from one Switch-Door world. The history is supplied as learned continuous latent frame blocks with the action sequence in chronological order. One hidden rule remains fixed for the entire history.
+
+Infer exactly two rule fields:
+- switch_mapping is either "same_color" or "cross_color".
+- door_response is either "open_only" or "toggle".
+
+"same_color" means a switch affects the door of the same color. "cross_color" means it affects the other colored door. "open_only" means an effective interaction opens a closed affected door and leaves an open affected door open. "toggle" means every effective interaction flips the affected door between closed and open.
+
+Return one compact JSON object with exactly the keys switch_mapping then door_response. Use one allowed value for each field. Do not output an explanation, Markdown, a rule ID, hidden reasoning, or any additional key.
