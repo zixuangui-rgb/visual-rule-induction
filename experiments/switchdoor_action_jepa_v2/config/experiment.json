@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-action-jepa-v2",
+  "research_question": "Under matched action fusion, trainable capacity, data exposure and optimizer budget, does one-step latent prediction followed by state-value scoring outperform direct action scoring, and does the comparison persist when oracle cost-to-go is replaced by terminal-WIN-only offline fitted Bellman supervision?",
+  "task": {
+    "grid_size": 7,
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "rule": "INTERACT once while standing on the single button opens the single door permanently",
+    "terminal": "agent enters the visible green goal",
+    "model_visible": [
+      "current RGB",
+      "five action identities"
+    ],
+    "model_hidden": [
+      "symbolic coordinates",
+      "door_open bit",
+      "oracle distance",
+      "rule text",
+      "goal text",
+      "layout or split identity"
+    ],
+    "render_resolution": 448,
+    "history_input": false
+  },
+  "data": {
+    "root_counts": {
+      "train": 256,
+      "selection": 64,
+      "confirmation": 256
+    },
+    "generation_seeds": {
+      "train": 2026081201,
+      "selection": 2026081202,
+      "confirmation": 2026081303
+    },
+    "layout_set_sha256": {
+      "train": "3c786dcc074bb96f2a06bcaf165e27477834cd6d7049be9621dd3659211a9040",
+      "selection": "d147b7f04304797a60a75746ebd64b2be9b831db14ee7906d367d17be539a035",
+      "confirmation": "d040e0bbb42210518f69537c7385846c469849375aa176e3869abeb32401ef10"
+    },
+    "confirmation_d4_denylist": {
+      "source_protocol": "switchdoor-action-jepa-v1",
+      "root_counts": {
+        "train": 256,
+        "selection": 64,
+        "confirmation": 128
+      },
+      "generation_seeds": {
+        "train": 2026081201,
+        "selection": 2026081202,
+        "confirmation": 2026081203
+      },
+      "oracle_action_range": [
+        6,
+        18
+      ],
+      "maximum_extra_walls": 3,
+      "orbit_set_sha256": "4100da4bc31c634c32ed56e7e1f6105e619ff88fabc0595bbca2644486ea3995"
+    },
+    "oracle_action_range": [
+      6,
+      18
+    ],
+    "maximum_extra_walls": 3,
+    "enumerate_all_reachable_nonterminal_states_and_actions": true,
+    "split_unit": "layout_root",
+    "d4_equivalent_layouts_share_a_split": true,
+    "orbit_identity": "walls_button_door_goal_ignoring_agent_start_under_D4"
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "architecture": "ViT-B/16",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_key": "ema_encoder",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "model_input_size": 384,
+    "native_patch_grid": [
+      24,
+      24
+    ],
+    "pool_grid": [
+      7,
+      7
+    ],
+    "output_shape": [
+      49,
+      768
+    ],
+    "frozen": true
+  },
+  "model": {
+    "hidden_dim": 128,
+    "action_embedding_dim": 32,
+    "transformer_layers": 2,
+    "attention_heads": 4,
+    "feedforward_dim": 256,
+    "dropout": 0.0,
+    "predictor_output": "normalized residual",
+    "predictor_output_zero_initialized": true,
+    "matched_q_hidden_dim": 192,
+    "matched_q_transformer_layers": 2,
+    "matched_q_attention_heads": 6,
+    "matched_q_feedforward_dim": 448,
+    "capacity_match_relative_tolerance": 0.05
+  },
+  "training": {
+    "seeds": [
+      2026081221,
+      2026081222,
+      2026081223,
+      2026081224,
+      2026081225
+    ],
+    "sampling": {
+      "predictor_and_oracle": "layout-root x transition-kind balanced with replacement",
+      "terminal_value": "one natural shuffled transition-row pass per Bellman round",
+      "terminal_direct_q": "under one frozen target per Bellman round: one layout-root x transition-kind balanced replacement pass plus one natural shuffled pass"
+    },
+    "optimizer": "AdamW",
+    "predictor": {
+      "epochs": 20,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0
+    },
+    "oracle_value": {
+      "epochs": 20,
+      "selection_interval_epochs": 1,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0
+    },
+    "oracle_direct_q": {
+      "epochs": 40,
+      "selection_interval_epochs": 2,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0
+    },
+    "terminal_value": {
+      "bellman_rounds": 20,
+      "epochs_per_round": 1,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0,
+      "gamma": 0.95,
+      "target_update": "synchronous_round_frozen",
+      "terminal_reward": 1.0,
+      "nonterminal_reward": 0.0
+    },
+    "terminal_direct_q": {
+      "bellman_rounds": 20,
+      "epochs_per_round": 2,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0,
+      "gamma": 0.95,
+      "target_update": "synchronous_round_frozen",
+      "terminal_reward": 1.0,
+      "nonterminal_reward": 0.0
+    },
+    "budget_match": {
+      "oracle_updates_per_epoch": "one balanced replacement-sampled transition pass",
+      "terminal_updates_per_round": "Value uses one natural pass; Direct-Q uses one balanced plus one natural pass under the same frozen target; five successor actions only compute Value target max",
+      "registered_epoch_exposure": "P20 balanced plus V20 natural versus Q20 balanced plus Q20 natural; exact optimizer steps are reported",
+      "predictor_trained_once_per_seed_and_shared_across_jepa_supervision_arms": true
+    },
+    "oracle_return_gamma": 0.95,
+    "checkpoint_selection": "fixed common candidate t=20 for every seed and all four arms; selection is reported diagnostically and never selects different arm/seed epochs",
+    "choose_best_seed": false
+  },
+  "evaluation": {
+    "arms": [
+      "jepa_oracle",
+      "direct_q_oracle",
+      "jepa_terminal",
+      "direct_q_terminal"
+    ],
+    "primary_metric": "confirmation layout-root macro closed-loop success within the action cap",
+    "main_comparison": "jepa_terminal minus direct_q_terminal",
+    "secondary_comparison": "jepa_oracle minus direct_q_oracle",
+    "factorial_interaction": "predictive-control recipe interaction: (jepa_terminal - direct_q_terminal) minus (jepa_oracle - direct_q_oracle)",
+    "registered_factorial_effects": [
+      "jepa_terminal minus jepa_oracle",
+      "direct_q_terminal minus direct_q_oracle",
+      "0.5 times ((jepa_oracle - direct_q_oracle) + (jepa_terminal - direct_q_terminal))",
+      "0.5 times ((jepa_terminal - jepa_oracle) + (direct_q_terminal - direct_q_oracle))"
+    ],
+    "diagnostic_only": [
+      "oracle_next_oracle_value",
+      "oracle_next_terminal_value"
+    ],
+    "action_cap_oracle_factor": 2.0,
+    "tie_break": "first action in registered action order",
+    "bootstrap_unit": "layout_root",
+    "bootstrap_estimand": "new-layout effect averaged over the five registered training seeds; not population uncertainty over training randomness",
+    "bootstrap_resamples": 5000,
+    "bootstrap_seed": 2026081291,
+    "decision_rule": {
+      "scope": "primary_comparison_only",
+      "positive": "paired bootstrap CI95 lower bound > 0",
+      "negative": "paired bootstrap CI95 upper bound < 0",
+      "otherwise": "inconclusive"
+    },
+    "all_root_seed_arm_episodes_remain_in_denominator": true
+  },
+  "diagnostics": {
+    "selection_split_only_for_training_diagnostics": true,
+    "confirmation_policy": "no post-score changes to scientific config or checkpoint grid; deterministic rerun of the same binding is allowed only for recorded infrastructure recovery",
+    "predictor": [
+      "correct_action_mse",
+      "action_shuffle_mse"
+    ],
+    "value": [
+      "real_successor_vs_predicted_successor_mae",
+      "real_successor_oracle_return_mae",
+      "predicted_successor_oracle_return_mae",
+      "predicted_minus_real_oracle_return_mae",
+      "real_vs_predicted_action_rank_agreement"
+    ],
+    "direct_q": [
+      "five_action_score_variance",
+      "tie_rate",
+      "oracle_optimal_action_recall"
+    ],
+    "q_tie_tolerance": {
+      "relative": 0.00001,
+      "absolute": 1e-8
+    },
+    "closed_loop": [
+      "success_rate",
+      "door_open_rate",
+      "invalid_actions",
+      "failure_before_open",
+      "failure_at_open_interaction",
+      "failure_after_open_navigation"
+    ]
+  },
+    "claim_boundary": "This experiment estimates predictive-control recipe, training-regime and interaction effects within the fixed fully observed SwitchDoor task. The recipe comparison jointly changes predictive factorization, auxiliary dynamics supervision and inference path; the regime comparison jointly changes labels, fitted-Bellman optimization and sampling. Neither is a pure JEPA-loss, architecture or supervision effect. Terminal-only means complete offline transition coverage plus terminal WIN reward, not online exploration, goal discovery, history use, rule inference, search, mechanism-family generalization, or ARC-AGI-3."
+}
