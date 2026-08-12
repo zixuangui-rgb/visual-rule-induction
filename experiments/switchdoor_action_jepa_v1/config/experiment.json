@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-action-jepa-v1",
+  "research_question": "On a fixed one-button rule and fixed green goal, does one-step latent prediction followed by state-value scoring control unseen layouts better than direct action scoring?",
+  "task": {
+    "grid_size": 7,
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "rule": "INTERACT once while standing on the single button opens the single door permanently",
+    "terminal": "agent enters the visible green goal",
+    "model_visible": [
+      "current RGB",
+      "five action identities"
+    ],
+    "model_hidden": [
+      "symbolic coordinates",
+      "door_open bit",
+      "oracle distance",
+      "rule text",
+      "goal text",
+      "layout or split identity"
+    ],
+    "render_resolution": 448,
+    "history_input": false
+  },
+  "data": {
+    "root_counts": {
+      "train": 256,
+      "selection": 64,
+      "confirmation": 128
+    },
+    "generation_seeds": {
+      "train": 2026081201,
+      "selection": 2026081202,
+      "confirmation": 2026081203
+    },
+    "oracle_action_range": [
+      6,
+      18
+    ],
+    "maximum_extra_walls": 3,
+    "enumerate_all_reachable_nonterminal_states_and_actions": true,
+    "split_unit": "layout_root",
+    "d4_equivalent_layouts_share_a_split": true,
+    "orbit_identity": "walls_button_door_goal_ignoring_agent_start_under_D4"
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "architecture": "ViT-B/16",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_key": "ema_encoder",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "model_input_size": 384,
+    "native_patch_grid": [
+      24,
+      24
+    ],
+    "pool_grid": [
+      7,
+      7
+    ],
+    "output_shape": [
+      49,
+      768
+    ],
+    "frozen": true
+  },
+  "model": {
+    "hidden_dim": 128,
+    "action_embedding_dim": 32,
+    "transformer_layers": 2,
+    "attention_heads": 4,
+    "feedforward_dim": 256,
+    "dropout": 0.0,
+    "predictor_output": "normalized residual",
+    "predictor_output_zero_initialized": true
+  },
+  "training": {
+    "seeds": [
+      2026081211,
+      2026081212,
+      2026081213
+    ],
+    "sampling": "layout-root x transition-kind balanced with replacement",
+    "optimizer": "AdamW",
+    "predictor": {
+      "epochs": 20,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0
+    },
+    "value": {
+      "epochs": 20,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0
+    },
+    "direct_q": {
+      "epochs": 20,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0
+    },
+    "checkpoint_selection": "lowest selection loss per component; earliest epoch breaks ties",
+    "choose_best_seed": false
+  },
+  "evaluation": {
+    "arms": [
+      "action_jepa_value",
+      "direct_q",
+      "oracle_next_value"
+    ],
+    "primary_metric": "confirmation layout-root macro closed-loop success within the action cap",
+    "main_comparison": "action_jepa_value minus direct_q",
+    "diagnostic_only": "oracle_next_value",
+    "action_cap_oracle_factor": 2.0,
+    "tie_break": "first action in registered action order",
+    "bootstrap_unit": "layout_root",
+    "bootstrap_estimand": "new-layout effect averaged over the three registered training seeds; not population uncertainty over training randomness",
+    "bootstrap_resamples": 5000,
+    "bootstrap_seed": 2026081291,
+    "decision_rule": {
+      "positive": "paired bootstrap CI95 lower bound > 0",
+      "negative": "paired bootstrap CI95 upper bound < 0",
+      "otherwise": "inconclusive"
+    },
+    "all_root_seed_arm_episodes_remain_in_denominator": true
+  },
+  "claim_boundary": "This experiment compares a predictive-control recipe with direct action scoring under strong oracle cost-to-go supervision. It does not test history use, rule inference, goal discovery, sparse-reward learning, mechanism-family generalization, or ARC-AGI-3."
+}
