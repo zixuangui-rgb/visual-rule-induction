@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-action-jepa-v3-history-goal",
+  "research_question": "Does a context encoded from a complete real L1 success causally improve L2 control when the correct visible goal is a game-level hidden bit shared across three layouts, with all model weights frozen at test time?",
+  "task": {
+    "grid_size": 7,
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "levels_per_game": 3,
+    "target_colors": [
+      "green",
+      "blue"
+    ],
+    "rule": "INTERACT once while standing on the single button opens the single door permanently",
+    "terminal": "entering the game-private correct visible goal returns WIN; entering the other visible goal returns CONTINUE",
+    "target_persistence": "one hidden target-color bit is fixed across L1, L2 and L3 of a game",
+    "render_resolution": 448,
+    "model_visible": [
+      "current RGB",
+      "five action identities",
+      "ordered real L1 support transitions with CONTINUE or WIN status"
+    ],
+    "model_hidden": [
+      "private target color",
+      "symbolic coordinates",
+      "door_open bit",
+      "future oracle distance or plan (past actions already executed in L1 remain visible history)",
+      "rule or goal text",
+      "layout, game, split or twin identity"
+    ]
+  },
+  "data": {
+    "root_counts": {
+      "train": 128,
+      "selection": 32,
+      "confirmation": 128
+    },
+    "generation_seeds": {
+      "train": 2026081311,
+      "selection": 2026081312,
+      "confirmation": 2026081313
+    },
+    "oracle_action_range": [
+      8,
+      24
+    ],
+    "maximum_extra_walls": 3,
+    "query_levels": [
+      2,
+      3
+    ],
+    "return_gamma": 0.95,
+    "split_unit": "base_game_root",
+    "twins": "each base root has green-correct and blue-correct games with identical layouts and RGB rendering",
+    "d4_equivalent_layouts_share_a_split": true,
+    "enumerate_all_reachable_query_states_and_actions_for_bellman": true
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "architecture": "ViT-B/16",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_key": "ema_encoder",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "model_input_size": 384,
+    "native_patch_grid": [
+      24,
+      24
+    ],
+    "pool_grid": [
+      7,
+      7
+    ],
+    "output_shape": [
+      49,
+      768
+    ],
+    "frozen": true
+  },
+  "model": {
+    "hidden_dim": 128,
+    "action_embedding_dim": 32,
+    "status_embedding_dim": 16,
+    "event_dim": 128,
+    "memory_dim": 128,
+    "transformer_layers": 2,
+    "attention_heads": 4,
+    "feedforward_dim": 256,
+    "dropout": 0.0,
+    "predictor_output": "normalized residual",
+    "predictor_output_zero_initialized": true,
+    "history_module": "single-layer GRU over complete ordered real L1 support",
+    "query_context_update": "none"
+  },
+  "training": {
+    "seeds": [
+      2026081331,
+      2026081332,
+      2026081333,
+      2026081334,
+      2026081335
+    ],
+    "optimizer": "AdamW",
+    "predictor": {
+      "epochs": 20,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0
+    },
+    "terminal_value": {
+      "bellman_rounds": 32,
+      "epochs_per_round": 1,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0,
+      "gamma": 0.95,
+      "terminal_reward": 1.0,
+      "nonterminal_reward": 0.0,
+      "target_update": "synchronous_round_frozen",
+      "real_pred_mix": 0.5,
+      "train_contexts": [
+        "carry_l1_context",
+        "reset_zero_context"
+      ],
+      "bellman_successors": "real observed five-action successors only",
+      "predicted_successor_role": "student input only; never a Bellman target or history event"
+    },
+    "checkpoint_selection": "fixed final registered epoch and Bellman round for every seed; selection is diagnostic only",
+    "choose_best_seed": false
+  },
+  "evaluation": {
+    "arms": [
+      "carry_history",
+      "reset_history"
+    ],
+    "primary_level": 2,
+    "diagnostic_level": 3,
+    "primary_metric": "L2 efficiency = success * (oracle_steps / actual_steps)^2",
+    "mechanism_metric": "L2 first-target correctness",
+    "main_comparison": "carry_history minus reset_history on L2 efficiency",
+    "action_cap_oracle_factor": 3.0,
+    "tie_break": "first action in registered action order",
+    "bootstrap_unit": "base_game_root",
+    "bootstrap_estimand": "paired new-base-game effect averaged over both target twins and five registered training seeds",
+    "bootstrap_resamples": 5000,
+    "bootstrap_seed": 2026081391,
+    "decision_rule": {
+      "scope": "primary L2 efficiency contrast only",
+      "positive": "paired bootstrap CI95 lower bound > 0",
+      "negative": "paired bootstrap CI95 upper bound < 0",
+      "otherwise": "inconclusive"
+    },
+    "qualified_positive": "primary decision is positive and mechanism qualification is positive",
+    "opposite_target_swap": "replace carry context with the paired opposite-target twin L1 context while holding the query game fixed",
+    "mechanism_qualification": "root-bootstrap CI95 lower bound of directional flip rate exceeds 0.5; a flip requires formal Carry first reaching the correct target and swapped context first reaching the opposite target",
+    "test_time_parameter_updates": false,
+    "query_events_write_memory": false,
+    "predicted_events_write_memory": false,
+    "all_registered_episodes_remain_in_denominator": true
+  },
+  "diagnostics": {
+    "causal_history": [
+      "opposite_target_history_swap",
+      "L2_first_target_correctness",
+      "L3_repeat_contrast"
+    ],
+    "predictor": [
+      "correct_action_mse",
+      "action_shuffle_mse"
+    ],
+    "value": [
+      "real_vs_predicted_successor_value_mae",
+      "real_vs_predicted_five_action_rank_agreement",
+      "oracle_next_closed_loop_efficiency",
+      "predicted_next_closed_loop_efficiency"
+    ],
+    "closed_loop": [
+      "success_rate",
+      "efficiency",
+      "first_target_correctness",
+      "wrong_goal_visits",
+      "invalid_actions",
+      "failure_phase"
+    ]
+  },
+  "claim_boundary": "A positive result supports only causal reuse of one target bit encoded from a complete successful real L1 history to control a new L2 layout under frozen weights. The L1 context remains fixed during each L2/L3 query. This is not within-query recurrent memory, online exploration, test-time weight learning, hidden mechanism induction, goal discovery without successful support, search, LLM reasoning, ARC-AGI-3 competence, or general intelligence."
+}
