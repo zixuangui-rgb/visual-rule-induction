@@ -1,0 +1,306 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-action-jepa-v3-1-paired-history",
+  "research_question": "When opposite successful histories are paired at identical query states, can a frozen-weight controller use the history content to change action ranking and improve new-layout L2 control?",
+  "task": {
+    "grid_size": 7,
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "levels_per_game": 3,
+    "target_colors": [
+      "green",
+      "blue"
+    ],
+    "rule": "INTERACT once while standing on the single button opens the single door permanently",
+    "terminal": "entering the game-private correct visible goal returns WIN; entering the other visible goal returns CONTINUE",
+    "target_persistence": "one hidden target-color bit is fixed across L1, L2 and L3 of a game",
+    "render_resolution": 448,
+    "model_visible": [
+      "current RGB",
+      "five action identities",
+      "ordered real L1 support transitions with CONTINUE or WIN status"
+    ],
+    "model_hidden": [
+      "private target color",
+      "rule or goal text",
+      "symbolic coordinates or door state",
+      "oracle distance, oracle action or future plan",
+      "layout, game, split or twin identity"
+    ]
+  },
+  "data": {
+    "root_counts": {
+      "train": 128,
+      "selection": 32,
+      "confirmation": 128
+    },
+    "generation_seeds": {
+      "train": 2026081411,
+      "selection": 2026081412,
+      "confirmation": 2026081413
+    },
+    "oracle_action_range": [
+      8,
+      24
+    ],
+    "maximum_extra_walls": 3,
+    "query_levels": [
+      2,
+      3
+    ],
+    "return_gamma": 0.95,
+    "graph_return_tie_tolerance": 1e-08,
+    "split_unit": "base_game_root",
+    "twins": "each base root has green-correct and blue-correct games with identical layouts, physical states and RGB rendering",
+    "d4_equivalent_layouts_share_a_split": true,
+    "predecessor_exclusion": {
+      "protocol_id": "switchdoor-action-jepa-v3-history-goal",
+      "root_counts": {
+        "train": 128,
+        "selection": 32,
+        "confirmation": 128
+      },
+      "generation_seeds": {
+        "train": 2026081311,
+        "selection": 2026081312,
+        "confirmation": 2026081313
+      },
+      "oracle_action_range": [
+        8,
+        24
+      ],
+      "maximum_extra_walls": 3,
+      "expected_d4_orbit_count": 864,
+      "d4_orbit_set_sha256": "4445b8fdf6428d19c8ecd93b83fc48296e6834525e1fe8b6cec6f0b6d192e16c",
+      "scope": "exclude the complete D4 orbit of every accepted v3 train, selection and confirmation layout from every v3.1 split"
+    },
+    "enumerate_all_reachable_query_states_and_actions": true,
+    "critical_state_definition": "the exact optimal-action sets differ between the green-correct and blue-correct twins at the same physical state"
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "architecture": "ViT-B/16",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_key": "ema_encoder",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "model_input_size": 384,
+    "native_patch_grid": [
+      24,
+      24
+    ],
+    "pool_grid": [
+      7,
+      7
+    ],
+    "output_shape": [
+      49,
+      768
+    ],
+    "frozen": true
+  },
+  "model": {
+    "hidden_dim": 128,
+    "action_embedding_dim": 32,
+    "status_embedding_dim": 16,
+    "event_dim": 128,
+    "memory_dim": 128,
+    "transformer_layers": 2,
+    "attention_heads": 4,
+    "feedforward_dim": 256,
+    "dropout": 0.0,
+    "predictor_output": "normalized residual",
+    "predictor_output_zero_initialized": true,
+    "a1_history": "single-layer GRU over the complete ordered real L1 support",
+    "a2_history": "49 latent tokens from the real successor observation of the final L1 WIN event",
+    "a2_fusion": "candidate-successor tokens cross-attend to encoded real L1 WIN evidence tokens",
+    "evidence_attention_heads": 4,
+    "no_history_transformer_layers": 6,
+    "no_history_parameter_ratio_to_a1": [
+      0.95,
+      1.05
+    ],
+    "query_context_update": "none"
+  },
+  "training": {
+    "seeds": [
+      2026081431,
+      2026081432,
+      2026081433,
+      2026081434,
+      2026081435
+    ],
+    "arms": [
+      "a0_legacy_joint_fqi",
+      "a1_paired_gru",
+      "a2_paired_evidence_memory",
+      "b_no_history"
+    ],
+    "optimizer": "AdamW",
+    "predictor": {
+      "shared_within_seed": true,
+      "epochs": 20,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0
+    },
+    "value_common": {
+      "epochs": 32,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0,
+      "real_pred_mix": 0.5,
+      "graph_return_source": "privileged trainer-side exact deterministic transition graph using terminal WIN only; never a formal model input",
+      "predicted_successor_role": "student input only; never a return target or history event"
+    },
+    "paired": {
+      "bellman_weight": 1.0,
+      "delta_weight": 1.0,
+      "ranking_weight": 1.0,
+      "critical_weight": 1.0,
+      "critical_batch_fraction": 0.5,
+      "critical_sampling": "each batch samples each stratum without replacement; strata reset between batches, so an epoch is stratified with replacement across batches",
+      "sampling_replacement_across_batches": true,
+      "steps_per_epoch": "ceil(paired_train_rows / batch_size)",
+      "margin": 0.05,
+      "delta_loss": "smooth_l1",
+      "ranking_loss": "set_valued_max_margin"
+    },
+    "arm_definitions": {
+      "a0_legacy_joint_fqi": {
+        "history": "gru_l1_support",
+        "objective": "protocol-faithful v3 architecture and joint carry/reset synchronous fitted Bellman retrained on fresh v3.1 data; not a bitwise rerun of the prior result",
+        "bellman_rounds": 32,
+        "epochs_per_round": 1,
+        "gamma": 0.95,
+        "terminal_reward": 1.0,
+        "nonterminal_reward": 0.0,
+        "target_update": "synchronous_round_frozen",
+        "real_pred_mix": 0.5,
+        "train_contexts": [
+          "carry_l1_context",
+          "reset_zero_context"
+        ]
+      },
+      "a1_paired_gru": {
+        "history": "gru_l1_support",
+        "objective": "graph-return regression plus paired target-difference and critical-state set-valued action ranking",
+        "formal_primary": true
+      },
+      "a2_paired_evidence_memory": {
+        "history": "final_real_l1_win_successor_tokens",
+        "objective": "the same paired objective as A1",
+        "formal_primary": false,
+        "interpret_only_if": "A1 fails its registered qualification"
+      },
+      "b_no_history": {
+        "history": "none",
+        "objective": "independent state-only graph-return regression over both target twins with matched data and optimizer budget"
+      }
+    },
+    "paired_delta_definition": "for each target and action, SmoothL1((score_green-score_blue) - (return_green-return_blue))",
+    "ranking_definition": "on critical states and separately for each target, relu(margin - max score over the exact optimal-action set + max score over its complement); zero if the complement is empty",
+    "checkpoint_selection": "fixed final registered epoch or Bellman round for every arm and seed; selection is diagnostic only",
+    "choose_best_seed_or_arm": false
+  },
+  "evaluation": {
+    "formal_arms": [
+      "a0_legacy_joint_fqi",
+      "a1_paired_gru",
+      "a2_paired_evidence_memory",
+      "b_no_history"
+    ],
+    "primary_arm": "a1_paired_gru",
+    "history_conditions": [
+      "correct",
+      "opposite",
+      "reset"
+    ],
+    "arm_history_conditions": {
+      "a0_legacy_joint_fqi": [
+        "correct",
+        "opposite",
+        "reset"
+      ],
+      "a1_paired_gru": [
+        "correct",
+        "opposite",
+        "reset"
+      ],
+      "a2_paired_evidence_memory": [
+        "correct",
+        "opposite",
+        "reset"
+      ],
+      "b_no_history": [
+        "none"
+      ]
+    },
+    "successor_modes": [
+      "predicted",
+      "real"
+    ],
+    "formal_successor_mode": "predicted",
+    "primary_level": 2,
+    "diagnostic_level": 3,
+    "primary_metric": "L2 efficiency = success * (oracle_steps / actual_steps)^2",
+    "main_comparison": "within the same A1 checkpoint and query, correct-history minus reset-history L2 efficiency under predicted successors",
+    "secondary_recipe_comparison": "A1 correct-history minus B no-history L2 efficiency; descriptive because model structure and objective differ",
+    "action_cap_oracle_factor": 3.0,
+    "tie_break": "first action in registered action order",
+    "bootstrap_unit": "base_game_root",
+    "bootstrap_estimand": "paired new-base-game effect averaged over both target twins and five registered training seeds",
+    "bootstrap_resamples": 5000,
+    "bootstrap_seed": 2026081491,
+    "decision_hierarchy": [
+      "qualify A1 first",
+      "interpret A2 only if A1 does not qualify",
+      "never select A1 or A2 by confirmation performance"
+    ],
+    "a1_qualification": {
+      "efficiency": "paired bootstrap CI95 lower bound of within-A1 correct-history minus reset-history L2 efficiency is greater than zero",
+      "mechanism": "paired root-bootstrap CI95 lower bound of A1 opposite-history directional flip rate exceeds 0.5",
+      "requires_both": true
+    },
+    "a2_qualification": "only if A1 failed, apply within-A2 correct-history minus reset-history efficiency and the same opposite-history flip criterion; a positive A2 diagnoses a GRU compression/fusion bottleneck and does not replace the registered A1 result",
+    "opposite_history_flip": "with the same query held fixed, correct history first reaches the correct target and opposite-twin history first reaches the opposite target; no target reached counts zero",
+    "test_time_parameter_updates": false,
+    "query_events_write_memory": false,
+    "predicted_events_write_memory": false,
+    "all_registered_episodes_remain_in_denominator": true,
+    "confirmation_is_fresh": true
+  },
+  "diagnostics": {
+    "history": [
+      "opposite_history_swap",
+      "reset_history"
+    ],
+    "critical_states": [
+      "real_predicted_score_mae",
+      "real_predicted_top1_agreement",
+      "real_optimal_set_recall",
+      "predicted_optimal_set_recall",
+      "history_swap_score_sensitivity",
+      "history_swap_top1_flip_rate"
+    ],
+    "predictor": [
+      "correct_action_mse",
+      "action_derangement_mse"
+    ],
+    "closed_loop": [
+      "success_rate",
+      "efficiency",
+      "first_target_correctness",
+      "wrong_goal_visits",
+      "invalid_actions",
+      "failure_phase"
+    ]
+  },
+  "claim_boundary": "A qualified A1 result supports only functional reuse of one hidden target bit from a complete real L1 success when controlling a new L2 layout under frozen weights. A2 can diagnose whether retaining explicit WIN evidence fixes an A1 failure. This experiment does not test autonomous exploration, within-query memory updates, test-time learning, hidden mechanism induction, LLM reasoning, search, ARC-AGI-3 competence or general intelligence."
+}
