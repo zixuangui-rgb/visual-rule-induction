@@ -1,0 +1,300 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-action-jepa-v3-2-explicit-belief",
+  "research_question": "Can a frozen-weight controller extract a supervised green-versus-blue target belief from the final real WIN observation of L1 and use it to control a new L2 layout?",
+  "task": {
+    "grid_size": 7,
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "levels_per_game": 3,
+    "target_colors": [
+      "green",
+      "blue"
+    ],
+    "rule": "INTERACT once while standing on the single button opens the single door permanently",
+    "terminal": "entering the game-private correct visible goal returns WIN; entering the other visible goal returns CONTINUE",
+    "target_persistence": "one hidden target-color bit is fixed across L1, L2 and L3 of a game",
+    "render_resolution": 448,
+    "model_visible": [
+      "current RGB",
+      "five action identities",
+      "the real successor RGB of the final factual L1 WIN event"
+    ],
+    "model_hidden": [
+      "private target color at inference",
+      "rule or goal text",
+      "symbolic coordinates or door state",
+      "graph returns or optimal-action sets",
+      "oracle distance, oracle action or future plan",
+      "layout, game, split, twin or donor identity"
+    ]
+  },
+  "data": {
+    "root_counts": {
+      "train": 128,
+      "selection": 32,
+      "confirmation": 128
+    },
+    "generation_seeds": {
+      "train": 2026081511,
+      "selection": 2026081512,
+      "confirmation": 2026081513
+    },
+    "oracle_action_range": [
+      8,
+      24
+    ],
+    "maximum_extra_walls": 3,
+    "query_levels": [
+      2,
+      3
+    ],
+    "return_gamma": 0.95,
+    "graph_return_tie_tolerance": 1e-08,
+    "split_unit": "base_game_root",
+    "twins": "each base root has green-correct and blue-correct games with identical layouts, physical states and RGB rendering",
+    "d4_equivalent_layouts_share_a_split": true,
+    "predecessor_exclusions": [
+      {
+        "protocol_id": "switchdoor-action-jepa-v3-history-goal",
+        "root_counts": {
+          "train": 128,
+          "selection": 32,
+          "confirmation": 128
+        },
+        "generation_seeds": {
+          "train": 2026081311,
+          "selection": 2026081312,
+          "confirmation": 2026081313
+        },
+        "oracle_action_range": [
+          8,
+          24
+        ],
+        "maximum_extra_walls": 3,
+        "expected_d4_orbit_count": 864,
+        "d4_orbit_set_sha256": "4445b8fdf6428d19c8ecd93b83fc48296e6834525e1fe8b6cec6f0b6d192e16c",
+        "scope": "exclude the complete D4 orbit of every accepted v3 train, selection and confirmation layout"
+      },
+      {
+        "protocol_id": "switchdoor-action-jepa-v3-1-paired-history",
+        "root_counts": {
+          "train": 128,
+          "selection": 32,
+          "confirmation": 128
+        },
+        "generation_seeds": {
+          "train": 2026081411,
+          "selection": 2026081412,
+          "confirmation": 2026081413
+        },
+        "oracle_action_range": [
+          8,
+          24
+        ],
+        "maximum_extra_walls": 3,
+        "depends_on_prior_exclusions": [
+          "switchdoor-action-jepa-v3-history-goal"
+        ],
+        "expected_d4_orbit_count": 864,
+        "d4_orbit_set_sha256": "59b9aa4a83c1871a87d3fc7a4383022f8b858f6381c6bc7f598a5c1cbf62d066",
+        "scope": "exclude the complete D4 orbit of every accepted v3.1 train, selection and confirmation layout"
+      }
+    ],
+    "expected_predecessor_union_d4_orbit_count": 1728,
+    "enumerate_all_reachable_query_states_and_actions": true,
+    "value_graph": "complete goal-agnostic reachable physical graph; each target head assigns value 1 to physical states located on its visible goal and propagates that terminal fact backward with the registered discount",
+    "strict_disagreement_definition": "the exact optimal-action sets O_green and O_blue have an empty intersection at the same physical state"
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "architecture": "ViT-B/16",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_key": "ema_encoder",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "model_input_size": 384,
+    "native_patch_grid": [
+      24,
+      24
+    ],
+    "pool_grid": [
+      7,
+      7
+    ],
+    "output_shape": [
+      49,
+      768
+    ],
+    "frozen": true
+  },
+  "model": {
+    "hidden_dim": 128,
+    "action_embedding_dim": 32,
+    "transformer_layers": 2,
+    "attention_heads": 4,
+    "belief_attention_heads": 4,
+    "feedforward_dim": 256,
+    "dropout": 0.0,
+    "predictor_output": "normalized residual",
+    "belief_input": "49 frozen V-JEPA tokens from the real successor observation of the final factual L1 WIN event",
+    "belief_output": [
+      "p_green",
+      "p_blue"
+    ],
+    "value_input": "five candidate-successor latents independently; no belief or history input",
+    "value_output": [
+      "V_green",
+      "V_blue"
+    ],
+    "controller_score": "p_green * V_green + p_blue * V_blue",
+    "query_context_update": "none"
+  },
+  "training": {
+    "seeds": [
+      2026081431,
+      2026081432,
+      2026081433,
+      2026081434,
+      2026081435
+    ],
+    "external_predictor": {
+      "source_protocol_id": "switchdoor-action-jepa-v3-1-paired-history",
+      "source_arm_id": "a1_paired_gru",
+      "source_scientific_config_sha256": "47fe89e387b75e5bd2684ba9a8a8d14ea5706074ebb35d9ee7b16e36cde5ffe2",
+      "seed_mapping": "identity",
+      "checkpoint_relative_template": "a1_paired_gru/seed_{seed}.pt",
+      "frozen": true,
+      "retrain_in_v3_2": false,
+      "value_gradient_to_predictor": false
+    },
+    "belief": {
+      "optimizer": "AdamW",
+      "epochs": 20,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0,
+      "loss": "balanced_cross_entropy",
+      "class_batch_fraction": 0.5,
+      "sampling": "each full batch contains equal green and blue trainer labels; each class is sampled without replacement within a batch and class pools reset between batches",
+      "sampling_replacement_across_batches": true,
+      "steps_per_epoch": "ceil(belief_train_rows / batch_size)",
+      "input": "final real L1 WIN successor tokens only",
+      "target": "target-color class deterministically derived from the factual L1 WIN terminal transition; trainer only"
+    },
+    "value": {
+      "optimizer": "AdamW",
+      "epochs": 32,
+      "batch_size": 128,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "gradient_clip": 1.0,
+      "regression_weight": 1.0,
+      "ranking_weight": 1.0,
+      "real_pred_mix": 0.5,
+      "strict_disagreement_batch_fraction": 0.5,
+      "sampling": "each full batch contains equal strict-disagreement and remaining states; each stratum is sampled without replacement within a batch and pools reset between batches",
+      "sampling_replacement_across_batches": true,
+      "steps_per_epoch": "ceil(value_train_rows / batch_size)",
+      "regression_loss": "mean squared error from both target heads to trainer-private exact graph Q values",
+      "graph_return_source": "privileged trainer-side complete goal-agnostic physical graph; each target goal position has value 1 for its head and the registered discount propagates that terminal WIN fact backward; never a formal model input",
+      "predicted_successor_role": "student input only; never a return target, belief input or history event",
+      "directional_ranking_loss": "only when O_green and O_blue are disjoint: relu(margin - max_Ogreen V_green + max_Oblue V_green) plus relu(margin - max_Oblue V_blue + max_Ogreen V_blue)",
+      "margin": 0.05
+    },
+    "module_isolation": {
+      "belief_and_value_use_separate_optimizers": true,
+      "belief_gradient_to_value": false,
+      "value_gradient_to_belief": false,
+      "gradient_to_encoder": false,
+      "gradient_to_external_predictor": false
+    },
+    "checkpoint_selection": "fixed final registered epoch for BeliefHead and DualTargetValue for every seed; selection is diagnostic only",
+    "choose_best_seed_epoch_or_checkpoint": false
+  },
+  "evaluation": {
+    "conditions": [
+      "oracle",
+      "learned",
+      "uniform",
+      "opposite",
+      "same_color_donor"
+    ],
+    "condition_definitions": {
+      "oracle": "evaluator-private correct one-hot target bit; diagnostic only",
+      "learned": "BeliefHead probability from the query root's correct-target final real L1 WIN successor",
+      "uniform": "fixed [0.5,0.5] belief with no history evidence",
+      "opposite": "BeliefHead probability from the same root's opposite-target final real L1 WIN successor while the query game is unchanged",
+      "same_color_donor": "BeliefHead probability from a different registered root's same-target final real L1 WIN successor"
+    },
+    "same_color_donor_rule": "within each split and target color, sort root IDs lexicographically and use the next root cyclically, wrapping the final root to the first; never choose a donor by outcome",
+    "successor_modes": [
+      "real",
+      "predicted"
+    ],
+    "formal_condition": "learned",
+    "formal_successor_mode": "predicted",
+    "primary_level": 2,
+    "diagnostic_level": 3,
+    "primary_metric": "L2 efficiency = success * (oracle_steps / actual_steps)^2",
+    "main_comparison": "within the same checkpoint, root, target twin and query, learned minus uniform L2 efficiency under predicted successors",
+    "action_cap_oracle_factor": 3.0,
+    "tie_break": "first action in registered action order",
+    "bootstrap_unit": "base_game_root",
+    "bootstrap_estimand": "paired condition effect averaged within each root over both target twins and all five registered seeds",
+    "bootstrap_resamples": 5000,
+    "bootstrap_seed": 2026081591,
+    "qualification": {
+      "efficiency": "paired root-bootstrap CI95 lower bound of learned minus uniform L2 efficiency under predicted successors is greater than zero",
+      "mechanism": "paired root-bootstrap CI95 lower bound of opposite-history directional flip rate under predicted successors exceeds 0.5",
+      "requires_both": true
+    },
+    "opposite_directional_flip": "with the query fixed, learned history first reaches the query target and opposite history first reaches the opposite visible target; either run reaching no target makes the paired indicator zero",
+    "diagnostic_hierarchy": [
+      "oracle with real successors isolates the DualTargetValue and controller ceiling",
+      "oracle real-to-predicted change isolates the inherited Predictor interface",
+      "oracle-to-learned change with real successors isolates belief extraction and belief-to-value control",
+      "learned real-to-predicted change diagnoses the formal Predictor interface"
+    ],
+    "test_time_parameter_updates": false,
+    "query_events_update_belief": false,
+    "predicted_events_update_belief": false,
+    "all_registered_episodes_remain_in_denominator": true,
+    "confirmation_is_fresh": true
+  },
+  "diagnostics": {
+    "belief": [
+      "classification_accuracy",
+      "cross_entropy",
+      "correct_class_probability",
+      "confusion_matrix",
+      "same_color_donor_probability_agreement"
+    ],
+    "strict_disagreement_states": [
+      "graph_q_mse_real",
+      "graph_q_mse_predicted",
+      "directional_margin_satisfaction_real",
+      "directional_margin_satisfaction_predicted",
+      "real_predicted_top1_agreement",
+      "belief_condition_top1_actions"
+    ],
+    "predictor": [
+      "correct_action_mse",
+      "action_derangement_mse"
+    ],
+    "closed_loop": [
+      "success_rate",
+      "efficiency",
+      "first_target_correctness",
+      "wrong_goal_visits",
+      "invalid_actions",
+      "failure_phase"
+    ]
+  },
+  "claim_boundary": "A qualified result supports only that supervised training can make a frozen-weight model extract one target-color bit from the real terminal success observation of L1 and use it for new-layout L2 control. It does not test autonomous exploration, discovery of the success condition from sparse interaction, online or cross-level memory updates, test-time learning, hidden-mechanism induction, LLM reasoning, search, ARC-AGI-3 competence or general intelligence."
+}

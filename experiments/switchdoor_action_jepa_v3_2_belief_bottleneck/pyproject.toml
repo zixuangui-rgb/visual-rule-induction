@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-action-jepa-v3-2-belief-bottleneck"
+version = "0.3.2"
+description = "Explicit-belief qualification experiment for SwitchDoor Action-JEPA"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "Pillow>=10",
+  "torch>=2.2",
+  "torchvision>=0.17"
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+switchdoor-action-jepa-v3-2 = "switchdoor_action_jepa_v3_2.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
