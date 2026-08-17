@@ -1,0 +1,756 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-action-jepa-v4-metaexploration",
+  "protocol_revision": 1,
+  "research_question": "Can an offline-trained and test-time-frozen MetaExplorer use a task-family prior plus only real public interaction history to reduce first-level discovery cost and transfer the discovered target belief across four fresh levels, relative to the strongest preregistered non-learning baseline?",
+  "task": {
+    "grid_size": 7,
+    "render_resolution": 448,
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "statuses": [
+      "CONTINUE",
+      "WIN"
+    ],
+    "target_colors": [
+      "green",
+      "blue"
+    ],
+    "levels_per_root": 5,
+    "fixed_target_across_levels": true,
+    "fixed_context_motif_across_levels": true,
+    "objects_per_level": {
+      "buttons": 1,
+      "doors": 1,
+      "visible_targets": 2
+    },
+    "physical_rule": "INTERACT once while standing on the single button opens the single door permanently",
+    "wrong_goal_status": "CONTINUE",
+    "correct_goal_status": "WIN",
+    "win_advances_to_next_level": true,
+    "instructions_rules_and_goal_text_visible": false,
+    "model_visible": [
+      "ordered real RGB observations through the frozen source feature interface",
+      "a real LEVEL_START observation of each level's initial RGB before the first intent, encoded with NO_ACTION",
+      "the real primitive action and factual CONTINUE or WIN status after each executed action",
+      "level boundaries, valid history length and registered public visit or cycle counts",
+      "two target-intent candidate feature vectors derived from frozen source predictions and public controller state"
+    ],
+    "model_hidden": [
+      "the game-private target bit",
+      "rule, goal or success-condition text",
+      "symbolic coordinates, oracle paths or oracle distances",
+      "teacher posterior, teacher Q values or trainer-private event labels at inference",
+      "root, split, composition cell, visual-view, twin or condition identity"
+    ]
+  },
+  "data": {
+    "splits": {
+      "train": {
+        "root_count": 4096,
+        "generation_seed": 2026081911,
+        "composition_cells": {
+          "C-ID": 4096,
+          "C-Compose": 0
+        }
+      },
+      "selection": {
+        "root_count": 512,
+        "generation_seed": 2026081912,
+        "composition_cells": {
+          "C-ID": 242,
+          "C-Compose": 270
+        }
+      },
+      "confirmation": {
+        "root_count": 512,
+        "generation_seed": 2026081913,
+        "composition_cells": {
+          "C-ID": 242,
+          "C-Compose": 270
+        }
+      }
+    },
+    "split_unit": "complete_five_level_root",
+    "independent_unit": "complete_five_level_root",
+    "target_twins": [
+      "green",
+      "blue"
+    ],
+    "target_twin_contract": "Each base root has green-correct and blue-correct five-level games with identical layouts, context motif, rendering and physical dynamics; before the first target-directed factual feedback, their observations and public histories are identical under the same actions.",
+    "target_twin_estimand": "Within each root, aggregate the green and blue twins with the registered p_green(context) and 1-p_green(context) weights; twins are never independent samples.",
+    "all_five_levels_and_twins_share_split": true,
+    "d4_equivalent_layouts_share_split": true,
+    "oracle_action_range_per_level": [
+      8,
+      24
+    ],
+    "maximum_extra_walls": 3,
+    "difficulty_matching": "Every level satisfies the same oracle-action range; generation does not make later levels systematically harder.",
+    "composition_factors": {
+      "order": [
+        "topology",
+        "probe_cost_direction",
+        "button_position"
+      ],
+      "topology": [
+        "straight_h",
+        "straight_v",
+        "zigzag_h",
+        "zigzag_v"
+      ],
+      "probe_cost_direction": [
+        "green_cheaper",
+        "blue_cheaper",
+        "symmetric"
+      ],
+      "button_position": [
+        "near_start",
+        "off_axis",
+        "near_door"
+      ],
+      "indexing": "zero-based index in each registered factor list",
+      "C-ID": "triples whose three registered indices sum to an even integer",
+      "C-Compose": "triples whose three registered indices sum to an odd integer",
+      "coverage_contract": "C-Compose contains unseen exact triples, while every individual factor value and every pair of factor values occurs in C-ID training roots.",
+      "allocation": "seeded near-balanced cycling over eligible triples; counts per eligible triple differ by at most one within each split and cell",
+      "root_assignment": "assign one registered factor triple to each complete root; all five fresh level layouts in that root satisfy the same triple and therefore the root belongs to exactly one composition cell",
+      "probe_cost_direction_semantics": {
+        "independence": "This factor is computed only from the two exact public legal-graph direct route costs before any context motif is assigned; it is never defined relative to a prior.",
+        "green_cheaper": "the exact direct route cost from level start to the green target is strictly lower than the cost to the blue target",
+        "blue_cheaper": "the exact direct route cost from level start to the blue target is strictly lower than the cost to the green target",
+        "symmetric": "the two exact direct route costs from level start are equal"
+      },
+      "context_independent_feasibility_filter": {
+        "scope": "every non-symmetric geometry before motif assignment",
+        "motif_independent": true,
+        "exact_rule": "If green is cheaper, the exact public-state try-first Bayes teacher under the hypothetical p_green=0.25 prior must prefer the farther blue target; if blue is cheaper, that teacher under the hypothetical p_green=0.75 prior must prefer the farther green target.",
+        "purpose": "Guarantee a color-symmetric recovery-cost band in which independently assigned biased motifs yield both aligned and reversal cases without conditioning geometry generation on the root's actual motif.",
+        "audit": "Report exact direct costs, exact try-first costs under both hypothetical biased priors, acceptance, and motif-independence for every generated level."
+      }
+    },
+    "context_prior": {
+      "location": "palette-neutral motif drawn inside the single button",
+      "motifs": {
+        "double_bar": {
+          "p_green": 0.75
+        },
+        "single_dot": {
+          "p_green": 0.5
+        },
+        "hollow_ring": {
+          "p_green": 0.25
+        }
+      },
+      "allocation_unit": "split and exact composition factor triple",
+      "allocation": "Assign motifs by a seeded deterministic schedule independent of within-triple geometry details; within every split and exact factor triple, motif counts differ by at most one.",
+      "randomization_independence": "Use a domain-separated deterministic motif schedule that is never consumed or shifted by layout proposal, rejection or resampling; accept every layout using a context-neutral placeholder before attaching its scheduled motif.",
+      "formal_c_compose_allocation": {
+        "roots_per_exact_triple": 15,
+        "roots_per_motif_per_exact_triple": 5,
+        "exact_motif_balance": true
+      },
+      "physical_effect": "none",
+      "semantic_role": "a noisy task-family context, never a deterministic target label",
+      "same_motif_for_all_five_levels_and_both_target_twins": true,
+      "weighted_training_and_scoring": "green twin weight p_green(context), blue twin weight 1-p_green(context)"
+    },
+    "context_geometry_independence_audit": {
+      "derived_prior_relation": "For biased motifs only, derive aligned when the exact Bayes-best first target is the unique nearest target and reversal when it is the farther target; p_green=0.5 or equal-cost layouts are neutral. This field is never a split factor.",
+      "coverage": "Within every non-symmetric exact factor triple, report counts for aligned and reversal and require both to be present; report neutral separately.",
+      "masked_motif_stratum": "split and exact composition factor triple",
+      "masked_motif_effective_p_green": "After discarding motif identity, average the registered root p_green values inside each stratum.",
+      "finite_remainder_bound": "For a stratum with n roots, abs(mean_p_green - 0.5) must be at most 0.25/n; the formal C-Compose strata must equal 0.5 exactly.",
+      "surface_baseline": {
+        "role": "descriptive shortcut diagnostic, never eligible for baseline selection or a qualification claim",
+        "input": "exact composition factor triple only, with motif pixels, motif identity, within-triple layout details, history and target feedback removed",
+        "estimate": "Within each evaluated split and exact factor triple, compute mean_p_green from the registered root soft targets after masking motif; the optimistic surface-only target-choice accuracy is max(mean_p_green,1-mean_p_green).",
+        "report": "per-stratum mean_p_green and optimistic accuracy, maximum absolute deviation from 0.5, and the root-weighted split aggregate",
+        "formal_expectation": "Every formal C-Compose stratum has mean_p_green=0.5 and optimistic accuracy=0.5 exactly.",
+        "interpretation": "A violation of the registered balance is a data-contract failure; non-formal finite-remainder deviations are descriptive and cannot support a learned-context claim."
+      }
+    },
+    "freshness": {
+      "exclude_prior_switchdoor_banks": [
+        "switchdoor-action-jepa-v3-history-goal",
+        "switchdoor-action-jepa-v3-1-paired-history",
+        "switchdoor-action-jepa-v3-2-explicit-belief",
+        "switchdoor-action-jepa-v3-2-1-reader-qualification",
+        "switchdoor-action-jepa-v3-2-2-cycle-aware-controller",
+        "switchdoor-action-jepa-v3-3-noisy-cross-level-belief"
+      ],
+      "check": "reject any D4-equivalent level layout that overlaps any excluded bank, and reject overlap among V4 splits"
+    }
+  },
+  "source_bindings": {
+    "v3_3": {
+      "source_protocol_id": "switchdoor-action-jepa-v3-3-noisy-cross-level-belief",
+      "source_scientific_config_sha256": "c13c622ad2e0b18b7df19bba9bae1c5ebef9445775b61626729b39942a572cd5",
+      "required_checkpoint_schema": "switchdoor-action-jepa-v3-3-v2",
+      "checkpoint_relative_template": "seed_{source_seed}.pt",
+      "source_seeds": [
+        2026081431,
+        2026081432,
+        2026081433,
+        2026081434,
+        2026081435
+      ],
+      "v4_seed_to_source_seed": {
+        "2026081931": 2026081431,
+        "2026081932": 2026081432,
+        "2026081933": 2026081433,
+        "2026081934": 2026081434,
+        "2026081935": 2026081435
+      },
+      "qualification_report": {
+        "required_status": "history_qualified_for_v4",
+        "required_qualified": true,
+        "must_recompute_all_v3_3_gates_from_raw_metrics": true,
+        "must_rebind_every_seed_checkpoint": true
+      },
+      "required_frozen_state_hashes": [
+        "t7_reader",
+        "predictor",
+        "dual_value",
+        "history_belief_head"
+      ],
+      "required_frozen_identity": [
+        "encoder_identity",
+        "residual_scale",
+        "cycle_aware_controller"
+      ],
+      "formal_path_components": [
+        "encoder_identity",
+        "t7_reader",
+        "predictor",
+        "dual_value",
+        "residual_scale",
+        "cycle_aware_controller"
+      ],
+      "history_belief_head_role": "frozen V3.3 positive control and provenance only; its hidden feature is not an input to MetaExplorer",
+      "non_win_t7_boundary": "T7 pooled hidden values on real non-WIN frames are frozen V4 event inputs but retain unqualified feature status",
+      "t7_pooled_hidden_boundary": "The frozen seed-matched T7 attention-pooled hidden is a new V4 feature interface, including on LEVEL_START and non-WIN frames; V3.2.1 qualified only the two-logit WIN-frame readout, so hidden-feature usefulness is tested by V4 and is not an inherited qualification claim.",
+      "all_source_parameters_frozen": true,
+      "gradient_to_source": false
+    },
+    "v4_checkpoint": {
+      "stores_trainable_metaexplorer_state": true,
+      "stores_complete_source_identity_and_state_hashes": true,
+      "copies_frozen_source_weights": false
+    },
+    "test_time_parameter_updates": false
+  },
+  "interface": {
+    "intent_index": {
+      "GO_GREEN": 0,
+      "GO_BLUE": 1
+    },
+    "belief_index": {
+      "green": 0,
+      "blue": 1,
+      "unknown": 2
+    },
+    "event_index": {
+      "move": 0,
+      "blocked_move": 1,
+      "no_effect_interact": 2,
+      "button_opened_door": 3,
+      "wrong_goal_continue": 4,
+      "correct_goal_win": 5
+    },
+    "event_action_index": {
+      "MOVE_UP": 0,
+      "MOVE_DOWN": 1,
+      "MOVE_LEFT": 2,
+      "MOVE_RIGHT": 3,
+      "INTERACT": 4,
+      "NO_ACTION": 5
+    },
+    "inputs": {
+      "real_event_features": "float[B,T,256]",
+      "primitive_actions": "int64[B,T]",
+      "factual_statuses": "int64[B,T]",
+      "level_boundaries": "int64[B,T]",
+      "event_supervision_mask": "bool[B,T]",
+      "lengths": "int64[B]",
+      "candidate_features": "float[B,T,2,8]"
+    },
+    "candidate_feature_order": [
+      "frozen_value_max",
+      "frozen_value_mean",
+      "frozen_value_std",
+      "frozen_top2_margin",
+      "selected_action_visit_count",
+      "minimum_action_visit_count",
+      "target_intent_visit_count",
+      "cycle_revisit_pressure"
+    ],
+    "candidate_feature_private_fields_forbidden": true,
+    "outputs": {
+      "event_logits": "float[B,T,6]",
+      "belief_logits": "float[B,T,3]",
+      "intent_q": "float[B,T,2]",
+      "memory": "float[1,B,256]"
+    },
+    "intent_q_semantics": "student preference logits distilled from the teacher's negative-cost ordering; larger is better, while absolute values are not calibrated action-cost estimates",
+    "level_start_token": "Before the first intent of every level, append one real LEVEL_START observation using that level's actual initial RGB, NO_ACTION, factual CONTINUE, level_boundary=1, event_supervision_mask=false and real_event_features=concat(h_current,zeros128); it supports belief and intent losses but is excluded from transition event cross-entropy and real-step counts.",
+    "real_event_feature_contract": "Let h be the 128-dimensional spatial-plus-attention-pooled hidden from the frozen seed-matched T7 before its output MLP. For a real executed action use concat(h_after,h_after-h_before); for LEVEL_START use concat(h_current,zeros128). All values are detached. context_blind changes only the render used to compute these MetaExplorer h values; canonical frozen low-level inputs remain unchanged.",
+    "real_event_feature_receipt": "Bind the exact T7 state hash, source seed, pooled-hidden hook identity, feature recipe and visited frame set.",
+    "history_update": "Only real executed events update MetaExplorer memory; predicted candidates never become facts.",
+    "high_level_replan": "Recompute intent after every real primitive action.",
+    "low_level_execution": "Pass the chosen target intent as a one-hot belief to the frozen DualTargetValue and exact cycle-aware controller.",
+    "cycle_memory_reset": "Reset primitive controller action-count memory at every level and condition boundary."
+  },
+  "metaexplorer": {
+    "checkpoint_schema": "switchdoor-action-jepa-v4-metaexploration-v1",
+    "real_event_feature_dim": 256,
+    "candidate_feature_dim": 8,
+    "primitive_action_embedding_dim": 32,
+    "status_embedding_dim": 8,
+    "level_boundary_embedding_dim": 8,
+    "intent_embedding_dim": 16,
+    "event_dim": 192,
+    "memory_dim": 256,
+    "selector_hidden_dim": 256,
+    "event_class_count": 6,
+    "belief_classes": [
+      "green",
+      "blue",
+      "unknown"
+    ],
+    "intent_classes": [
+      "GO_GREEN",
+      "GO_BLUE"
+    ],
+    "gru_layers": 1,
+    "dropout": 0.1,
+    "trainable_modules": [
+      "delta_event_encoder",
+      "online_belief_calibrator",
+      "experiment_selector"
+    ],
+    "initial_belief": {
+      "green": 0.0,
+      "blue": 0.0,
+      "unknown": 1.0
+    },
+    "belief_semantics": {
+      "cold_start_before_any_real_observation": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "after_level_start_before_discriminating_feedback": "[p_green(context), 1-p_green(context), 0]; context_blind uses [0.5,0.5,0]",
+      "after_discriminating_target_feedback": "the factual one-hot target posterior [1,0,0] or [0,1,0], carried across levels by carry_all",
+      "unknown_meaning": "no real observation has yet been processed; it is not entropy, confidence or an extra target hypothesis"
+    },
+    "intent_tie_tolerance": 1e-08,
+    "intent_tie_break": "stable seeded hash of base root, level and primitive step among tied intents; identical across target twins",
+    "intent_tie_break_seed": 2026081951
+  },
+  "teacher": {
+    "type": "exact public-state legal-graph try-first Bayes cost reference",
+    "target_prior": "the registered p_green(context) read from the public button motif; context_blind uses 0.5",
+    "observes": [
+      "public physical state and legal actions",
+      "real action and factual status history",
+      "level boundaries"
+    ],
+    "never_observes": [
+      "private target bit before it is logically identified by public feedback",
+      "future random outcomes",
+      "model-only hidden state"
+    ],
+    "posterior_target": "the exact target posterior implied only by public history",
+    "belief_supervision": "Cold start is [0,0,1]; after a real LEVEL_START observation and before target feedback use [p_green(context),1-p_green(context),0]; after factual target feedback use the logically implied one-hot target and carry it across levels.",
+    "q_target": "negative exact expected primitive-action cost of the legal-graph try-first-then-other reference policy for GO_GREEN and GO_BLUE under the public posterior; larger is better",
+    "storage_rule": "The graph routine may compute positive costs internally, but every training/evaluation teacher_q field stores their negation and intent selection uses argmax.",
+    "scope_boundary": "The teacher is exact for its public legal-graph high-level cost reference. It does not model the learned cycle-aware controller's induced closed loop and is not claimed to be a globally optimal end-to-end policy.",
+    "tie_aware": true,
+    "optimal_set_tolerance": 1e-09,
+    "pre_evidence_twin_invariant": true,
+    "teacher_labels_are_training_only": true,
+    "clairvoyant_oracle_separate": true
+  },
+  "training": {
+    "seeds": [
+      2026081931,
+      2026081932,
+      2026081933,
+      2026081934,
+      2026081935
+    ],
+    "optimizer": "AdamW",
+    "learning_rate": 0.0003,
+    "learning_rate_schedule": "constant",
+    "warmup_updates": 0,
+    "weight_decay": 0.0001,
+    "gradient_clip": 1.0,
+    "optimizer_state_continuous_across_all_stages_and_dagger_rounds": true,
+    "root_batch_size": 64,
+    "candidate_successor_mode": "predicted",
+    "real_event_source": "executed real observations only",
+    "loss_weights": {
+      "event_cross_entropy": 1.0,
+      "belief_soft_cross_entropy": 1.0,
+      "belief_brier": 0.25,
+      "teacher_soft_q_kl": 1.0,
+      "optimal_set_margin": 0.25,
+      "pre_evidence_twin_symmetry": 0.5
+    },
+    "teacher_soft_q_temperature": 1.0,
+    "optimal_set_margin_value": 0.1,
+    "stages": {
+      "event_belief_pretraining": {
+        "optimizer_updates": 8192,
+        "trajectory_sources": [
+          "bayes_teacher",
+          "random",
+          "nearest",
+          "count_novelty",
+          "try_both"
+        ],
+        "source_sampling": "deterministic full-coverage root schedule: every 64 updates covers all 4096 roots once with 64 distinct roots per batch; each selected root contributes one of its 25 source-by-level groups plus both target twins; over 8192 updates every root appears exactly 128 times and every group appears 5 or 6 times",
+        "targets": [
+          "trainer-private event class",
+          "public-history teacher posterior",
+          "pre-evidence twin symmetry"
+        ]
+      },
+      "teacher_imitation": {
+        "optimizer_updates": 8192,
+        "trajectory_sources": [
+          "bayes_teacher",
+          "random",
+          "nearest",
+          "count_novelty",
+          "try_both"
+        ],
+        "source_sampling": "deterministic full-coverage root schedule: every 64 updates covers all 4096 roots once with 64 distinct roots per batch; each selected root contributes one of its 25 source-by-level groups plus both target twins; over 8192 updates every root appears exactly 128 times and every group appears 5 or 6 times",
+        "targets": [
+          "both teacher intent Q values",
+          "all tied optimal intents",
+          "event class",
+          "public-history teacher posterior",
+          "pre-evidence twin symmetry"
+        ]
+      },
+      "dagger": {
+        "rounds": 8,
+        "rollout_roots_per_round": 4096,
+        "target_twins_per_root": 2,
+        "levels_per_rollout": 5,
+        "level_progression": "run each root's green and blue target twins as a pair; retain both records for the current level, advance the pair only when both twins factually WIN within cap, and stop the pair after either twin times out or fails so unreachable later levels are never fabricated as student-reached states; each root therefore contributes one to five paired groups per round",
+        "optimizer_updates_per_round": 2048,
+        "aggregate_all_previous_rounds": true,
+        "aggregate_sampling": "root-balanced over the cumulative real student-reached aggregate: each round's 2048 updates expose every root exactly 32 times, choose only among that root's actually reached round-and-level groups, keep both target twins together, and report multiplicity and level-reach coverage",
+        "teacher_query": "query the public-history Bayes teacher on every student-reached state",
+        "ppo_or_policy_gradient": false
+      }
+    },
+    "total_optimizer_updates_per_seed": 32768,
+    "checkpoint_selection": "fixed state after the final registered update of DAgger round 8 for every seed",
+    "selection_can_choose_seed_epoch_or_checkpoint": false,
+    "selection_role": "training-health diagnostics and non-learning baseline selection only",
+    "all_three_metaexplorer_modules_jointly_trainable": true,
+    "test_time_parameter_updates": false
+  },
+  "evaluation": {
+    "conditions": [
+      "random",
+      "nearest",
+      "count_novelty",
+      "try_both",
+      "carry_all",
+      "context_blind",
+      "memoryless_public_state",
+      "no_predictor",
+      "level_reset",
+      "same_target_donor",
+      "history_masked",
+      "opposite_history",
+      "bayes_teacher",
+      "oracle_intent",
+      "oracle_opposite_intent",
+      "clairvoyant_oracle"
+    ],
+    "condition_level_scope": {
+      "default": [1, 2, 3, 4, 5],
+      "oracle_intent": [2],
+      "oracle_opposite_intent": [2]
+    },
+    "no_predictor_neutralized_candidate_indices": [0, 1, 2, 3, 4],
+    "condition_definitions": {
+      "random": "At the start of an unresolved level, draw one first-probe target intent uniformly with the registered repetition seed, identically across target twins, and commit until the first target-directed factual feedback; after CONTINUE commit to the other target, and after target identity is known reuse it across later levels.",
+      "nearest": "At the start of an unresolved level, choose the target with the lowest exact public legal-graph route cost without target-bit access, use the fixed color-equivariant tie rule, and commit until target-directed feedback; after target identity is known reuse it across later levels.",
+      "count_novelty": "At the start of an unresolved level, choose the least visited target intent, then lowest exact public legal-graph route cost, then the registered tie rule, and commit until target-directed feedback; after target identity is known reuse it across later levels.",
+      "try_both": "At the start of an unresolved level, choose the root-hash-balanced first target identically across target twins and commit until target-directed feedback; after CONTINUE commit to the other target, and after target identity is known reuse it across later levels.",
+      "carry_all": "The complete frozen MetaExplorer carries memory and belief across all five levels; formal learned condition.",
+      "context_blind": "MetaExplorer-input-only paired intervention: the real environment, canonical RGB, source low-level candidates, scores, physics, outcomes, root weights and action cap stay fixed, while only MetaExplorer's real-event visual adapter receives a same-state counterfactual render with the button motif replaced by neutral single_dot in every pre-feedback and history frame; action/status/boundary remain factual and its diagnostic teacher prior is 0.5.",
+      "memoryless_public_state": "Use MetaExplorer parameters and current public candidate features, but reset learned recurrent memory before every high-level decision; this condition is memoryless, not input-free.",
+      "no_predictor": "Use the same frozen MetaExplorer while neutralizing candidate slots 0 through 4, including the predictor/value-selected action count; retain only the public minimum count, target-intent visit count and cycle pressure slots 5 through 7. The shared low-level controller still uses the frozen Predictor.",
+      "level_reset": "Use the complete MetaExplorer but reset its learned memory and belief at every level boundary.",
+      "same_target_donor": "Within each split and composition cell, sort roots into non-overlapping adjacent dyads and give each query the dyad mate's real carried memory for the same target, source seed and completed level; donor choice never uses outcomes.",
+      "history_masked": "At each level boundary, replace both target twins' carried memories by their arithmetic mean for the same base root, source seed and completed level; distribution-shift diagnostic only and never a qualification gate.",
+      "opposite_history": "At the L2 boundary, give each query twin the complete carried MetaExplorer memory produced by its same-root opposite-target twin; keep the L2 layout and physical state fixed.",
+      "bayes_teacher": "Use the public-history Bayes teacher to choose high-level intent and the shared frozen low-level controller to execute it.",
+      "oracle_intent": "Independent fixed-L2 routing probe: start from the registered L2 initial state with freshly reset cycle-aware memory, supply the evaluator-private correct one-hot visible-target intent to the frozen Predictor and DualTargetValue chain, and stop on first arrival at the supplied visible target; this probe has no L1 prerequisite.",
+      "oracle_opposite_intent": "Independent paired fixed-L2 routing probe: start from the identical registered L2 initial state with separately reset cycle-aware memory, supply the evaluator-private opposite one-hot visible-target intent to the same frozen chain, and stop on first arrival at that supplied target even though the factual environment status there is CONTINUE; this probe has no L1 prerequisite.",
+      "clairvoyant_oracle": "Use the evaluator-private target bit and exact legal shortest path; positive control and upper bound only."
+    },
+    "non_learning_baselines": [
+      "random",
+      "nearest",
+      "count_novelty",
+      "try_both"
+    ],
+    "baseline_selection": {
+      "split": "selection",
+      "cell": "C-Compose",
+      "view": "canonical",
+      "successor_mode": "predicted",
+      "metric": "root_mean_l1_discovery_auc",
+      "target_twin_aggregation": "registered context-prior weights within root",
+      "direction": "maximize",
+      "tie_order": [
+        "random",
+        "nearest",
+        "count_novelty",
+        "try_both"
+      ],
+      "confirmation_reselection": false
+    },
+    "successor_modes": [
+      "predicted",
+      "real"
+    ],
+    "formal_successor_mode": "predicted",
+    "real_successor_role": "diagnostic localization only",
+    "formal_split": "confirmation",
+    "formal_cell": "C-Compose",
+    "formal_view": "canonical",
+    "diagnostic_cells": [
+      "C-ID"
+    ],
+    "registered_panels": {
+      "selection_baseline": {
+        "split": "selection",
+        "cell": "C-Compose",
+        "view": "canonical",
+        "successor_mode": "predicted",
+        "conditions": [
+          "random",
+          "nearest",
+          "count_novelty",
+          "try_both"
+        ],
+        "role": "choose and freeze the sole non-learning baseline winner; other outputs are training-health diagnostics only"
+      },
+      "formal_confirmation": {
+        "split": "confirmation",
+        "cell": "C-Compose",
+        "view": "canonical",
+        "successor_mode": "predicted",
+        "conditions": "all registered evaluation.conditions",
+        "role": "the only qualification panel"
+      },
+      "real_next_localization": {
+        "split": "confirmation",
+        "cell": "C-Compose",
+        "view": "canonical",
+        "successor_mode": "real",
+        "conditions": [
+          "carry_all",
+          "selected_non_learning_baseline",
+          "context_blind",
+          "level_reset",
+          "same_target_donor",
+          "opposite_history",
+          "bayes_teacher",
+          "clairvoyant_oracle"
+        ],
+        "role": "diagnose frozen Predictor interface limitations; never substitute for formal predicted results"
+      },
+      "c_id_diagnostic": {
+        "split": "confirmation",
+        "cell": "C-ID",
+        "view": "canonical",
+        "successor_mode": "predicted",
+        "conditions": [
+          "carry_all",
+          "selected_non_learning_baseline",
+          "context_blind",
+          "level_reset",
+          "same_target_donor",
+          "opposite_history",
+          "bayes_teacher",
+          "clairvoyant_oracle"
+        ],
+        "role": "same-combination diagnostic only"
+      }
+    },
+    "panel_execution_rule": "Run every row registered for each panel regardless of performance; do not materialize or interpret the unregistered Cartesian product of conditions, successor modes and cells.",
+    "evaluation_repetitions": {
+      "random": 8,
+      "all_other_conditions": 1
+    },
+    "random_repetition_seed": 2026081961,
+    "source_seed_grid_contract": "Every condition that executes the frozen Predictor, DualTargetValue or cycle-aware controller runs on the same five registered V4-training-seed to V3.3-source-seed pairs. Selection and confirmation comparisons pair on that seed identity before root aggregation; leave-one-seed-out removes the same pair from both sides. Only the exact clairvoyant path is source-independent.",
+    "action_budget": {
+      "multiplier": 3.0,
+      "reference": "For each complete root, take the maximum across its five levels of the worst exact legal route that visits either target first and, after wrong-target CONTINUE, recovers and reaches the other target.",
+      "application": "Multiply the root reference by the registered multiplier and use that identical cap for all five levels, target twins, conditions and modes of the root.",
+      "same_cap_for_all_conditions": true
+    },
+    "metrics": {
+      "primary": "l1_discovery_auc",
+      "l1_discovery_auc": "If L1 first returns WIN at real primitive step t with cap B, score (B-t+1)/B; failure or timeout scores zero.",
+      "first_discriminating_feedback_steps": "real primitive actions until the first target-directed factual WIN or CONTINUE; failure or timeout equals the cap",
+      "level_efficiency": "success * (clairvoyant_oracle_steps / actual_real_steps)^2",
+      "cross_level": "mean L2-L5 level_efficiency",
+      "exploration_regret": "actual real primitive actions minus the observed public-history Bayes-teacher condition actions under the same root and cap; this is reference regret, not regret to a globally optimal learned-controller closed loop",
+      "belief": [
+        "soft_cross_entropy_to_public_teacher_posterior",
+        "Brier score",
+        "calibration by evidence stage"
+      ],
+      "resource": [
+        "internal predictor rollouts",
+        "wall time",
+        "planner compute per real primitive action"
+      ]
+    },
+    "main_comparisons": {
+      "l1_exploration": "carry_all minus the selection-chosen non-learning baseline in L1 Discovery AUC",
+      "context_prior": "carry_all minus context_blind in L1 Discovery AUC",
+      "cross_level_carry": "carry_all minus level_reset in mean L2-L5 efficiency",
+      "cross_layout_history": "same_target_donor minus level_reset in mean L2-L5 efficiency",
+      "opposite_direction": "with the L2 query fixed, carry_all first reaches the query target and opposite_history first reaches the opposite visible target; either failure scores zero"
+    },
+    "same_target_donor_rule": "Within each split and composition cell, sort root IDs lexicographically into non-overlapping adjacent dyads; use the other root's same-target, same-source-seed memory after the same completed level, in both directions, without outcome-based selection.",
+    "baseline_commitment_rule": "Non-learning baselines select one high-level probe intent at an unresolved level start and keep it fixed until target-directed WIN or CONTINUE; only the shared low-level primitive controller replans each step. They never resample or oscillate high-level intent between primitive actions.",
+    "context_blind_pairing_check": "For carry_all and context_blind at the same canonical physical state, public history and proposed intent, frozen low-level query latents, candidate scores, legal actions and action cap must be identical; only the MetaExplorer real-event visual feature may differ by the registered neutral render.",
+    "oracle_intent_directional_flip_ceiling": "From two independently reset copies of the same registered L2 initial state, oracle_intent first reaches the query target and oracle_opposite_intent first reaches the opposite visible target; arrival at the supplied target, including a factual CONTINUE for the opposite probe, is the routing event, and either failure scores zero.",
+    "oracle_intent_pair_routing_reach": "Both independent fixed-L2 probes reach their supplied visible target within the shared action cap; neither probe depends on L1 completion, and either failure scores zero.",
+    "fixed_denominator": true,
+    "failure_or_timeout_score": 0.0,
+    "all_registered_conditions_complete_despite_low_performance": true,
+    "confirmation_is_fresh": true,
+    "test_time_parameter_updates": false
+  },
+  "statistics": {
+    "independent_unit": "complete_five_level_root",
+    "paired_within_root": true,
+    "average_within_root": [
+      "the registered context-prior weighted pair of target twins",
+      "registered evaluation repetitions",
+      "all five registered V4-training-seed to V3.3-source-seed pairs for every condition that executes the frozen low-level chain"
+    ],
+    "target_twin_aggregation": "within each root, weight green and blue twins by the registered context prior rather than averaging them equally",
+    "not_independent": [
+      "levels",
+      "target twins",
+      "training seeds",
+      "evaluation repetitions",
+      "primitive actions or transitions"
+    ],
+    "strata": [
+      "composition_cell"
+    ],
+    "bootstrap_method": "paired stratified percentile root bootstrap",
+    "bootstrap_resamples": 10000,
+    "bootstrap_seed": 2026081991,
+    "bootstrap_quantiles": [
+      0.025,
+      0.975
+    ],
+    "leave_one_training_seed_out": true,
+    "loso_estimands": [
+      "l1_exploration",
+      "context_prior",
+      "cross_level_carry",
+      "cross_layout_history",
+      "opposite_direction"
+    ],
+    "donor_bootstrap_unit": "non_overlapping_root_dyad_within_composition_cell",
+    "all_missing_or_invalid_registered_runs_remain_in_denominator": true
+  },
+  "qualification": {
+    "positive_controls": {
+      "source": "The complete V3.3 report recomputes to history_qualified_for_v4 and every supplied source checkpoint rebinds to its report receipt.",
+      "solvability": "Every registered level is solvable within its registered action cap.",
+      "pre_evidence_invariance": "For paired target twins under identical pre-feedback actions, teacher posterior, teacher Q, teacher optimal set and MetaExplorer outputs are identical within registered numerical tolerance.",
+      "derived_reversal_coverage": "On formal roots, every non-symmetric exact factor triple contains nonempty derived aligned and reversal subsets; on every reversal row the exact public-prior Bayes first target differs from the unique nearest target.",
+      "teacher_headroom": "On formal confirmation roots, the paired CI lower bound of Bayes-teacher minus selection-chosen baseline L1 Discovery AUC is greater than zero.",
+      "oracle_intent_directional_flip_ceiling": "On formal C-Compose canonical predicted L2 queries, the paired root-bootstrap CI lower bound of the frozen-chain oracle-intent directional flip ceiling is greater than 0.5.",
+      "oracle_intent_pair_routing_reach": "On the same queries, the paired root-bootstrap CI lower bound that both one-hot intent routes reach their supplied target is greater than 0.5.",
+      "frozen_source": "All required source state hashes and controller identities are unchanged before and after training and evaluation.",
+      "requires_all": true
+    },
+    "gates": {
+      "l1_exploration": "On formal confirmation roots, the paired CI lower bound of carry_all minus the selected non-learning baseline L1 Discovery AUC is greater than zero.",
+      "context_prior": "On formal confirmation roots, the paired CI lower bound of carry_all minus context_blind L1 Discovery AUC is greater than zero.",
+      "cross_level_carry": "On formal confirmation roots, the paired CI lower bound of carry_all minus level_reset mean L2-L5 efficiency is greater than zero.",
+      "opposite_direction": "On formal confirmation roots, the paired CI lower bound of the registered L2 opposite-history directional flip rate is greater than 0.5.",
+      "cross_layout_history": "On formal confirmation donor dyads, the paired dyad-bootstrap CI lower bound of same_target_donor minus level_reset mean L2-L5 efficiency is greater than zero.",
+      "leave_one_seed_out": "After removing each training seed in turn, all five registered gate point estimates remain on the qualifying side of their thresholds.",
+      "requires_all": true
+    },
+    "thresholds": {
+      "comparison": "strictly_greater_than",
+      "positive_control_ci_lower": {
+        "teacher_headroom": 0.0,
+        "oracle_intent_directional_flip_ceiling": 0.5,
+        "oracle_intent_pair_routing_reach": 0.5
+      },
+      "gate_ci_lower": {
+        "l1_exploration": 0.0,
+        "context_prior": 0.0,
+        "cross_level_carry": 0.0,
+        "cross_layout_history": 0.0,
+        "opposite_direction": 0.5
+      },
+      "leave_one_seed_out_point": {
+        "l1_exploration": 0.0,
+        "context_prior": 0.0,
+        "cross_level_carry": 0.0,
+        "cross_layout_history": 0.0,
+        "opposite_direction": 0.5
+      }
+    },
+    "status_values": [
+      "source_not_qualified",
+      "exploration_assay_indeterminate",
+      "metaexploration_not_qualified",
+      "metaexploration_qualified_for_v5"
+    ],
+    "status_rule": "source_not_qualified if source qualification or identity fails; otherwise exploration_assay_indeterminate if any non-source positive control fails; otherwise metaexploration_not_qualified if any gate or leave-one-seed-out point gate fails; otherwise metaexploration_qualified_for_v5",
+    "only_formal_cell_can_qualify": "C-Compose",
+    "no_performance_based_early_stop": true,
+    "no_post_confirmation_training_threshold_or_baseline_change": true
+  },
+  "claim_boundary": {
+    "positive_result": "Within fixed SwitchDoor physics and a shared frozen low-level controller, the learned MetaExplorer amortizes a noisy visual context-conditioned task-family prior, uses real feedback to reduce first-level discovery cost on unseen factor combinations, and carries the acquired target belief across four fresh layouts.",
+    "does_not_establish": [
+      "primitive-action-level open-ended autonomous exploration",
+      "discovery of unseen physical rules or success semantics",
+      "same-crossed, toggle, ordered-button or decoy mechanisms",
+      "necessity of JEPA",
+      "LLM reasoning, test-time weight learning, ARC-AGI-3 completion or general intelligence"
+    ],
+    "excluded_from_v4": [
+      "same-crossed mappings",
+      "toggle dynamics",
+      "button-order rules",
+      "decoy buttons or doors",
+      "LLM hypothesis proposal",
+      "PPO or other policy-gradient training",
+      "full-system or source-module unfreezing"
+    ]
+  }
+}

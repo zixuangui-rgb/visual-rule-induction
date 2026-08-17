@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-action-jepa-v4-metaexploration"
+version = "0.4.0"
+description = "Context-conditioned meta-exploration qualification for SwitchDoor Action-JEPA"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "Pillow>=10",
+  "torch>=2.2",
+  "torchvision>=0.17"
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+switchdoor-action-jepa-v4 = "switchdoor_action_jepa_v4.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
