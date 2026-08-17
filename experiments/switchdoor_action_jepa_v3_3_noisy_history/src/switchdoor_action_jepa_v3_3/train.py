@@ -22,17 +22,24 @@ from .models import (
     STATUS_COUNT,
     TARGET_COUNT,
     ActionPredictor,
-    BeliefHead,
     DualTargetValue,
     HistoryBeliefHead,
+    T7BeliefReader,
     architecture_identity,
+    cycle_aware_controller_identity,
     parameter_count,
 )
 
 V32_CHECKPOINT_SCHEMA = "switchdoor-action-jepa-v3-2-v1"
-V33_CHECKPOINT_SCHEMA = "switchdoor-action-jepa-v3-3-v1"
+V321_CHECKPOINT_SCHEMA = "switchdoor-action-jepa-v3-2-1-v1"
+V33_CHECKPOINT_SCHEMA = "switchdoor-action-jepa-v3-3-v2"
 V32_PROTOCOL_ID = "switchdoor-action-jepa-v3-2-explicit-belief"
+V321_PROTOCOL_ID = "switchdoor-action-jepa-v3-2-1-reader-qualification"
+V322_PROTOCOL_ID = "switchdoor-action-jepa-v3-2-2-cycle-aware-controller"
 V32_SCIENTIFIC_CONFIG_SHA256 = "0589cb63aea074710644d20048c79d64f88b03df3309aa30f0fdb559893fbb9e"
+V321_SCIENTIFIC_CONFIG_SHA256 = "2e52ef69e6d23aa028169ef12d2e7ec56a86c8a554bb7bb72923c3f5d528b87b"
+V322_SCIENTIFIC_CONFIG_SHA256 = "2d060fd1ea1c731d22d83d07c9b531b067c2e26fb5be7d7a15e30cf45316d8e1"
+V322_QUALIFIED_STATUS = "cycle_aware_controller_qualified_for_v3_3"
 
 
 def _seed_everything(seed: int) -> None:
@@ -76,6 +83,10 @@ def _state_dict_sha256(state: Mapping[str, torch.Tensor]) -> str:
         if not isinstance(value, torch.Tensor):
             raise ContractError("model state_dict contains a non-tensor value")
         tensor = value.detach().cpu().contiguous()
+        if (torch.is_floating_point(tensor) or torch.is_complex(tensor)) and not bool(
+            torch.isfinite(tensor).all()
+        ):
+            raise ContractError("model state_dict contains a non-finite tensor")
         digest.update(name.encode("utf-8"))
         digest.update(str(tensor.dtype).encode("ascii"))
         digest.update(str(tuple(tensor.shape)).encode("ascii"))
@@ -109,39 +120,115 @@ def _encoder_feature_identity(identity: Mapping[str, Any]) -> dict[str, Any]:
     return {"feature_contract": {key: feature[key] for key in required}}
 
 
-def _external_v32_config(config: Mapping[str, Any]) -> Mapping[str, Any]:
-    training = config.get("training")
-    if not isinstance(training, Mapping):
-        raise ContractError("training config is missing")
-    binding = training.get("external_v3_2")
-    if not isinstance(binding, Mapping):
-        raise ContractError("training.external_v3_2 binding is missing")
-    return binding
+def _source_binding(config: Mapping[str, Any], name: str) -> Mapping[str, Any]:
+    bindings = config.get("source_bindings")
+    value = bindings.get(name) if isinstance(bindings, Mapping) else None
+    if not isinstance(value, Mapping):
+        raise ContractError(f"source_bindings.{name} is missing")
+    return value
 
 
-def _external_v32_path(
+def _checkpoint_path(
     checkpoint_root: str | Path,
     *,
+    template: str,
     seed: int,
-    config: Mapping[str, Any],
+    label: str,
 ) -> Path:
-    binding = _external_v32_config(config)
-    if binding.get("seed_mapping") != "identity":
-        raise ContractError("V3.3 requires identity seed mapping to V3.2 checkpoints")
-    template = str(binding.get("checkpoint_relative_template", "seed_{seed}.pt"))
     try:
         relative = template.format(seed=int(seed))
     except (KeyError, ValueError) as error:
-        raise ContractError("external V3.2 checkpoint template must contain {seed}") from error
+        raise ContractError(f"{label} checkpoint template must contain {{seed}}") from error
     root = Path(checkpoint_root).resolve()
     source = (root / relative).resolve()
     try:
         source.relative_to(root)
     except ValueError as error:
-        raise ContractError("external V3.2 checkpoint template escapes its root") from error
+        raise ContractError(f"{label} checkpoint template escapes its root") from error
     if not source.is_file():
-        raise ContractError(f"missing external V3.2 checkpoint: {source}")
+        raise ContractError(f"missing {label} checkpoint: {source}")
     return source
+
+
+def _read_json(path: str | Path, *, label: str) -> dict[str, Any]:
+    source = Path(path)
+    if not source.is_file():
+        raise ContractError(f"missing {label}: {source}")
+    value = json.loads(source.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ContractError(f"{label} must contain an object")
+    return value
+
+
+def _v322_qualification(
+    confirmation_report: str | Path,
+    *,
+    config: Mapping[str, Any],
+    validated_identity: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Read receipts only after encoder's single strict report validator passed."""
+
+    report_path = Path(confirmation_report).resolve()
+    report = _read_json(report_path, label="V3.2.2 confirmation report")
+    binding = _source_binding(config, "qualification_v3_2_2")
+    expected = {
+        "protocol_id": str(binding.get("source_protocol_id", V322_PROTOCOL_ID)),
+        "scientific_config_sha256": str(
+            binding.get("source_scientific_config_sha256", V322_SCIENTIFIC_CONFIG_SHA256)
+        ),
+    }
+    if expected != {
+        "protocol_id": V322_PROTOCOL_ID,
+        "scientific_config_sha256": V322_SCIENTIFIC_CONFIG_SHA256,
+    }:
+        raise ContractError("registered V3.2.2 qualification identity changed")
+    if (
+        any(report.get(key) != value for key, value in expected.items())
+        or validated_identity.get("file_sha256") != _file_sha256(report_path)
+        or validated_identity.get("protocol_id") != expected["protocol_id"]
+        or validated_identity.get("scientific_config_sha256")
+        != expected["scientific_config_sha256"]
+        or validated_identity.get("qualified") is not True
+        or validated_identity.get("status") != V322_QUALIFIED_STATUS
+    ):
+        raise ContractError("V3.2.2 confirmation report identity differs")
+    score = report.get("score")
+    if not isinstance(score, Mapping):
+        raise ContractError("V3.2.2 confirmation report lacks its frozen score")
+    required_status = str(binding.get("required_status", V322_QUALIFIED_STATUS))
+    if (
+        required_status != V322_QUALIFIED_STATUS
+        or binding.get("required_qualified") is not True
+        or binding.get("required_controller") != "cycle_aware"
+        or report.get("winner_reader_id") != "t7_repaired"
+        or score.get("qualified") is not True
+        or score.get("status") != required_status
+    ):
+        raise ContractError("V3.2.2 did not qualify the reader/controller interface")
+    frozen_before = report.get("frozen_state_before")
+    if not isinstance(frozen_before, Mapping) or frozen_before != report.get("frozen_state_after"):
+        raise ContractError("V3.2.2 frozen source state changed during confirmation")
+    receipts = report.get("model_receipts")
+    seeds = tuple(int(seed) for seed in config["training"]["seeds"])
+    if not isinstance(receipts, Mapping) or set(receipts) != {str(seed) for seed in seeds}:
+        raise ContractError("V3.2.2 model receipt grid is incomplete")
+    for seed in seeds:
+        receipt = receipts[str(seed)]
+        if (
+            not isinstance(receipt, Mapping)
+            or not isinstance(receipt.get("reader"), Mapping)
+            or not isinstance(receipt.get("controller_v3_2"), Mapping)
+        ):
+            raise ContractError("V3.2.2 per-seed model receipt is incomplete")
+    return {
+        "path": str(report_path),
+        "file_sha256": _file_sha256(report_path),
+        "protocol_id": expected["protocol_id"],
+        "scientific_config_sha256": expected["scientific_config_sha256"],
+        "status": required_status,
+        "qualified": True,
+        "model_receipts": receipts,
+    }
 
 
 def _load_external_v32(
@@ -149,14 +236,20 @@ def _load_external_v32(
     *,
     seed: int,
     config: Mapping[str, Any],
+    qualified_receipt: Mapping[str, Any],
     device: torch.device,
 ) -> dict[str, Any]:
-    """Load and freeze one seed-matched V3.2 controller without sibling imports."""
+    """Load only the frozen V3.2 Predictor, DualValue and residual scale."""
 
-    binding = _external_v32_config(config)
-    if binding.get("frozen") is not True or binding.get("retrain_in_v3_3") is not False:
-        raise ContractError("external V3.2 modules must be frozen and not retrained")
-    source = _external_v32_path(checkpoint_root, seed=seed, config=config)
+    binding = _source_binding(config, "controller_v3_2")
+    if binding.get("frozen") is not True or binding.get("seed_mapping") != "identity":
+        raise ContractError("external V3.2 controller must be frozen and seed matched")
+    source = _checkpoint_path(
+        checkpoint_root,
+        template=str(binding.get("checkpoint_relative_template", "seed_{seed}.pt")),
+        seed=seed,
+        label="V3.2 controller",
+    )
     checkpoint = torch.load(source, map_location="cpu", weights_only=True)
     if not isinstance(checkpoint, Mapping):
         raise ContractError("external V3.2 checkpoint must contain a mapping")
@@ -177,9 +270,6 @@ def _load_external_v32(
         raise ContractError("registered external V3.2 protocol changed")
     if expected["scientific_config_sha256"] != V32_SCIENTIFIC_CONFIG_SHA256:
         raise ContractError("registered external V3.2 scientific config changed")
-    if binding.get("gradient_to_external_components") is not False:
-        raise ContractError("gradients to external V3.2 components are forbidden")
-
     source_model_config = checkpoint.get("model_config")
     source_encoder_identity = checkpoint.get("encoder_identity")
     if not isinstance(source_model_config, Mapping):
@@ -192,7 +282,7 @@ def _load_external_v32(
 
     raw_states = {
         "predictor": checkpoint.get("predictor"),
-        "v32_belief_head": checkpoint.get("belief_head"),
+        "legacy_belief_head": checkpoint.get("belief_head"),
         "dual_value": checkpoint.get("dual_value"),
     }
     if any(not isinstance(state, Mapping) or not state for state in raw_states.values()):
@@ -209,74 +299,158 @@ def _load_external_v32(
         raise ContractError("external V3.2 residual_scale must be finite and positive")
 
     predictor = ActionPredictor(source_model_config).to(device)
-    v32_belief_head = BeliefHead(source_model_config).to(device)
     dual_value = DualTargetValue(source_model_config).to(device)
     predictor.load_state_dict(raw_states["predictor"], strict=True)  # type: ignore[arg-type]
-    v32_belief_head.load_state_dict(raw_states["v32_belief_head"], strict=True)  # type: ignore[arg-type]
     dual_value.load_state_dict(raw_states["dual_value"], strict=True)  # type: ignore[arg-type]
-    modules = (predictor, v32_belief_head, dual_value)
+    modules = (predictor, dual_value)
     for module in modules:
         module.eval().requires_grad_(False)
     if any(parameter.requires_grad for module in modules for parameter in module.parameters()):
         raise ContractError("an external V3.2 parameter remained trainable")
     identity = {
-        "source_checkpoint": str(source),
         "file_sha256": _file_sha256(source),
         "checkpoint_schema": str(checkpoint["checkpoint_schema"]),
         "protocol_id": str(checkpoint["protocol_id"]),
         "scientific_config_sha256": str(checkpoint["scientific_config_sha256"]),
         "seed": seed,
-        "model_config": dict(source_model_config),
         "encoder_feature_identity": _encoder_feature_identity(source_encoder_identity),
         "state_sha256": state_hashes,
         "residual_scale": scale,
     }
+    if dict(identity) != dict(qualified_receipt):
+        raise ContractError("loaded V3.2 controller differs from V3.2.2 model receipt")
     return {
         "seed": seed,
         "predictor": predictor,
-        "v32_belief_head": v32_belief_head,
         "dual_value": dual_value,
         "residual_scale": scale,
         "source_model_config": dict(source_model_config),
         "encoder_identity": dict(source_encoder_identity),
         "identity": identity,
+        "source_checkpoint_record": str(source),
         "modules": modules,
     }
 
 
-def external_v32_grid(
+def _load_external_t7(
     checkpoint_root: str | Path,
+    *,
+    seed: int,
     config: Mapping[str, Any],
-) -> dict[int, dict[str, Any]]:
-    """Validate the complete V3.2 source grid and return serializable identities."""
-
-    training = config.get("training")
-    if not isinstance(training, Mapping) or not isinstance(training.get("seeds"), list):
-        raise ContractError("training.seeds is missing")
-    result: dict[int, dict[str, Any]] = {}
-    for raw_seed in training["seeds"]:
-        seed = int(raw_seed)
-        loaded = _load_external_v32(
-            checkpoint_root,
-            seed=seed,
-            config=config,
-            device=torch.device("cpu"),
-        )
-        result[seed] = dict(loaded["identity"])
-    if len(result) != len(training["seeds"]):
-        raise ContractError("external V3.2 checkpoint seed grid is incomplete")
-    return result
-
-
-def external_v32_grid_identity(
-    grid: Mapping[int, Mapping[str, Any]],
+    qualified_receipt: Mapping[str, Any],
+    device: torch.device,
 ) -> dict[str, Any]:
+    """Load and freeze the exact V3.2.1 T7 checkpoint bound by V3.2.2."""
+
+    binding = _source_binding(config, "reader_v3_2_1")
+    if (
+        binding.get("frozen") is not True
+        or binding.get("seed_mapping") != "identity"
+        or binding.get("required_selection_winner") != "t7_repaired"
+    ):
+        raise ContractError("external T7 reader must be the frozen seed-matched winner")
+    source = _checkpoint_path(
+        checkpoint_root,
+        template=str(
+            binding.get("reader_checkpoint_relative_template", "t7_repaired/seed_{seed}.pt")
+        ),
+        seed=seed,
+        label="V3.2.1 T7 reader",
+    )
+    value = torch.load(source, map_location="cpu", weights_only=True)
+    expected = {
+        "checkpoint_schema": str(binding.get("required_checkpoint_schema", V321_CHECKPOINT_SCHEMA)),
+        "protocol_id": str(binding.get("source_protocol_id", V321_PROTOCOL_ID)),
+        "reader_id": "t7_repaired",
+        "seed": int(seed),
+        "scientific_config_sha256": str(
+            binding.get("source_scientific_config_sha256", V321_SCIENTIFIC_CONFIG_SHA256)
+        ),
+    }
+    if expected != {
+        "checkpoint_schema": V321_CHECKPOINT_SCHEMA,
+        "protocol_id": V321_PROTOCOL_ID,
+        "reader_id": "t7_repaired",
+        "seed": int(seed),
+        "scientific_config_sha256": V321_SCIENTIFIC_CONFIG_SHA256,
+    }:
+        raise ContractError("registered V3.2.1 reader identity changed")
+    if not isinstance(value, Mapping) or any(
+        value.get(key) != item for key, item in expected.items()
+    ):
+        raise ContractError(f"V3.2.1 T7 checkpoint identity differs for seed {seed}")
+    model_config = value.get("source_model_config")
+    state = value.get("reader")
+    if not isinstance(model_config, Mapping) or not isinstance(state, Mapping) or not state:
+        raise ContractError("V3.2.1 T7 checkpoint lacks model config or state")
+    reader = T7BeliefReader(model_config).to(device)
+    reader.load_state_dict(state, strict=True)  # type: ignore[arg-type]
+    reader.eval().requires_grad_(False)
+    if any(parameter.requires_grad for parameter in reader.parameters()):
+        raise ContractError("an external T7 reader parameter remained trainable")
+    identity = {
+        "path": str(source),
+        "file_sha256": _file_sha256(source),
+        "state_sha256": _state_dict_sha256(reader.state_dict()),
+        "external_v32_identity": value.get("external_v32_identity"),
+        "source_model_config": dict(model_config),
+        "residual_scale": float(value.get("residual_scale", float("nan"))),
+        "parameter_count": parameter_count(reader),
+    }
+    compared = {key: item for key, item in identity.items() if key != "path"}
+    qualified_compared = {key: item for key, item in qualified_receipt.items() if key != "path"}
+    if compared != qualified_compared:
+        raise ContractError("loaded T7 reader differs from V3.2.2 model receipt")
     return {
-        str(seed): {
-            "file_sha256": identity["file_sha256"],
-            "state_sha256": identity["state_sha256"],
-        }
-        for seed, identity in sorted(grid.items())
+        "reader": reader,
+        "identity": identity,
+        "source_checkpoint_record": str(source),
+        "source_model_config": dict(model_config),
+        "residual_scale": identity["residual_scale"],
+    }
+
+
+def _load_external_sources(
+    *,
+    v32_checkpoint_root: str | Path,
+    v321_checkpoint_root: str | Path,
+    seed: int,
+    config: Mapping[str, Any],
+    qualification: Mapping[str, Any],
+    device: torch.device,
+) -> dict[str, Any]:
+    receipts = qualification["model_receipts"][str(seed)]
+    controller = _load_external_v32(
+        v32_checkpoint_root,
+        seed=seed,
+        config=config,
+        qualified_receipt=receipts["controller_v3_2"],
+        device=device,
+    )
+    t7 = _load_external_t7(
+        v321_checkpoint_root,
+        seed=seed,
+        config=config,
+        qualified_receipt=receipts["reader"],
+        device=device,
+    )
+    if (
+        t7["identity"].get("external_v32_identity") != controller["identity"]
+        or t7["source_model_config"] != controller["source_model_config"]
+        or not math.isclose(
+            float(t7["residual_scale"]),
+            float(controller["residual_scale"]),
+            rel_tol=0,
+            abs_tol=0,
+        )
+    ):
+        raise ContractError("T7 reader is bound to another V3.2 controller")
+    return {
+        **controller,
+        "t7_reader": t7["reader"],
+        "t7_identity": t7["identity"],
+        "t7_source_checkpoint_record": t7["source_checkpoint_record"],
+        "modules": (*controller["modules"], t7["reader"]),
     }
 
 
@@ -410,13 +584,18 @@ def _latent_fingerprint(value: torch.Tensor) -> str:
     return digest.hexdigest()
 
 
-class _FrozenFeatureDataset(torch.utils.data.Dataset):
-    """Replace raw event latents with a per-seed CPU cache of frozen V3.2 features."""
+class _FrozenReaderLogitDataset(torch.utils.data.Dataset):
+    """Cache detached frozen T7 logits for every real successor event.
+
+    The qualified reader was validated on WIN frames only.  Its deterministic
+    outputs on non-WIN events are retained as interference, not relabeled or
+    filtered by the trainer.
+    """
 
     def __init__(
         self,
         dataset: Any,
-        v32_belief_head: BeliefHead,
+        t7_reader: T7BeliefReader,
         *,
         device: torch.device,
         feature_batch_size: int,
@@ -424,10 +603,11 @@ class _FrozenFeatureDataset(torch.utils.data.Dataset):
         if feature_batch_size <= 0:
             raise ContractError("feature_batch_size must be positive")
         self.rows: list[dict[str, Any]] = []
-        feature_cache: dict[str, torch.Tensor] = {}
+        logit_cache: dict[str, torch.Tensor] = {}
         latent_identity: dict[str, str] = {}
         pending: dict[str, torch.Tensor] = {}
         total_events = 0
+        status_counts = {"CONTINUE": 0, "WIN": 0}
 
         def flush() -> None:
             if not pending:
@@ -438,16 +618,13 @@ class _FrozenFeatureDataset(torch.utils.data.Dataset):
                 batch_keys = keys[start : start + feature_batch_size]
                 latent_batch = torch.stack(values[start : start + feature_batch_size]).to(device)
                 with torch.inference_mode():
-                    features = v32_belief_head.encode_frame(latent_batch).cpu().float()
-                if tuple(features.shape) != (
-                    len(batch_keys),
-                    v32_belief_head.hidden_dim,
-                ):
-                    raise ContractError("frozen V3.2 frame feature batch is malformed")
-                if not bool(torch.isfinite(features).all()):
-                    raise ContractError("frozen V3.2 frame feature batch is non-finite")
-                for key, feature in zip(batch_keys, features, strict=True):
-                    feature_cache[key] = feature.contiguous()
+                    logits = t7_reader(latent_batch).detach().cpu().float()
+                if tuple(logits.shape) != (len(batch_keys), TARGET_COUNT):
+                    raise ContractError("frozen T7 reader-logit batch is malformed")
+                if not bool(torch.isfinite(logits).all()):
+                    raise ContractError("frozen T7 reader-logit batch is non-finite")
+                for key, value in zip(batch_keys, logits, strict=True):
+                    logit_cache[key] = value.contiguous()
             pending.clear()
 
         for sample_index in range(len(dataset)):
@@ -505,7 +682,7 @@ class _FrozenFeatureDataset(torch.utils.data.Dataset):
                 if key in latent_identity and latent_identity[key] != fingerprint:
                     raise ContractError("one successor frame identity maps to different latents")
                 latent_identity[key] = fingerprint
-                if key not in feature_cache and key not in pending:
+                if key not in logit_cache and key not in pending:
                     pending[key] = latent.detach().cpu()
                     if len(pending) >= feature_batch_size:
                         flush()
@@ -537,23 +714,33 @@ class _FrozenFeatureDataset(torch.utils.data.Dataset):
                 }
             )
             total_events += length
+            status_counts["CONTINUE"] += int((status[:length] == 0).sum())
+            status_counts["WIN"] += int((status[:length] == 1).sum())
         flush()
-        self.feature_cache = feature_cache
+        self.logit_cache = logit_cache
         self.stratum_keys = [
             (row["target_index"], row["probe_order"], row["delay"]) for row in self.rows
         ]
         self.precompute_report = {
             "rows": len(self.rows),
             "events": total_events,
-            "unique_successor_frames": len(feature_cache),
-            "feature_dim": (
-                int(next(iter(feature_cache.values())).numel()) if feature_cache else 0
+            "unique_successor_frames": len(logit_cache),
+            "reader_logit_dim": (
+                int(next(iter(logit_cache.values())).numel()) if logit_cache else 0
             ),
             "cache_device": "cpu",
             "cache_dtype": "float32",
+            "all_real_events_included": True,
+            "factual_status_counts": status_counts,
+            "non_win_semantics": "frozen_unqualified_interference",
+            "gradient_to_t7": False,
         }
-        if not self.rows or self.precompute_report["feature_dim"] <= 0:
-            raise ContractError("frozen history feature cache is empty")
+        if not self.rows or self.precompute_report["reader_logit_dim"] != TARGET_COUNT:
+            raise ContractError("frozen T7 reader-logit cache is empty or malformed")
+        if sum(status_counts.values()) != total_events or not all(status_counts.values()):
+            raise ContractError(
+                "history cache must retain both CONTINUE distractors and WIN evidence"
+            )
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -561,9 +748,7 @@ class _FrozenFeatureDataset(torch.utils.data.Dataset):
     def __getitem__(self, index: int) -> dict[str, Any]:
         row = self.rows[index]
         return {
-            "successor_features": torch.stack(
-                [self.feature_cache[key] for key in row["event_keys"]]
-            ),
+            "reader_logits": torch.stack([self.logit_cache[key] for key in row["event_keys"]]),
             "action": row["action"],
             "status": row["status"],
             "length": torch.tensor(row["length"], dtype=torch.long),
@@ -574,26 +759,28 @@ class _FrozenFeatureDataset(torch.utils.data.Dataset):
         }
 
 
-def _collate_feature_history_batch(samples: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+def _collate_reader_history_batch(samples: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     if not samples:
         raise ContractError("cannot collate an empty history feature batch")
     lengths = torch.stack([sample["length"] for sample in samples]).long()
     maximum = int(lengths.max())
-    feature_dim = int(samples[0]["successor_features"].shape[-1])
-    features = torch.zeros(len(samples), maximum, feature_dim, dtype=torch.float32)
+    logit_dim = int(samples[0]["reader_logits"].shape[-1])
+    if logit_dim != TARGET_COUNT:
+        raise ContractError("history reader-logit dimension must be two")
+    reader_logits = torch.zeros(len(samples), maximum, logit_dim, dtype=torch.float32)
     actions = torch.zeros(len(samples), maximum, dtype=torch.long)
     statuses = torch.zeros(len(samples), maximum, dtype=torch.long)
     evidence_mask = torch.zeros(len(samples), maximum, dtype=torch.bool)
     for index, sample in enumerate(samples):
         length = int(lengths[index])
-        if tuple(sample["successor_features"].shape) != (length, feature_dim):
-            raise ContractError("history feature item shape differs from its length")
-        features[index, :length] = sample["successor_features"]
+        if tuple(sample["reader_logits"].shape) != (length, logit_dim):
+            raise ContractError("history reader-logit item shape differs from its length")
+        reader_logits[index, :length] = sample["reader_logits"].detach()
         actions[index, :length] = sample["action"]
         statuses[index, :length] = sample["status"]
         evidence_mask[index, :length] = sample["evidence_mask"]
     return {
-        "successor_features": features,
+        "reader_logits": reader_logits,
         "actions": actions,
         "statuses": statuses,
         "lengths": lengths,
@@ -605,21 +792,24 @@ def _collate_feature_history_batch(samples: Sequence[Mapping[str, Any]]) -> dict
 
 
 def _history_fields(batch: Mapping[str, Any]) -> tuple[torch.Tensor, ...]:
-    required = ("successor_features", "actions", "statuses", "lengths", "target_index")
+    required = ("reader_logits", "actions", "statuses", "lengths", "target_index")
     if any(key not in batch for key in required):
         raise ContractError(f"history batch must contain {required}")
-    successor = batch["successor_features"]
+    reader_logits = batch["reader_logits"]
     action = batch["actions"]
     status = batch["statuses"]
     lengths = batch["lengths"]
     target = batch["target_index"]
     if not all(
-        isinstance(value, torch.Tensor) for value in (successor, action, status, lengths, target)
+        isinstance(value, torch.Tensor)
+        for value in (reader_logits, action, status, lengths, target)
     ):
         raise ContractError("history batch scientific fields must be tensors")
-    if successor.ndim != 3:
-        raise ContractError("successor_features must have shape [B,T,H]")
-    batch_size, steps = successor.shape[:2]
+    if reader_logits.ndim != 3 or reader_logits.shape[-1] != TARGET_COUNT:
+        raise ContractError("reader_logits must have shape [B,T,2]")
+    if not torch.is_floating_point(reader_logits) or not bool(torch.isfinite(reader_logits).all()):
+        raise ContractError("reader_logits must be finite floating point")
+    batch_size, steps = reader_logits.shape[:2]
     if tuple(action.shape) != (batch_size, steps):
         raise ContractError("actions must have shape [B,T]")
     if tuple(status.shape) != (batch_size, steps):
@@ -649,7 +839,7 @@ def _history_fields(batch: Mapping[str, Any]) -> tuple[torch.Tensor, ...]:
         raise ContractError("evidence_mask must be a tensor when supplied")
     if tuple(evidence_mask.shape) != (batch_size, steps) or evidence_mask.dtype != torch.bool:
         raise ContractError("evidence_mask must be bool [B,T]")
-    return successor, action, status, lengths, target, evidence_mask
+    return reader_logits.detach(), action, status, lengths, target, evidence_mask
 
 
 def _history_logits(
@@ -658,9 +848,9 @@ def _history_logits(
     *,
     use_evidence_mask: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    pooled, action, status, lengths, target, evidence_mask = _history_fields(batch)
+    reader_logits, action, status, lengths, target, evidence_mask = _history_fields(batch)
     logits = history_head(
-        pooled,
+        reader_logits,
         action,
         status,
         lengths,
@@ -824,15 +1014,14 @@ def _checkpoint(
     encoder_identity: Mapping[str, Any],
     seed: int,
     source: Mapping[str, Any],
+    qualification_identity: Mapping[str, Any],
     history_belief_head: HistoryBeliefHead,
 ) -> dict[str, Any]:
     predictor = source["predictor"]
-    v32_belief_head = source["v32_belief_head"]
+    t7_reader = source["t7_reader"]
     dual_value = source["dual_value"]
-    if not all(
-        isinstance(module, nn.Module) for module in (predictor, v32_belief_head, dual_value)
-    ):
-        raise ContractError("external V3.2 source modules are malformed")
+    if not all(isinstance(module, nn.Module) for module in (predictor, t7_reader, dual_value)):
+        raise ContractError("external frozen source modules are malformed")
     history_config = _history_model_config(config)
     return {
         "checkpoint_schema": V33_CHECKPOINT_SCHEMA,
@@ -845,15 +1034,28 @@ def _checkpoint(
         "model_identity": architecture_identity(
             history_config,
             history_belief_head=history_belief_head,
-            v32_belief_head=v32_belief_head,
+            t7_reader=t7_reader,
             dual_value=dual_value,
             predictor=predictor,
         ),
         "checkpoint_selection": "fixed_final_registered_epoch",
         "external_v32_identity": dict(source["identity"]),
+        "external_v321_reader_identity": dict(source["t7_identity"]),
+        "external_v322_qualification_identity": dict(qualification_identity),
+        "controller_identity": cycle_aware_controller_identity(),
+        "frozen_interface": {
+            "reader_input": "every_real_successor_49x768",
+            "reader_output": "two_logits_green_blue",
+            "non_win_reader_output": "frozen_unqualified_interference",
+            "masked_reader_output": "per_event_common_mode_pair_[mean,mean]",
+            "gradient_to_t7_predictor_or_value": False,
+            "legacy_v3_2_belief_head_module_instantiated": False,
+            "legacy_v3_2_belief_head_hidden_used": False,
+            "legacy_v3_2_belief_state_role": "hash_only_v3_2_2_provenance_binding",
+        },
         "residual_scale": float(source["residual_scale"]),
         "predictor": _cpu_state_dict(predictor),
-        "v32_belief_head": _cpu_state_dict(v32_belief_head),
+        "t7_reader": _cpu_state_dict(t7_reader),
         "dual_value": _cpu_state_dict(dual_value),
         "history_belief_head": _cpu_state_dict(history_belief_head),
     }
@@ -864,24 +1066,51 @@ def train_all(
     device: str,
     output_dir: str | Path,
     v32_checkpoint_dir: str | Path,
+    reader_checkpoint_dir: str | Path,
+    v322_confirmation_report: str | Path,
     base: Path | None = None,
     feature_batch_size: int = 256,
 ) -> dict[str, Any]:
     """Train only HistoryBeliefHead for all fixed seeds."""
 
     from .data import HistoryBeliefDataset, verify_data
-    from .encoder import encoder_identity_from_receipt, require_latent_receipt
+    from .encoder import (
+        encoder_feature_identity,
+        encoder_identity_from_receipt,
+        external_v32_grid,
+        external_v321_grid,
+        require_latent_receipt,
+        v322_qualification_identity,
+    )
 
     root = experiment_root() if base is None else Path(base)
     config = load_config(root / "config" / "experiment.json")
     history_training = _history_training_config(config)
+    if config.get("training", {}).get("history_checkpoint_schema") != V33_CHECKPOINT_SCHEMA:
+        raise ContractError("registered V3.3 history checkpoint schema changed")
     if int(history_training["epochs"]) != 20:
         raise ContractError("V3.3 HistoryBeliefHead uses exactly 20 fixed epochs")
     verify_data(base=root, splits=("train", "selection"))
     receipt = require_latent_receipt(("train", "selection"), base=root)
     encoder_identity = encoder_identity_from_receipt(receipt)
-    encoder_features = _encoder_feature_identity(encoder_identity)
+    encoder_features = encoder_feature_identity(encoder_identity)
     v32_grid = external_v32_grid(v32_checkpoint_dir, config)
+    reader_grid = external_v321_grid(
+        reader_checkpoint_dir,
+        config,
+        v32_grid=v32_grid,
+    )
+    qualification_identity = v322_qualification_identity(
+        v322_confirmation_report,
+        config,
+        reader_grid=reader_grid,
+        v32_grid=v32_grid,
+    )
+    qualification = _v322_qualification(
+        v322_confirmation_report,
+        config=config,
+        validated_identity=qualification_identity,
+    )
     if any(
         identity["encoder_feature_identity"] != encoder_features for identity in v32_grid.values()
     ):
@@ -902,56 +1131,80 @@ def train_all(
             "selection": len(raw_selection_data),
         },
         "trained_modules": ["history_belief_head"],
-        "external_v3_2": "seed-matched predictor, belief head and dual value frozen",
-        "external_v32_grid_identity": external_v32_grid_identity(v32_grid),
+        "external_v3_2": "seed-matched predictor, dual value and residual scale frozen",
+        "external_v3_2_1": "seed-matched qualified T7 two-logit reader frozen",
+        "legacy_v3_2_belief_head_module_instantiated": False,
+        "legacy_v3_2_belief_head_hidden_used": False,
+        "controller": cycle_aware_controller_identity(),
+        "external_v322_qualification_identity": qualification_identity,
         "checkpoint_selection": "fixed final registered epoch; selection diagnostic only",
         "seeds": {},
     }
     for raw_seed in config["training"]["seeds"]:
         seed = int(raw_seed)
-        source = _load_external_v32(
-            v32_checkpoint_dir,
+        source = _load_external_sources(
+            v32_checkpoint_root=v32_checkpoint_dir,
+            v321_checkpoint_root=reader_checkpoint_dir,
             seed=seed,
             config=config,
+            qualification=qualification,
             device=torch_device,
         )
-        if source["identity"] != v32_grid[seed]:
+        grid_identity = {
+            key: v32_grid[seed][key]
+            for key in (
+                "file_sha256",
+                "checkpoint_schema",
+                "protocol_id",
+                "scientific_config_sha256",
+                "seed",
+                "state_sha256",
+                "encoder_feature_identity",
+                "residual_scale",
+            )
+        }
+        if source["identity"] != grid_identity:
             raise ContractError("loaded V3.2 source differs from the validated grid")
+        if (
+            source["t7_identity"]["file_sha256"] != reader_grid[seed]["file_sha256"]
+            or source["t7_identity"]["state_sha256"] != reader_grid[seed]["state_sha256"]
+        ):
+            raise ContractError("loaded T7 reader differs from the validated grid")
         before = {
             name: _state_dict_sha256(module.state_dict())
             for name, module in zip(
-                ("predictor", "v32_belief_head", "dual_value"),
+                ("predictor", "dual_value", "t7_reader"),
                 source["modules"],
                 strict=True,
             )
         }
-        train_data = _FrozenFeatureDataset(
+        train_data = _FrozenReaderLogitDataset(
             raw_train_data,
-            source["v32_belief_head"],
+            source["t7_reader"],
             device=torch_device,
             feature_batch_size=feature_batch_size,
         )
-        selection_data = _FrozenFeatureDataset(
+        selection_data = _FrozenReaderLogitDataset(
             raw_selection_data,
-            source["v32_belief_head"],
+            source["t7_reader"],
             device=torch_device,
             feature_batch_size=feature_batch_size,
         )
         _seed_everything(seed + 1)
         history_head = HistoryBeliefHead(
             _history_model_config(config),
-            successor_feature_dim=int(source["source_model_config"]["hidden_dim"]),
+            successor_feature_dim=TARGET_COUNT,
         ).to(torch_device)
         if {id(parameter) for parameter in history_head.parameters()} & {
             id(parameter) for module in source["modules"] for parameter in module.parameters()
         }:
-            raise ContractError("HistoryBeliefHead shares parameters with V3.2")
+            raise ContractError("HistoryBeliefHead shares parameters with a frozen source")
         _seed_everything(seed + 101)
         training_report = _fit_history(
             history_head,
             train_data,
             selection_data,
-            collate_fn=_collate_feature_history_batch,
+            collate_fn=_collate_reader_history_batch,
             config=history_training,
             device=torch_device,
             seed=seed + 201,
@@ -960,7 +1213,7 @@ def train_all(
         after = {
             name: _state_dict_sha256(module.state_dict())
             for name, module in zip(
-                ("predictor", "v32_belief_head", "dual_value"),
+                ("predictor", "dual_value", "t7_reader"),
                 source["modules"],
                 strict=True,
             )
@@ -973,6 +1226,7 @@ def train_all(
             encoder_identity=encoder_identity,
             seed=seed,
             source=source,
+            qualification_identity=qualification_identity,
             history_belief_head=history_head,
         )
         checkpoint_path = destination / f"seed_{seed}.pt"
@@ -980,15 +1234,16 @@ def train_all(
         summary["seeds"][str(seed)] = {
             "checkpoint": str(checkpoint_path.resolve()),
             "external_v32_identity": dict(source["identity"]),
+            "external_v321_reader_identity": dict(source["t7_identity"]),
             "frozen_state_sha256_before": before,
             "frozen_state_sha256_after": after,
             "parameter_counts": {
                 "history_belief_head": parameter_count(history_head),
                 "external_v32_predictor": parameter_count(source["predictor"]),
-                "external_v32_belief_head": parameter_count(source["v32_belief_head"]),
                 "external_v32_dual_value": parameter_count(source["dual_value"]),
+                "external_v321_t7_reader": parameter_count(source["t7_reader"]),
             },
-            "frozen_feature_cache": {
+            "frozen_reader_logit_cache": {
                 "train": train_data.precompute_report,
                 "selection": selection_data.precompute_report,
                 "feature_batch_size": feature_batch_size,

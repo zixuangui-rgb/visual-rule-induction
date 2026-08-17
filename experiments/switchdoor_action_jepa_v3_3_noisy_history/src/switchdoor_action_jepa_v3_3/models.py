@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import torch
@@ -22,8 +23,8 @@ TARGET_BLUE = 1
 def _check_latent(latent: torch.Tensor, *, name: str = "latent") -> None:
     if latent.ndim < 3 or tuple(latent.shape[-2:]) != (LATENT_TOKENS, LATENT_DIM):
         raise ContractError(f"{name} must end in [49,768]")
-    if not torch.is_floating_point(latent):
-        raise ContractError(f"{name} must be floating point")
+    if not torch.is_floating_point(latent) or not bool(torch.isfinite(latent).all()):
+        raise ContractError(f"{name} must be finite floating point")
 
 
 def _check_index(value: torch.Tensor, *, upper: int, name: str) -> None:
@@ -123,15 +124,20 @@ class ActionPredictor(nn.Module):
         return latent.float() + self(latent, action) * scale
 
 
-class BeliefHead(nn.Module):
-    """Exact V3.2 belief architecture, with a state-compatible pooled-frame API."""
+class T7BeliefReader(nn.Module):
+    """Exact frozen V3.2.1 ``t7_repaired`` winner architecture.
+
+    Its public interface is deliberately only the two-logit readout.
+    V3.3 never exposes or reuses the failed V3.2 BeliefHead hidden feature.
+    """
+
+    expected_token_count = LATENT_TOKENS
 
     def __init__(self, model_config: Mapping[str, Any]) -> None:
         super().__init__()
         hidden = int(model_config["hidden_dim"])
         heads = int(model_config.get("belief_attention_heads", model_config["attention_heads"]))
         dropout = float(model_config["dropout"])
-        self.hidden_dim = hidden
         self.spatial = StateAdapter(model_config)
         self.query = nn.Parameter(torch.zeros(1, 1, hidden))
         self.pool = nn.MultiheadAttention(
@@ -148,27 +154,16 @@ class BeliefHead(nn.Module):
         )
         nn.init.normal_(self.query, std=0.02)
 
-    def encode_frame(self, successor_latent: torch.Tensor) -> torch.Tensor:
-        """Pool one real successor frame to [B,H] without changing V3.2 parameters."""
-
-        _check_latent(successor_latent, name="successor_latent")
-        if successor_latent.ndim != 3:
-            raise ContractError("BeliefHead.encode_frame expects successor_latent [B,49,768]")
-        tokens = self.spatial(successor_latent)
-        query = self.query.expand(tokens.shape[0], -1, -1)
-        pooled, _weights = self.pool(query, tokens, tokens, need_weights=False)
-        result = pooled[:, 0]
-        if tuple(result.shape) != (tokens.shape[0], self.hidden_dim):
-            raise ContractError("BeliefHead.encode_frame must return [B,H]")
-        return result
-
-    def forward(self, win_successor_latent: torch.Tensor) -> torch.Tensor:
-        _check_latent(win_successor_latent, name="win_successor_latent")
-        if win_successor_latent.ndim != 3:
-            raise ContractError("BeliefHead expects win_successor_latent [B,49,768]")
-        logits = self.output(self.encode_frame(win_successor_latent))
-        if tuple(logits.shape) != (win_successor_latent.shape[0], TARGET_COUNT):
-            raise ContractError("BeliefHead must return logits [B,2]")
+    def forward(self, tokens: torch.Tensor) -> torch.Tensor:
+        _check_latent(tokens, name="reader tokens")
+        if tokens.ndim != 3:
+            raise ContractError("T7 reader expects tokens [B,49,768]")
+        hidden = self.spatial(tokens)
+        query = self.query.expand(hidden.shape[0], -1, -1)
+        pooled, _weights = self.pool(query, hidden, hidden, need_weights=False)
+        logits = self.output(pooled[:, 0])
+        if tuple(logits.shape) != (tokens.shape[0], TARGET_COUNT):
+            raise ContractError("T7 reader must return logits [B,2]")
         return logits
 
 
@@ -198,18 +193,22 @@ class DualTargetValue(nn.Module):
 
 
 class HistoryBeliefHead(nn.Module):
-    """Read an ordered real-event history while keeping all V3.2 modules frozen.
+    """Read ordered real events from the qualified two-logit interface.
 
-    `successor_features` must come from the frozen V3.2 BeliefHead.encode_frame.
-    When `evidence_mask` is supplied, True event positions are replaced by an
-    all-zero event token *after* action/status fusion, preserving sequence length.
+    ``reader_logits`` are the frozen seed-matched T7 outputs for *every* real
+    successor frame.  Non-WIN outputs are intentionally unqualified interference;
+    ``win_gated`` describes their influence but does not qualify a filtering
+    mechanism.  ``evidence_mask`` removes
+    only directional target evidence by replacing each pair ``[g,b]`` with
+    ``[m,m]`` where ``m=(g+b)/2`` before action/status fusion.  This retains the
+    event's common-mode logit value, action, status, ordering and valid length.
     """
 
     def __init__(
         self,
         model_config: Mapping[str, Any],
         *,
-        successor_feature_dim: int,
+        successor_feature_dim: int = TARGET_COUNT,
     ) -> None:
         super().__init__()
         action_dim = int(model_config["action_embedding_dim"])
@@ -219,12 +218,12 @@ class HistoryBeliefHead(nn.Module):
         dropout = float(model_config.get("dropout", 0.0))
         if int(model_config.get("gru_layers", 1)) != 1:
             raise ContractError("the registered history model uses one GRU layer")
-        if successor_feature_dim <= 0:
-            raise ContractError("successor_feature_dim must be positive")
+        if successor_feature_dim != TARGET_COUNT:
+            raise ContractError("V3.3 history evidence is exactly two frozen T7 logits")
         if int(model_config.get("successor_feature_dim", successor_feature_dim)) != int(
             successor_feature_dim
         ):
-            raise ContractError("registered successor feature dim differs from V3.2")
+            raise ContractError("registered history reader-logit dimension must be two")
         self.successor_feature_dim = int(successor_feature_dim)
         self.event_dim = event_dim
         self.memory_dim = memory_dim
@@ -247,44 +246,50 @@ class HistoryBeliefHead(nn.Module):
 
     def encode_events(
         self,
-        successor_features: torch.Tensor,
+        reader_logits: torch.Tensor,
         action: torch.Tensor,
         status: torch.Tensor,
         *,
         evidence_mask: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        if successor_features.ndim != 3:
-            raise ContractError("successor_features must have shape [B,T,H]")
-        batch, steps, feature_dim = successor_features.shape
+        if reader_logits.ndim != 3:
+            raise ContractError("reader_logits must have shape [B,T,2]")
+        batch, steps, feature_dim = reader_logits.shape
         if feature_dim != self.successor_feature_dim:
-            raise ContractError("successor_features have the wrong hidden dimension")
-        if not torch.is_floating_point(successor_features):
-            raise ContractError("successor_features must be floating point")
-        if not bool(torch.isfinite(successor_features).all()):
-            raise ContractError("successor_features must be finite")
+            raise ContractError("reader_logits have the wrong target dimension")
+        if not torch.is_floating_point(reader_logits):
+            raise ContractError("reader_logits must be floating point")
+        if not bool(torch.isfinite(reader_logits).all()):
+            raise ContractError("reader_logits must be finite")
         if tuple(action.shape) != (batch, steps) or tuple(status.shape) != (batch, steps):
             raise ContractError("history action/status must have shape [B,T]")
         _check_index(action, upper=ACTION_COUNT, name="history action")
         _check_index(status, upper=STATUS_COUNT, name="history status")
+        masked_logits = reader_logits.detach().float()
+        if evidence_mask is not None:
+            if tuple(evidence_mask.shape) != (batch, steps) or evidence_mask.dtype != torch.bool:
+                raise ContractError("evidence_mask must be bool [B,T]")
+            common_mode = masked_logits.mean(dim=-1, keepdim=True).expand_as(masked_logits)
+            masked_logits = torch.where(
+                evidence_mask.unsqueeze(-1),
+                common_mode,
+                masked_logits,
+            )
         events = self.event(
             torch.cat(
                 (
-                    successor_features.float(),
+                    masked_logits,
                     self.action(action.long()),
                     self.status(status.long()),
                 ),
                 dim=-1,
             )
         )
-        if evidence_mask is not None:
-            if tuple(evidence_mask.shape) != (batch, steps) or evidence_mask.dtype != torch.bool:
-                raise ContractError("evidence_mask must be bool [B,T]")
-            events = events.masked_fill(evidence_mask.unsqueeze(-1), 0.0)
         return events
 
     def forward(
         self,
-        successor_features: torch.Tensor,
+        reader_logits: torch.Tensor,
         action: torch.Tensor,
         status: torch.Tensor,
         lengths: torch.Tensor,
@@ -292,7 +297,7 @@ class HistoryBeliefHead(nn.Module):
         evidence_mask: torch.Tensor | None = None,
     ) -> torch.Tensor:
         events = self.encode_events(
-            successor_features,
+            reader_logits,
             action,
             status,
             evidence_mask=evidence_mask,
@@ -314,6 +319,71 @@ class HistoryBeliefHead(nn.Module):
         if tuple(logits.shape) != (events.shape[0], TARGET_COUNT):
             raise ContractError("HistoryBeliefHead must return logits [B,2]")
         return logits
+
+
+def _score_vector(scores: torch.Tensor | Sequence[float]) -> list[float]:
+    if isinstance(scores, torch.Tensor):
+        if scores.ndim != 1 or scores.numel() != ACTION_COUNT:
+            raise ContractError("controller scores must have shape [5]")
+        if not torch.is_floating_point(scores) or not bool(torch.isfinite(scores).all()):
+            raise ContractError("controller scores must be finite floating point")
+        return [float(value) for value in scores.detach().cpu()]
+    values = [float(value) for value in scores]
+    if len(values) != ACTION_COUNT or any(not math.isfinite(value) for value in values):
+        raise ContractError("controller scores must contain five finite values")
+    return values
+
+
+class CycleAwareController:
+    """Exact qualified V3.2.2 per-episode action-count controller.
+
+    Memory keys are exact current real RGB frame identities.  Only a successfully
+    executed real action is recorded.  Callers must create one instance per
+    episode; selection itself never mutates the count memory.
+    """
+
+    controller_id = "cycle_aware"
+
+    def __init__(self) -> None:
+        self._counts: defaultdict[str, list[int]] = defaultdict(lambda: [0] * ACTION_COUNT)
+
+    def select(self, frame_id: str, scores: torch.Tensor | Sequence[float]) -> int:
+        if not frame_id:
+            raise ContractError("controller frame_id cannot be empty")
+        values = _score_vector(scores)
+        counts = self._counts[frame_id]
+        minimum = min(counts)
+        eligible = [action for action in range(ACTION_COUNT) if counts[action] == minimum]
+        return max(eligible, key=lambda action: values[action])
+
+    def record_executed(self, frame_id: str, action: int) -> None:
+        if not frame_id or action not in range(ACTION_COUNT):
+            raise ContractError("invalid executed action receipt")
+        self._counts[frame_id][action] += 1
+
+    def counts(self, frame_id: str) -> tuple[int, ...]:
+        if not frame_id:
+            raise ContractError("controller frame_id cannot be empty")
+        return tuple(self._counts[frame_id])
+
+
+def cycle_aware_controller_identity() -> dict[str, Any]:
+    return {
+        "controller_id": CycleAwareController.controller_id,
+        "state_identity": "exact frame ID of the current real RGB",
+        "per_state_memory": "execution count for each registered action",
+        "selection": (
+            "restrict to actions with the minimum execution count at the current "
+            "frame ID, then select the highest action score"
+        ),
+        "score_tie_break": "first action in registered action order",
+        "count_update": (
+            "increment only the action actually executed in the real environment, after selection"
+        ),
+        "predicted_event_writes": False,
+        "reset": "empty memory at the start of every episode, condition and successor mode",
+        "learned_parameters_or_hyperparameters": False,
+    }
 
 
 def candidate_successors(
@@ -419,21 +489,26 @@ def architecture_identity(
     history_model_config: Mapping[str, Any],
     *,
     history_belief_head: HistoryBeliefHead,
-    v32_belief_head: BeliefHead,
+    t7_reader: T7BeliefReader,
     dual_value: DualTargetValue,
     predictor: ActionPredictor,
 ) -> dict[str, Any]:
     return {
-        "contract": "action-jepa-v3.3-noisy-history-models-v1",
+        "contract": "action-jepa-v3.3-noisy-history-models-v2",
         "latent_shape": [LATENT_TOKENS, LATENT_DIM],
         "action_count": ACTION_COUNT,
         "status_order": ["CONTINUE", "WIN"],
         "target_order": ["green", "blue"],
-        "history_event_input": "frozen_v3.2_successor_frame_pool_plus_action_status",
+        "history_event_input": "frozen_v3.2.1_t7_two_logits_plus_action_status",
+        "non_win_reader_semantics": "frozen_unqualified_interference",
+        "masked_reader_logits": "per_event_[m,m]_where_m_is_mean_of_green_blue_logits",
+        "mask_preserves_reader_common_mode": True,
+        "mask_preserves_action_status_order_and_length": True,
+        "controller": cycle_aware_controller_identity(),
         "history_model_config": dict(history_model_config),
         "parameter_counts": {
             "history_belief_head": parameter_count(history_belief_head),
-            "external_v3_2_belief_head": parameter_count(v32_belief_head),
+            "external_v3_2_1_t7_reader": parameter_count(t7_reader),
             "external_v3_2_dual_value": parameter_count(dual_value),
             "external_v3_2_predictor": parameter_count(predictor),
         },

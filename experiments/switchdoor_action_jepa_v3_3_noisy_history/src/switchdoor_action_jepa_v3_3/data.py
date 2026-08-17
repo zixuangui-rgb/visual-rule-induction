@@ -444,6 +444,23 @@ def _orbit_digest(orbits: Iterable[str]) -> str:
     return hashlib.sha256("\n".join(sorted(orbits)).encode()).hexdigest()
 
 
+def _recipe_splits(recipe: Mapping[str, Any]) -> tuple[str, ...]:
+    counts = recipe.get("root_counts")
+    seeds = recipe.get("generation_seeds")
+    if isinstance(counts, Mapping) and isinstance(seeds, Mapping):
+        canonical = tuple(split for split in SPLITS if split in counts)
+        if set(canonical) != set(counts) or set(canonical) != set(seeds):
+            raise ContractError("replay recipe split keys differ")
+        return canonical
+    if (
+        recipe.get("split") == "confirmation"
+        and "root_count" in recipe
+        and "generation_seed" in recipe
+    ):
+        return ("confirmation",)
+    raise ContractError("invalid registered replay recipe")
+
+
 def _sample_registered_bank(
     recipe: Mapping[str, Any],
     *,
@@ -451,11 +468,13 @@ def _sample_registered_bank(
 ) -> tuple[dict[str, list[dict[str, Any]]], set[str]]:
     minimum, maximum = map(int, recipe["oracle_action_range"])
     levels = int(recipe.get("levels_per_game", 3))
+    counts = recipe.get("root_counts", {"confirmation": recipe.get("root_count")})
+    seeds = recipe.get("generation_seeds", {"confirmation": recipe.get("generation_seed")})
     bank_orbits: set[str] = set()
     result: dict[str, list[dict[str, Any]]] = {}
-    for split in SPLITS:
-        rng, roots = random.Random(int(recipe["generation_seeds"][split])), []
-        while len(roots) < int(recipe["root_counts"][split]):
+    for split in _recipe_splits(recipe):
+        rng, roots = random.Random(int(seeds[split])), []
+        while len(roots) < int(counts[split]):
             layouts: list[Layout] = []
             local_orbits: set[str] = set()
             attempts = 0
@@ -513,15 +532,92 @@ def _replay_predecessor_orbits(config: Mapping[str, Any]) -> set[str]:
             raise ContractError(f"{recipe['protocol_id']} D4 count differs")
         if _orbit_digest(bank) != str(recipe["d4_orbit_set_sha256"]):
             raise ContractError(f"{recipe['protocol_id']} D4 commitment differs")
+        if excluded & bank:
+            raise ContractError("predecessor D4 banks overlap")
         excluded.update(bank)
     if len(excluded) != int(config["data"]["expected_predecessor_union_d4_orbit_count"]):
         raise ContractError("predecessor D4 union size differs")
     return excluded
 
 
+def _replay_post_registration_orbits(
+    config: Mapping[str, Any],
+    *,
+    predecessor_orbits: set[str],
+    current_orbits: set[str],
+) -> dict[str, set[str]]:
+    """Replay later experiments without changing the already-frozen V3.3 bank.
+
+    V3.2.1 was generated after, and while excluding, this V3.3 bank.  V3.2.2
+    then excluded both.  Replaying either one before V3.3 would silently create
+    a different current bank, so this order is part of the leakage contract.
+    """
+
+    audit = config["data"].get("post_registration_non_overlap")
+    if not isinstance(audit, Mapping):
+        raise ContractError("post-registration non-overlap contract is missing")
+    expected_order = [
+        config["protocol_id"],
+        "switchdoor-action-jepa-v3-2-1-reader-qualification",
+        "switchdoor-action-jepa-v3-2-2-cycle-aware-controller",
+    ]
+    if audit.get("replay_order") != expected_order:
+        raise ContractError("post-registration replay order changed")
+    if audit.get("immutable_current_bank") is not True:
+        raise ContractError("current V3.3 bank must remain immutable")
+
+    excluded = set(predecessor_orbits) | set(current_orbits)
+    banks: dict[str, set[str]] = {config["protocol_id"]: set(current_orbits)}
+    later_items = audit.get("later_protocols")
+    if (
+        not isinstance(later_items, list)
+        or [item.get("protocol_id") for item in later_items] != expected_order[1:]
+    ):
+        raise ContractError("post-registration protocol list changed")
+    for item in later_items:
+        key = str(item["protocol_id"])
+        recipe = item.get("replay_recipe")
+        if not isinstance(recipe, Mapping):
+            raise ContractError(f"{key} post-registration replay recipe is missing")
+        replay = {"protocol_id": key, **recipe}
+        _rows, bank = _sample_registered_bank(replay, excluded_orbits=excluded)
+        if len(bank) != int(item["expected_d4_orbit_count"]):
+            raise ContractError(f"{key} post-registration D4 count differs")
+        if _orbit_digest(bank) != str(item["d4_orbit_set_sha256"]):
+            raise ContractError(f"{key} post-registration D4 commitment differs")
+        if bank & excluded:
+            raise ContractError(f"{key} overlaps an earlier registered D4 bank")
+        banks[key] = bank
+        excluded.update(bank)
+
+    if any(
+        banks[left] & banks[right]
+        for index, left in enumerate(banks)
+        for right in tuple(banks)[index + 1 :]
+    ):
+        raise ContractError("post-registration D4 banks overlap")
+    later_union = banks[expected_order[1]] | banks[expected_order[2]]
+    if len(later_union) != int(audit["expected_later_union_d4_orbit_count"]):
+        raise ContractError("post-registration union size differs")
+    if _orbit_digest(later_union) != str(audit["expected_later_union_d4_orbit_set_sha256"]):
+        raise ContractError("post-registration union commitment differs")
+    # This commitment names every *other* registered bank against which the
+    # immutable V3.3 bank is checked; it intentionally excludes V3.3 itself.
+    all_other_registered = set(predecessor_orbits) | later_union
+    if len(all_other_registered) != int(audit["expected_old_and_later_union_d4_orbit_count"]):
+        raise ContractError("all-registered union size differs")
+    if _orbit_digest(all_other_registered) != str(
+        audit["expected_old_and_later_union_d4_orbit_set_sha256"]
+    ):
+        raise ContractError("all-registered union commitment differs")
+    if int(audit.get("expected_pairwise_d4_overlap", -1)) != 0:
+        raise ContractError("post-registration overlap threshold changed")
+    return banks
+
+
 def _replay_registered_roots(
     config: Mapping[str, Any],
-) -> tuple[dict[str, list[dict[str, Any]]], set[str]]:
+) -> tuple[dict[str, list[dict[str, Any]]], set[str], set[str], dict[str, set[str]]]:
     excluded = _replay_predecessor_orbits(config)
     recipe = {
         "protocol_id": config["protocol_id"],
@@ -529,9 +625,47 @@ def _replay_registered_roots(
         **config["data"],
     }
     rows, bank = _sample_registered_bank(recipe, excluded_orbits=excluded)
+    if bank & excluded:
+        raise ContractError("current bank overlaps a predecessor D4 orbit")
     if len(bank) != int(config["data"]["expected_current_d4_orbit_count"]):
         raise ContractError("current D4 bank size differs")
-    return rows, bank
+    if _orbit_digest(bank) != str(config["data"]["current_d4_orbit_set_sha256"]):
+        raise ContractError("current D4 bank commitment differs")
+    later = _replay_post_registration_orbits(
+        config,
+        predecessor_orbits=excluded,
+        current_orbits=bank,
+    )
+    return rows, bank, excluded, later
+
+
+def _bank_replay_summary(
+    *,
+    protocol_id: str,
+    current: set[str],
+    predecessors: set[str],
+    replayed_banks: Mapping[str, set[str]],
+) -> dict[str, Any]:
+    later = {key: value for key, value in replayed_banks.items() if key != protocol_id}
+    later_union = set().union(*later.values())
+    all_other = set(predecessors) | later_union
+    return {
+        "predecessor_union": {
+            "count": len(predecessors),
+            "sha256": _orbit_digest(predecessors),
+        },
+        "current": {"count": len(current), "sha256": _orbit_digest(current)},
+        "post_registration_banks": {
+            key: {"count": len(value), "sha256": _orbit_digest(value)}
+            for key, value in sorted(later.items())
+        },
+        "later_union": {"count": len(later_union), "sha256": _orbit_digest(later_union)},
+        "all_other_registered_union": {
+            "count": len(all_other),
+            "sha256": _orbit_digest(all_other),
+        },
+        "current_overlap_with_all_other": len(current & all_other),
+    }
 
 
 def _records_for_root(
@@ -572,11 +706,15 @@ def generate_data(*, base: Path | None = None, force: bool = False) -> dict[str,
         raise ContractError("data already exists; deliberate regeneration requires force=True")
     for directory in paths.values():
         directory.mkdir(parents=True, exist_ok=True)
-    registered, bank = _replay_registered_roots(config)
+    registered, bank, excluded, later = _replay_registered_roots(config)
     summary: dict[str, Any] = {
         "protocol_id": config["protocol_id"],
-        "excluded_predecessor_d4_orbits": len(_replay_predecessor_orbits(config)),
+        "excluded_predecessor_d4_orbits": len(excluded),
         "registered_d4_orbits": len(bank),
+        "post_registration_d4_orbits": {
+            key: len(value) for key, value in later.items() if key != config["protocol_id"]
+        },
+        "pairwise_d4_overlap": 0,
         "splits": {},
     }
     resolution = int(config["task"]["render_resolution"])
@@ -787,10 +925,24 @@ def verify_data(*, base: Path | None = None, splits: Iterable[str] = SPLITS) -> 
     if not requested or any(split not in SPLITS for split in requested):
         raise ContractError("verification splits invalid")
     config = load_config(root / "config" / "experiment.json")
-    registered, _bank = _replay_registered_roots(config)
+    registered, bank, predecessor_orbits, later = _replay_registered_roots(config)
     paths = data_paths(root)
-    seen_orbits = _replay_predecessor_orbits(config)
-    summary: dict[str, Any] = {"protocol_id": config["protocol_id"], "splits": {}}
+    seen_orbits = set(predecessor_orbits)
+    summary: dict[str, Any] = {
+        "protocol_id": config["protocol_id"],
+        "registered_d4_orbits": len(bank),
+        "post_registration_d4_orbits": {
+            key: len(value) for key, value in later.items() if key != config["protocol_id"]
+        },
+        "pairwise_d4_overlap": 0,
+        "d4_replay": _bank_replay_summary(
+            protocol_id=str(config["protocol_id"]),
+            current=bank,
+            predecessors=predecessor_orbits,
+            replayed_banks=later,
+        ),
+        "splits": {},
+    }
     for split in requested:
         roots = load_base_roots(split, base=root)
         histories = load_private_history_records(split, base=root)

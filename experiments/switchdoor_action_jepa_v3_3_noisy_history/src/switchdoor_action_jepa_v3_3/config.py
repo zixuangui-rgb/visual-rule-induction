@@ -18,8 +18,10 @@ CONDITION_IDS = (
     "same_color_donor",
     "reset",
     "evidence_masked",
+    "win_gated",
     "win_only",
     "oracle",
+    "oracle_opposite",
 )
 SUCCESSOR_MODES = ("predicted", "real")
 TRAINING_SEEDS = (2026081431, 2026081432, 2026081433, 2026081434, 2026081435)
@@ -40,10 +42,6 @@ def default_config_path() -> Path:
 def _require(condition: bool, message: str) -> None:
     if not condition:
         raise ContractError(message)
-
-
-def _positive_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
 
 
 def _validate_predecessors(data: Mapping[str, Any]) -> None:
@@ -87,6 +85,75 @@ def _validate_predecessors(data: Mapping[str, Any]) -> None:
     )
 
 
+def _validate_post_registration_non_overlap(data: Mapping[str, Any]) -> None:
+    registered = data.get("post_registration_non_overlap", {})
+    _require(registered.get("immutable_current_bank") is True, "V3.3 bank must remain fixed")
+    _require(
+        registered.get("replay_order")
+        == [
+            PROTOCOL_ID,
+            "switchdoor-action-jepa-v3-2-1-reader-qualification",
+            "switchdoor-action-jepa-v3-2-2-cycle-aware-controller",
+        ],
+        "post-registration replay order changed",
+    )
+    expected = (
+        (
+            "switchdoor-action-jepa-v3-2-1-reader-qualification",
+            "2e52ef69e6d23aa028169ef12d2e7ec56a86c8a554bb7bb72923c3f5d528b87b",
+            {
+                "root_counts": {"train": 512, "selection": 128, "confirmation": 128},
+                "generation_seeds": {
+                    "train": 2026081711,
+                    "selection": 2026081712,
+                    "confirmation": 2026081713,
+                },
+                "levels_per_game": 2,
+                "oracle_action_range": [8, 24],
+                "maximum_extra_walls": 3,
+            },
+            1536,
+            "d08d268b2614a80456725694caf0ada0d7d9d44317fbe821d2ca49f83dd10ad4",
+        ),
+        (
+            "switchdoor-action-jepa-v3-2-2-cycle-aware-controller",
+            "2d060fd1ea1c731d22d83d07c9b531b067c2e26fb5be7d7a15e30cf45316d8e1",
+            {
+                "split": "confirmation",
+                "root_count": 128,
+                "generation_seed": 2026081821,
+                "levels_per_game": 2,
+                "oracle_action_range": [8, 24],
+                "maximum_extra_walls": 3,
+            },
+            256,
+            "49eea138a4740d58baaf4ae6bf4387c48439a8ae589f6f1feb2f0cd285a1c0c3",
+        ),
+    )
+    later = registered.get("later_protocols")
+    _require(isinstance(later, list) and len(later) == 2, "two later protocols required")
+    for index, (entry, wanted) in enumerate(zip(later, expected, strict=True)):
+        protocol_id, config_sha, recipe, count, orbit_sha = wanted
+        _require(
+            entry.get("protocol_id") == protocol_id
+            and entry.get("source_scientific_config_sha256") == config_sha
+            and entry.get("replay_recipe") == recipe
+            and entry.get("expected_d4_orbit_count") == count
+            and entry.get("d4_orbit_set_sha256") == orbit_sha,
+            f"later-protocol replay recipe {index} changed",
+        )
+    _require(
+        registered.get("expected_later_union_d4_orbit_count") == 1792
+        and registered.get("expected_later_union_d4_orbit_set_sha256")
+        == "1ac7c4bb76bc7597cc52a90e331856763072058aec508937102af412b4c37715"
+        and registered.get("expected_old_and_later_union_d4_orbit_count") == 4384
+        and registered.get("expected_old_and_later_union_d4_orbit_set_sha256")
+        == "e7f477eae1ca049238a7df99d3a2a7f4c2f61c8a48d7f356c8e594459169a108"
+        and registered.get("expected_pairwise_d4_overlap") == 0,
+        "post-registration union commitment changed",
+    )
+
+
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
     """Load and validate the single machine-readable scientific contract."""
 
@@ -95,6 +162,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     _require(isinstance(value, dict), "config root must be an object")
     _require(value.get("schema_version") == 1, "unsupported config schema")
     _require(value.get("protocol_id") == PROTOCOL_ID, "wrong protocol_id")
+    _require(value.get("protocol_revision") == 2, "V3.3 revision 2 is required")
 
     task = value.get("task", {})
     _require(task.get("grid_size") == 7, "registered task is 7x7")
@@ -103,13 +171,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     _require(tuple(task.get("target_colors", ())) == TARGET_COLORS, "target order changed")
     _require(task.get("levels_per_game") == 2, "V3.3 uses exactly L1 and L2")
     resolution = task.get("render_resolution")
-    _require(
-        isinstance(resolution, int)
-        and not isinstance(resolution, bool)
-        and resolution > 0
-        and resolution % 7 == 0,
-        "render_resolution must be a positive multiple of seven",
-    )
+    _require(resolution == 448, "registered render_resolution changed")
 
     data = value.get("data", {})
     _require(
@@ -146,7 +208,13 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
         "history rows per root changed",
     )
     _require(data.get("expected_current_d4_orbit_count") == 576, "current orbit count changed")
+    _require(
+        data.get("current_d4_orbit_set_sha256")
+        == "afc143f26ab57ae3673ddb94e25d229109db9e2289add2658039f1cff6af6984",
+        "current V3.3 orbit commitment changed",
+    )
     _validate_predecessors(data)
+    _validate_post_registration_non_overlap(data)
 
     canonical_encoder = {
         "model_id": "facebookresearch/vjepa2_1_vit_base_384",
@@ -167,43 +235,144 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     )
 
     model = value.get("history_model", {})
-    _require(model.get("successor_feature_dim") == 128, "frame evidence dimension changed")
-    for key in ("action_embedding_dim", "status_embedding_dim", "event_dim", "memory_dim"):
-        _require(isinstance(model.get(key), int) and model[key] > 0, f"history_model.{key} invalid")
+    _require(model.get("successor_feature_dim") == 2, "T7 logit dimension changed")
+    _require(
+        model.get("reader_logits_order") == ["green", "blue"],
+        "T7 logit order changed",
+    )
+    _require(
+        {
+            key: model.get(key)
+            for key in ("action_embedding_dim", "status_embedding_dim", "event_dim", "memory_dim")
+        }
+        == {
+            "action_embedding_dim": 32,
+            "status_embedding_dim": 16,
+            "event_dim": 128,
+            "memory_dim": 128,
+        },
+        "registered history model dimensions changed",
+    )
     _require(model.get("gru_layers") == 1 and model.get("dropout") == 0.0, "GRU changed")
     _require(model.get("belief_output") == ["p_green", "p_blue"], "belief order changed")
+    evidence_masking = model.get("evidence_masking", {})
+    _require(
+        evidence_masking.get("training_mask_is_all_false") is True
+        and evidence_masking.get("neutralization") == "per_event_common_mode"
+        and evidence_masking.get("formula")
+        == "for each masked event with logits [g,b], set m=(g+b)/2 and replace [g,b] with [m,m]"
+        and evidence_masking.get("removed_information")
+        == "the directional green-minus-blue logit difference"
+        and evidence_masking.get("preserved_information")
+        == "that event's common-mode logit mean or offset"
+        and evidence_masking.get("preserved_fields")
+        == ["action identity", "factual status", "event order", "valid sequence length"],
+        "common-mode evidence mask changed",
+    )
+    win_gating = model.get("win_gating", {})
+    _require(
+        win_gating.get("neutralization") == "per_event_common_mode"
+        and win_gating.get("formula")
+        == "for each non-WIN event with logits [g,b], set m=(g+b)/2 and replace [g,b] with [m,m]"
+        and win_gating.get("preserved_fields")
+        == [
+            "all event action identities",
+            "all factual statuses",
+            "event order",
+            "valid sequence length",
+        ],
+        "win_gated diagnostic changed",
+    )
     _require(model.get("query_context_update") == "none", "query history updates are excluded")
+
+    bindings = value.get("source_bindings", {})
+    reader = bindings.get("reader_v3_2_1", {})
+    _require(
+        reader.get("source_protocol_id") == "switchdoor-action-jepa-v3-2-1-reader-qualification"
+        and reader.get("source_scientific_config_sha256")
+        == "2e52ef69e6d23aa028169ef12d2e7ec56a86c8a554bb7bb72923c3f5d528b87b"
+        and reader.get("required_selection_winner") == "t7_repaired"
+        and reader.get("reader_checkpoint_relative_template") == "t7_repaired/seed_{seed}.pt"
+        and reader.get("required_checkpoint_schema") == "switchdoor-action-jepa-v3-2-1-v1"
+        and reader.get("qualification_source")
+        == "V3.2.2 confirmation report only; it already binds the selected V3.2.1 reader and its qualification, and V3.3 rebinds every reported model identity to the supplied artifact files"
+        and reader.get("allowed_output") == "exactly two frozen logits ordered green, blue"
+        and reader.get("seed_mapping") == "identity"
+        and reader.get("frozen") is True
+        and reader.get("reselection") is False,
+        "V3.2.1 T7 binding changed",
+    )
+    controller = bindings.get("controller_v3_2", {})
+    _require(
+        controller.get("source_protocol_id") == "switchdoor-action-jepa-v3-2-explicit-belief"
+        and controller.get("source_scientific_config_sha256")
+        == "0589cb63aea074710644d20048c79d64f88b03df3309aa30f0fdb559893fbb9e"
+        and controller.get("checkpoint_relative_template") == "seed_{seed}.pt"
+        and controller.get("required_checkpoint_schema") == "switchdoor-action-jepa-v3-2-v1"
+        and controller.get("loaded_components")
+        == ["predictor", "dual_value", "residual_scale", "encoder_identity"]
+        and controller.get("excluded_component")
+        == (
+            "legacy belief_head is never instantiated or used for inference; "
+            "its checkpoint state is hashed only to rebind V3.2.2 provenance"
+        )
+        and controller.get("seed_mapping") == "identity"
+        and controller.get("frozen") is True,
+        "V3.2 controller binding changed",
+    )
+    qualification_source = bindings.get("qualification_v3_2_2", {})
+    _require(
+        qualification_source.get("source_protocol_id")
+        == "switchdoor-action-jepa-v3-2-2-cycle-aware-controller"
+        and qualification_source.get("source_scientific_config_sha256")
+        == "2d060fd1ea1c731d22d83d07c9b531b067c2e26fb5be7d7a15e30cf45316d8e1"
+        and qualification_source.get("required_report") == "confirmation_report"
+        and qualification_source.get("required_qualified") is True
+        and qualification_source.get("required_status")
+        == "cycle_aware_controller_qualified_for_v3_3"
+        and qualification_source.get("required_winner_reader") == "t7_repaired"
+        and qualification_source.get("required_controller") == "cycle_aware"
+        and qualification_source.get("required_model_receipts_per_seed")
+        == ["reader", "controller_v3_2"],
+        "V3.2.2 qualification binding changed",
+    )
+    _require(
+        bindings.get("parameter_updates") == "history_model only during offline training"
+        and bindings.get("test_time_parameter_updates") is False,
+        "source freeze contract changed",
+    )
 
     training = value.get("training", {})
     _require(tuple(training.get("seeds", ())) == TRAINING_SEEDS, "training seed grid changed")
-    external = training.get("external_v3_2", {})
     _require(
-        external.get("source_protocol_id") == "switchdoor-action-jepa-v3-2-explicit-belief"
-        and external.get("source_scientific_config_sha256")
-        == "0589cb63aea074710644d20048c79d64f88b03df3309aa30f0fdb559893fbb9e"
-        and external.get("checkpoint_relative_template") == "seed_{seed}.pt"
-        and external.get("seed_mapping") == "identity"
-        and external.get("required_checkpoint_schema") == "switchdoor-action-jepa-v3-2-v1"
-        and external.get("frozen") is True
-        and external.get("retrain_in_v3_3") is False
-        and external.get("gradient_to_external_components") is False,
-        "external V3.2 binding changed",
+        training.get("history_checkpoint_schema") == "switchdoor-action-jepa-v3-3-v2",
+        "V3.3 checkpoint schema changed",
     )
     history = training.get("history", {})
     _require(
         history.get("optimizer") == "AdamW"
         and history.get("epochs") == 20
         and history.get("batch_size") == 16
+        and history.get("learning_rate") == 3e-4
+        and history.get("weight_decay") == 1e-4
+        and history.get("gradient_clip") == 1.0
         and history.get("loss") == "balanced_cross_entropy"
         and history.get("input_condition") == "correct"
+        and history.get("target")
+        == "trainer-private target-color class derived from the factual L1 outcome"
+        and history.get("strata") == ["target_color", "probe_order", "delay_events"]
         and history.get("stratum_count") == 16
         and history.get("samples_per_stratum_per_full_batch") == 1
+        and history.get("sampling")
+        == (
+            "shuffle each stratum independently without replacement within each epoch; "
+            "every full batch draws one row from each of the 16 strata, so every epoch "
+            "covers all 128 rows in every stratum exactly once"
+        )
         and history.get("sampling_replacement_within_epoch") is False
         and history.get("steps_per_epoch") == 128,
         "history training budget or sampling changed",
     )
-    for key in ("learning_rate", "weight_decay", "gradient_clip"):
-        _require(_positive_number(history.get(key)), f"training.history.{key} invalid")
     _require(
         training.get("trainable_modules")
         == [
@@ -219,29 +388,193 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
 
     evaluation = value.get("evaluation", {})
     _require(tuple(evaluation.get("conditions", ())) == CONDITION_IDS, "conditions changed")
+    condition_definitions = evaluation.get("condition_definitions", {})
+    _require(
+        condition_definitions.get("win_only")
+        == "bypass HistoryBeliefHead, softmax the frozen T7 reader's two logits from the correct L1 factual WIN successor into [p_green,p_blue], then pass that probability belief to the controller; diagnostic only",
+        "win_only probability interface changed",
+    )
     _require(tuple(evaluation.get("successor_modes", ())) == SUCCESSOR_MODES, "modes changed")
     _require(
         evaluation.get("formal_condition") == "correct"
+        and evaluation.get("qualification_split") == "confirmation"
+        and evaluation.get("non_qualification_split_role")
+        == "train and selection metrics are descriptive only and cannot satisfy or replace a fresh T7 positive control, oracle downstream positive control, history gate or leave-one-seed-out gate"
         and evaluation.get("formal_successor_mode") == "predicted"
         and evaluation.get("formal_delay_events") == 24
         and evaluation.get("primary_level") == 2,
         "formal evaluation cell changed",
     )
-    _require(_positive_number(evaluation.get("action_cap_oracle_factor")), "invalid action cap")
     _require(
-        isinstance(evaluation.get("bootstrap_resamples"), int)
-        and evaluation["bootstrap_resamples"] >= 1000
-        and isinstance(evaluation.get("bootstrap_seed"), int),
-        "bootstrap recipe invalid",
+        {
+            key: evaluation.get(key)
+            for key in (
+                "primary_metric",
+                "main_comparison",
+                "donor_comparison",
+                "opposite_directional_flip",
+                "oracle_directional_flip_ceiling",
+                "oracle_headroom",
+                "bootstrap_unit",
+                "bootstrap_estimand",
+                "donor_bootstrap_unit",
+            )
+        }
+        == {
+            "primary_metric": (
+                "L2 efficiency = success * (oracle_steps_from_common_query / "
+                "actual_steps_from_common_query)^2"
+            ),
+            "main_comparison": (
+                "within the same checkpoint, root, target twin, probe order and query, "
+                "correct minus uniform L2 efficiency at the formal delay under predicted "
+                "successors"
+            ),
+            "donor_comparison": (
+                "within the same checkpoint and query, same_color_donor minus uniform L2 "
+                "efficiency at the formal delay under predicted successors"
+            ),
+            "opposite_directional_flip": (
+                "with query and L2 prefix fixed, correct history first reaches the query "
+                "target and opposite history first reaches the opposite visible target; "
+                "either run reaching no target makes the paired indicator zero"
+            ),
+            "oracle_directional_flip_ceiling": (
+                "with query and L2 prefix fixed, oracle first reaches the query target and "
+                "oracle_opposite first reaches the opposite visible target; either run "
+                "reaching no target makes the paired indicator zero"
+            ),
+            "oracle_headroom": (
+                "under cycle_aware predicted successors, mean oracle efficiency minus mean "
+                "uniform efficiency"
+            ),
+            "bootstrap_unit": "base_game_root",
+            "bootstrap_estimand": (
+                "paired condition effect averaged within each root over both target twins, "
+                "both probe orders and all five registered seeds"
+            ),
+            "donor_bootstrap_unit": "non_overlapping_sorted_root_dyad",
+        },
+        "registered estimands or statistical units changed",
+    )
+    _require(
+        evaluation.get("action_cap_oracle_factor") == 3.0,
+        "registered action cap factor changed",
+    )
+    _require(evaluation.get("controller") == "cycle_aware", "cycle-aware controller required")
+    _require(
+        evaluation.get("controller_definition")
+        == {
+            "state_identity": "exact frame ID of the current real RGB",
+            "per_state_memory": "execution count for each registered action",
+            "selection": "restrict to actions with the minimum execution count at the current frame ID, then select the highest action score",
+            "score_tie_break": "first action in registered action order",
+            "count_update": "increment only the action actually executed in the real environment, after selection",
+            "predicted_event_writes": False,
+            "reset": "empty memory at the start of every episode, condition and successor mode",
+            "learned_parameters_or_hyperparameters": False,
+        },
+        "exact V3.2.2 cycle-aware selector changed",
+    )
+    _require(
+        evaluation.get("bootstrap_resamples") == 5000
+        and evaluation.get("bootstrap_seed") == 2026081691,
+        "registered bootstrap recipe changed",
+    )
+    _require(
+        evaluation.get("bootstrap_method") == "percentile"
+        and evaluation.get("bootstrap_quantiles") == [0.025, 0.975],
+        "bootstrap interval definition changed",
+    )
+    positive_controls = evaluation.get("positive_controls", {})
+    _require(
+        positive_controls
+        == {
+            "fresh_t7_win": (
+                "on confirmation only, root-bootstrap CI95 lower bound of "
+                "twin_both_correct is greater than 0.5, and all five leave-one-seed-out "
+                "point estimates are greater than 0.5"
+            ),
+            "oracle_headroom": (
+                "on confirmation only, root-bootstrap CI95 lower bound under cycle_aware "
+                "predicted successors is greater than 0"
+            ),
+            "oracle_directional_flip_ceiling": (
+                "on confirmation only, root-bootstrap CI95 lower bound under cycle_aware "
+                "predicted successors is greater than 0.5"
+            ),
+            "requires_all": True,
+        },
+        "all fresh positive controls are required",
     )
     qualification = evaluation.get("qualification", {})
     _require(
-        qualification.get("requires_all") is True
-        and all(
-            key in qualification
-            for key in ("efficiency", "mechanism", "cross_layout", "evidence_content")
+        qualification
+        == {
+            "efficiency": (
+                "on confirmation only, paired root-bootstrap CI95 lower bound of correct "
+                "minus uniform L2 efficiency at the formal delay under predicted successors "
+                "is greater than zero"
+            ),
+            "mechanism": (
+                "on confirmation only, paired root-bootstrap CI95 lower bound of "
+                "opposite-history directional flip rate at the formal delay under predicted "
+                "successors exceeds 0.5"
+            ),
+            "cross_layout": (
+                "on confirmation only, paired root-dyad-bootstrap CI95 lower bound of "
+                "same_color_donor minus uniform L2 efficiency at the formal delay under "
+                "predicted successors is greater than zero"
+            ),
+            "evidence_content": (
+                "on confirmation only, paired root-bootstrap CI95 lower bound of correct "
+                "minus length-preserving common-mode evidence_masked L2 efficiency at the "
+                "formal delay under predicted successors is greater than zero"
+            ),
+            "leave_one_seed_out": (
+                "on confirmation only, remove each registered seed in turn and recompute all "
+                "four history-gate point estimates; every omission must remain on the "
+                "qualifying side of its registered threshold"
+            ),
+            "requires_all": True,
+        },
+        "all four history gates and leave-one-seed-out gate are required",
+    )
+    _require(
+        evaluation.get("status_values")
+        == [
+            "source_not_qualified",
+            "fresh_reader_no_go",
+            "downstream_positive_control_no_go",
+            "history_not_qualified",
+            "history_qualified_for_v4",
+        ],
+        "registered status vocabulary changed",
+    )
+    _require(
+        evaluation.get("status_rule")
+        == (
+            "source_not_qualified if any upstream receipt, status or artifact identity "
+            "fails; otherwise fresh_reader_no_go if fresh_t7_win fails; otherwise "
+            "downstream_positive_control_no_go if either oracle positive control fails; "
+            "otherwise history_not_qualified if any four history gate or any history "
+            "leave-one-seed-out point gate fails; otherwise history_qualified_for_v4"
         ),
-        "all four qualification gates are required",
+        "registered status priority changed",
+    )
+    _require(
+        evaluation.get("real_successor_conditions")
+        == ["correct", "win_gated", "win_only", "oracle", "oracle_opposite"]
+        and evaluation.get("belief_delay_curve_conditions")
+        == [
+            "correct",
+            "opposite",
+            "same_color_donor",
+            "reset",
+            "evidence_masked",
+            "win_gated",
+        ],
+        "diagnostic condition coverage changed",
     )
     _require(
         evaluation.get("donor_bootstrap_unit") == "non_overlapping_sorted_root_dyad",

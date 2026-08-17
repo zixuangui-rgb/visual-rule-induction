@@ -44,9 +44,18 @@ def scientific_config_sha256(config: Mapping[str, Any]) -> str:
 
 
 def state_dict_sha256(state: Mapping[str, Any]) -> str:
+    import torch
+
     digest = hashlib.sha256()
     for name in sorted(state):
-        value = state[name].detach().cpu().contiguous()
+        raw = state[name]
+        if not isinstance(raw, torch.Tensor):
+            raise ContractError("checkpoint state contains a non-tensor value")
+        value = raw.detach().cpu().contiguous()
+        if (torch.is_floating_point(value) or torch.is_complex(value)) and not bool(
+            torch.isfinite(value).all()
+        ):
+            raise ContractError("checkpoint state contains a non-finite tensor")
         digest.update(name.encode())
         digest.update(str(value.dtype).encode())
         digest.update(str(tuple(value.shape)).encode())
@@ -108,15 +117,16 @@ def validate_latents(value: Any, *, batch: int) -> np.ndarray:
     return cached
 
 
-def _external_v32_config(config: Mapping[str, Any]) -> Mapping[str, Any]:
-    value = config.get("training", {}).get("external_v3_2")
+def _source_binding(config: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+    sources = config.get("source_bindings")
+    value = sources.get(key) if isinstance(sources, Mapping) else None
     if not isinstance(value, Mapping):
-        raise ContractError("external V3.2 binding is missing")
+        raise ContractError(f"source binding {key} is missing")
     return value
 
 
 def external_v32_path(checkpoint_dir: str | Path, seed: int, config: Mapping[str, Any]) -> Path:
-    binding = _external_v32_config(config)
+    binding = _source_binding(config, "controller_v3_2")
     template = str(binding.get("checkpoint_relative_template", "seed_{seed}.pt"))
     try:
         relative = template.format(seed=int(seed))
@@ -135,7 +145,7 @@ def external_v32_grid(
 
     import torch
 
-    binding = _external_v32_config(config)
+    binding = _source_binding(config, "controller_v3_2")
     expected_schema = str(
         binding.get("required_checkpoint_schema", "switchdoor-action-jepa-v3-2-v1")
     )
@@ -156,8 +166,12 @@ def external_v32_grid(
             or value.get("scientific_config_sha256") != expected_config_sha
         ):
             raise ContractError(f"external V3.2 scientific identity differs: {path}")
-        states = {name: value.get(name) for name in ("predictor", "belief_head", "dual_value")}
-        if any(not isinstance(state, dict) for state in states.values()):
+        states = {
+            "predictor": value.get("predictor"),
+            "legacy_belief_head": value.get("belief_head"),
+            "dual_value": value.get("dual_value"),
+        }
+        if any(not isinstance(state, Mapping) or not state for state in states.values()):
             raise ContractError("external V3.2 checkpoint lacks a model state")
         state_hashes = {name: state_dict_sha256(state) for name, state in states.items()}
         if value.get("external_predictor_identity_sha256") != state_hashes["predictor"]:
@@ -176,17 +190,431 @@ def external_v32_grid(
         grid[seed] = {
             "path": str(path),
             "file_sha256": file_sha256(path),
+            "checkpoint_schema": expected_schema,
+            "protocol_id": expected_protocol,
+            "scientific_config_sha256": expected_config_sha,
+            "seed": seed,
             "residual_scale": scale,
             "encoder_identity": current_encoder,
             "encoder_feature_identity": current_features,
             "model_config": value.get("model_config"),
-            **{f"{name}_sha256": digest for name, digest in state_hashes.items()},
+            "state_sha256": state_hashes,
+            "predictor_sha256": state_hashes["predictor"],
+            "dual_value_sha256": state_hashes["dual_value"],
         }
     return grid
 
 
-def external_v32_grid_identity(grid: Mapping[int, Mapping[str, Any]]) -> dict[str, str]:
-    return {str(seed): str(value["file_sha256"]) for seed, value in sorted(grid.items())}
+def external_v32_grid_identity(grid: Mapping[int, Mapping[str, Any]]) -> dict[str, Any]:
+    keys = (
+        "file_sha256",
+        "checkpoint_schema",
+        "protocol_id",
+        "scientific_config_sha256",
+        "seed",
+        "state_sha256",
+        "encoder_feature_identity",
+        "residual_scale",
+    )
+    return {str(seed): {key: value[key] for key in keys} for seed, value in sorted(grid.items())}
+
+
+def external_v321_grid(
+    checkpoint_dir: str | Path,
+    config: Mapping[str, Any],
+    *,
+    v32_grid: Mapping[int, Mapping[str, Any]],
+) -> dict[int, dict[str, Any]]:
+    """Validate the seed-matched frozen T7 winner checkpoints."""
+
+    import torch
+
+    binding = _source_binding(config, "reader_v3_2_1")
+    template = str(binding["reader_checkpoint_relative_template"])
+    result: dict[int, dict[str, Any]] = {}
+    for raw_seed in config["training"]["seeds"]:
+        seed = int(raw_seed)
+        relative = template.format(seed=seed)
+        path = Path(checkpoint_dir) / relative
+        if not path.is_file():
+            raise ContractError(f"missing V3.2.1 T7 checkpoint: {relative}")
+        value = torch.load(path, map_location="cpu", weights_only=True)
+        expected = {
+            "checkpoint_schema": binding["required_checkpoint_schema"],
+            "protocol_id": binding["source_protocol_id"],
+            "scientific_config_sha256": binding["source_scientific_config_sha256"],
+            "reader_id": binding["required_selection_winner"],
+            "seed": seed,
+            "checkpoint_selection": "fixed_final_registered_epoch",
+        }
+        if not isinstance(value, Mapping) or any(
+            value.get(key) != item for key, item in expected.items()
+        ):
+            raise ContractError(f"V3.2.1 T7 scientific identity differs: {relative}")
+        state = value.get("reader")
+        training = value.get("training_receipt")
+        source = value.get("external_v32_identity")
+        source_model_config = value.get("source_model_config")
+        if (
+            not isinstance(state, Mapping)
+            or not state
+            or not isinstance(training, Mapping)
+            or not isinstance(source, Mapping)
+            or not isinstance(source_model_config, Mapping)
+        ):
+            raise ContractError("V3.2.1 T7 checkpoint lacks frozen provenance")
+        state_sha = state_dict_sha256(state)
+        if training.get("final_state_sha256") != state_sha:
+            raise ContractError("V3.2.1 T7 state differs from its training receipt")
+        expected_v32 = external_v32_grid_identity({seed: v32_grid[seed]})[str(seed)]
+        if dict(source) != expected_v32:
+            raise ContractError("V3.2.1 T7 is bound to another V3.2 controller")
+        if dict(source_model_config) != v32_grid[seed]["model_config"]:
+            raise ContractError("V3.2.1 T7 architecture differs from its V3.2 source")
+        residual_scale = float(value.get("residual_scale", float("nan")))
+        if not math.isfinite(residual_scale) or not math.isclose(
+            residual_scale,
+            float(v32_grid[seed]["residual_scale"]),
+            rel_tol=0.0,
+            abs_tol=0.0,
+        ):
+            raise ContractError("V3.2.1 T7 residual scale differs from V3.2")
+        result[seed] = {
+            "path": str(path),
+            "file_sha256": file_sha256(path),
+            "state_sha256": state_sha,
+            "external_v32_identity": dict(source),
+            "source_model_config": dict(source_model_config),
+            "residual_scale": residual_scale,
+            "reader_id": str(value["reader_id"]),
+            "parameter_count": sum(int(tensor.numel()) for tensor in state.values()),
+        }
+    return result
+
+
+def external_v321_grid_identity(grid: Mapping[int, Mapping[str, Any]]) -> dict[str, Any]:
+    keys = (
+        "file_sha256",
+        "state_sha256",
+        "external_v32_identity",
+        "source_model_config",
+        "residual_scale",
+        "reader_id",
+        "parameter_count",
+    )
+    return {str(seed): {key: value[key] for key in keys} for seed, value in sorted(grid.items())}
+
+
+_V322_GATE_THRESHOLDS = {
+    "fresh_twin_both_correct": 0.5,
+    "primary_cycle_aware_gain": 0.0,
+    "oracle_headroom": 0.0,
+    "recovery_ratio": 0.5,
+    "opposite_directional_flip": 0.5,
+    "oracle_directional_flip_ceiling": 0.5,
+    "same_color_donor_minus_uniform": 0.0,
+    "oracle_pair_routing_goal_reach": 0.5,
+}
+
+
+def _finite_number(value: Any) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+    )
+
+
+def _sha256_text(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
+def validate_v322_qualified_score(
+    score: Mapping[str, Any], *, expected_seeds: set[int]
+) -> dict[str, Any]:
+    """Recompute the V3.2.2 gate/status logic from its frozen report fields."""
+
+    metric_keys = set(_V322_GATE_THRESHOLDS)
+    full_keys = {"source_readout_gate", *metric_keys}
+    full = score.get("full_data_passes")
+    metrics = score.get("qualification_metrics")
+    loso = score.get("leave_one_seed_out")
+    if (
+        not isinstance(full, Mapping)
+        or set(full) != full_keys
+        or not isinstance(metrics, Mapping)
+        or set(metrics) != metric_keys
+        or not isinstance(loso, Mapping)
+        or set(loso) != {str(seed) for seed in expected_seeds}
+        or score.get("root_units") != 128
+        or score.get("donor_dyad_units") != 64
+    ):
+        raise ContractError("V3.2.2 qualification gate grid is incomplete")
+    if full.get("source_readout_gate") is not True:
+        raise ContractError("V3.2.2 source reader gate did not pass")
+
+    metric_passes: dict[str, bool] = {}
+    for key, threshold in _V322_GATE_THRESHOLDS.items():
+        metric = metrics[key]
+        expected_fields = (
+            {"estimate", "ci95", "numerator", "denominator", "invalid_count", "units"}
+            if key == "recovery_ratio"
+            else {"estimate", "ci95", "units"}
+        )
+        if not isinstance(metric, Mapping) or set(metric) != expected_fields:
+            raise ContractError(f"V3.2.2 {key} metric schema differs")
+        ci = metric.get("ci95")
+        expected_units = 64 if key == "same_color_donor_minus_uniform" else 128
+        if (
+            not _finite_number(metric.get("estimate"))
+            or not isinstance(ci, list)
+            or len(ci) != 2
+            or not all(_finite_number(value) for value in ci)
+            or float(ci[0]) > float(ci[1])
+            or metric.get("units") != expected_units
+        ):
+            raise ContractError(f"V3.2.2 {key} metric values are invalid")
+        if key == "recovery_ratio" and (
+            not _finite_number(metric.get("numerator"))
+            or not _finite_number(metric.get("denominator"))
+            or float(metric["denominator"]) <= 0.0
+            or not isinstance(metric.get("invalid_count"), int)
+            or isinstance(metric.get("invalid_count"), bool)
+            or int(metric["invalid_count"]) < 0
+        ):
+            raise ContractError("V3.2.2 recovery metric values are invalid")
+        passed = float(ci[0]) > threshold
+        if full.get(key) is not passed:
+            raise ContractError(f"V3.2.2 {key} pass flag contradicts its CI")
+        metric_passes[key] = passed
+
+    loso_all: dict[str, bool] = {}
+    for seed in sorted(expected_seeds):
+        item = loso[str(seed)]
+        if not isinstance(item, Mapping) or set(item) != {"estimates", "passes", "all_pass"}:
+            raise ContractError("V3.2.2 leave-one-seed-out schema differs")
+        estimates, passes = item.get("estimates"), item.get("passes")
+        if (
+            not isinstance(estimates, Mapping)
+            or set(estimates) != metric_keys
+            or not isinstance(passes, Mapping)
+            or set(passes) != metric_keys
+        ):
+            raise ContractError("V3.2.2 leave-one-seed-out gate grid is incomplete")
+        expected_passes: dict[str, bool] = {}
+        for key, threshold in _V322_GATE_THRESHOLDS.items():
+            estimate = estimates[key]
+            passed = _finite_number(estimate) and float(estimate) > threshold
+            if passes.get(key) is not passed:
+                raise ContractError(f"V3.2.2 LOSO {key} flag contradicts its estimate")
+            expected_passes[key] = passed
+        all_pass = all(expected_passes.values())
+        if item.get("all_pass") is not all_pass:
+            raise ContractError("V3.2.2 leave-one-seed-out aggregate contradicts its gates")
+        loso_all[str(seed)] = all_pass
+
+    loso_pass = all(loso_all.values())
+    if score.get("leave_one_seed_out_pass") is not loso_pass:
+        raise ContractError("V3.2.2 leave-one-seed-out summary is inconsistent")
+    qualified = bool(all(value is True for value in full.values()) and loso_pass)
+    readout_ok = bool(
+        full["source_readout_gate"]
+        and full["fresh_twin_both_correct"]
+        and all(
+            bool(loso[str(seed)]["passes"]["fresh_twin_both_correct"]) for seed in expected_seeds
+        )
+    )
+    primary_ok = bool(
+        full["primary_cycle_aware_gain"]
+        and all(
+            bool(loso[str(seed)]["passes"]["primary_cycle_aware_gain"]) for seed in expected_seeds
+        )
+    )
+    status = (
+        "reader_distribution_shift_no_go"
+        if not readout_ok
+        else "controller_no_gain"
+        if not primary_ok
+        else "downstream_no_go"
+        if not qualified
+        else "cycle_aware_controller_qualified_for_v3_3"
+    )
+    if score.get("qualified") is not qualified or score.get("status") != status:
+        raise ContractError("V3.2.2 final status contradicts its registered gates")
+    if not qualified:
+        raise ContractError("V3.2.2 did not qualify the V3.3 source interface")
+    return {
+        "full_data_passes": dict(full),
+        "leave_one_seed_out_pass": loso_pass,
+        "status": status,
+        "qualified": qualified,
+    }
+
+
+def validate_v322_source_binding(
+    report: Mapping[str, Any],
+    *,
+    score: Mapping[str, Any],
+    expected_seeds: set[int],
+    expected_reader_files: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Recompute the upstream V3.2.1 readout gate embedded by V3.2.2."""
+
+    source = report.get("source_binding")
+    expected_fields = {
+        "selection_receipt_sha256",
+        "source_confirmation_report",
+        "source_confirmation_report_sha256",
+        "winner_reader_id",
+        "winner_checkpoint_sha256",
+        "source_readout_gate",
+        "recomputed_twin_both_correct",
+        "recomputed_leave_one_seed_out",
+    }
+    if not isinstance(source, Mapping) or set(source) != expected_fields:
+        raise ContractError("V3.2.2 source readout binding is incomplete")
+    winner_files = source.get("winner_checkpoint_sha256")
+    twin = source.get("recomputed_twin_both_correct")
+    loso = source.get("recomputed_leave_one_seed_out")
+    expected_relative_paths = {f"t7_repaired/seed_{seed}.pt" for seed in expected_seeds}
+    if (
+        source.get("winner_reader_id") != "t7_repaired"
+        or source.get("source_readout_gate") is not True
+        or score.get("full_data_passes", {}).get("source_readout_gate") is not True
+        or not _sha256_text(source.get("selection_receipt_sha256"))
+        or not isinstance(source.get("source_confirmation_report"), str)
+        or not source.get("source_confirmation_report")
+        or not _sha256_text(source.get("source_confirmation_report_sha256"))
+        or not isinstance(winner_files, Mapping)
+        or set(winner_files) != expected_relative_paths
+        or not all(_sha256_text(value) for value in winner_files.values())
+        or not isinstance(twin, Mapping)
+        or set(twin) != {"estimate", "ci95", "units"}
+        or not _finite_number(twin.get("estimate"))
+        or not isinstance(twin.get("ci95"), list)
+        or len(twin["ci95"]) != 2
+        or not all(_finite_number(value) for value in twin["ci95"])
+        or float(twin["ci95"][0]) > float(twin["ci95"][1])
+        or float(twin["ci95"][0]) <= 0.5
+        or twin.get("units") != 128
+        or not isinstance(loso, Mapping)
+        or set(loso) != {str(seed) for seed in expected_seeds}
+        or not all(_finite_number(value) and float(value) > 0.5 for value in loso.values())
+    ):
+        raise ContractError("V3.2.2 source readout gate does not recompute as qualified")
+    if expected_reader_files is not None and dict(winner_files) != dict(expected_reader_files):
+        raise ContractError("V3.2.2 source readout gate is bound to another reader grid")
+    return {
+        "source_readout_gate": True,
+        "winner_reader_id": "t7_repaired",
+        "winner_checkpoint_sha256": dict(winner_files),
+        "recomputed_twin_both_correct": dict(twin),
+        "recomputed_leave_one_seed_out": dict(loso),
+    }
+
+
+def v322_qualification_identity(
+    report_path: str | Path,
+    config: Mapping[str, Any],
+    *,
+    reader_grid: Mapping[int, Mapping[str, Any]],
+    v32_grid: Mapping[int, Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Require the actual qualified V3.2.2 report bound to these exact grids."""
+
+    path = Path(report_path)
+    if not path.is_file():
+        raise ContractError("missing frozen V3.2.2 final report")
+    value = json.loads(path.read_text(encoding="utf-8"))
+    binding = _source_binding(config, "qualification_v3_2_2")
+    score = value.get("score") if isinstance(value, Mapping) else None
+    receipts = value.get("model_receipts") if isinstance(value, Mapping) else None
+    before = value.get("frozen_state_before") if isinstance(value, Mapping) else None
+    after = value.get("frozen_state_after") if isinstance(value, Mapping) else None
+    if (
+        binding.get("required_winner_reader") != "t7_repaired"
+        or binding.get("required_controller") != "cycle_aware"
+        or value.get("protocol_id") != binding["source_protocol_id"]
+        or value.get("scientific_config_sha256") != binding["source_scientific_config_sha256"]
+        or value.get("winner_reader_id") != "t7_repaired"
+        or not isinstance(score, Mapping)
+        or score.get("status") != binding["required_status"]
+        or score.get("qualified") is not binding["required_qualified"]
+        or not isinstance(receipts, Mapping)
+        or not isinstance(before, Mapping)
+        or before != after
+    ):
+        raise ContractError("V3.2.2 report is not the required frozen qualified result")
+    expected_seeds = {int(seed) for seed in config["training"]["seeds"]}
+    validated_score = validate_v322_qualified_score(score, expected_seeds=expected_seeds)
+    reader_template = str(
+        _source_binding(config, "reader_v3_2_1")["reader_checkpoint_relative_template"]
+    )
+    expected_reader_files = {
+        reader_template.format(seed=seed): str(reader_grid[seed]["file_sha256"])
+        for seed in expected_seeds
+    }
+    validated_source = validate_v322_source_binding(
+        value,
+        score=score,
+        expected_seeds=expected_seeds,
+        expected_reader_files=expected_reader_files,
+    )
+    if {int(seed) for seed in receipts} != expected_seeds:
+        raise ContractError("V3.2.2 model receipt seed grid differs")
+    for seed in sorted(expected_seeds):
+        receipt = receipts.get(str(seed))
+        reader = receipt.get("reader") if isinstance(receipt, Mapping) else None
+        controller = receipt.get("controller_v3_2") if isinstance(receipt, Mapping) else None
+        expected_reader = reader_grid[seed]
+        expected_controller = external_v32_grid_identity({seed: v32_grid[seed]})[str(seed)]
+        if not isinstance(reader, Mapping) or not isinstance(controller, Mapping):
+            raise ContractError("V3.2.2 model receipt is incomplete")
+        expected_reader_receipt = {
+            key: expected_reader[key]
+            for key in (
+                "file_sha256",
+                "state_sha256",
+                "external_v32_identity",
+                "source_model_config",
+                "residual_scale",
+                "parameter_count",
+            )
+        }
+        report_reader_receipt = {key: item for key, item in reader.items() if key != "path"}
+        if (
+            report_reader_receipt != expected_reader_receipt
+            or dict(controller) != expected_controller
+        ):
+            raise ContractError("V3.2.2 report is bound to another upstream model grid")
+        expected_frozen = {
+            f"reader:{seed}": expected_reader["state_sha256"],
+            f"predictor:{seed}": expected_controller["state_sha256"]["predictor"],
+            f"dual_value:{seed}": expected_controller["state_sha256"]["dual_value"],
+        }
+        if any(before.get(key) != digest for key, digest in expected_frozen.items()):
+            raise ContractError("V3.2.2 frozen hashes differ from its model receipts")
+    expected_frozen_keys = {
+        f"{module}:{seed}"
+        for seed in expected_seeds
+        for module in ("reader", "predictor", "dual_value")
+    }
+    if set(before) != expected_frozen_keys:
+        raise ContractError("V3.2.2 frozen-state grid is incomplete")
+    return {
+        "file_sha256": file_sha256(path),
+        "protocol_id": value["protocol_id"],
+        "scientific_config_sha256": value["scientific_config_sha256"],
+        "status": score["status"],
+        "qualified": True,
+        "required_controller": binding["required_controller"],
+        "validated_score": validated_score,
+        "validated_source_readout": validated_source,
+    }
 
 
 def checkpoint_grid_sha256(checkpoint_dir: str | Path, config: Mapping[str, Any]) -> dict[str, str]:
@@ -213,9 +641,11 @@ def cache_latents(
     checkpoint_path: str | Path,
     device: str,
     batch_size: int,
+    reader_checkpoint_dir: str | Path,
+    v32_checkpoint_dir: str | Path,
+    v322_final_report: str | Path,
     splits: Iterable[str] = ("train", "selection"),
     checkpoint_dir: str | Path | None = None,
-    v32_checkpoint_dir: str | Path | None = None,
     base: Path | None = None,
 ) -> dict[str, Any]:
     root = experiment_root() if base is None else Path(base)
@@ -225,8 +655,8 @@ def cache_latents(
     confirmation = requested == ("confirmation",)
     if "confirmation" in requested and not confirmation:
         raise ContractError("cache confirmation separately after model freeze")
-    if confirmation and (checkpoint_dir is None or v32_checkpoint_dir is None):
-        raise ContractError("confirmation cache requires frozen V3.3 and V3.2 grids")
+    if confirmation and checkpoint_dir is None:
+        raise ContractError("confirmation cache requires the frozen V3.3 grid")
     verify_data(
         base=root,
         splits=("train", "selection", "confirmation") if confirmation else requested,
@@ -253,18 +683,38 @@ def cache_latents(
     }
     feature_contract["cache_dtype"] = "float16"
     model_grid = checkpoint_grid_sha256(checkpoint_dir, config) if confirmation else None
-    full_v32_grid = external_v32_grid(v32_checkpoint_dir, config) if confirmation else None
-    v32_grid = external_v32_grid_identity(full_v32_grid) if full_v32_grid is not None else None
+    full_v32_grid = external_v32_grid(v32_checkpoint_dir, config)
+    full_reader_grid = external_v321_grid(
+        reader_checkpoint_dir,
+        config,
+        v32_grid=full_v32_grid,
+    )
+    v32_grid = external_v32_grid_identity(full_v32_grid)
+    reader_grid = external_v321_grid_identity(full_reader_grid)
+    v322_identity = v322_qualification_identity(
+        v322_final_report,
+        config,
+        reader_grid=full_reader_grid,
+        v32_grid=full_v32_grid,
+    )
+    source_bindings = {
+        "reader_v3_2_1_grid": reader_grid,
+        "controller_v3_2_grid": v32_grid,
+        "qualification_v3_2_2": v322_identity,
+    }
+    prior_feature = encoder_feature_identity({"feature_contract": feature_contract})
+    if any(
+        identity["encoder_feature_identity"] != prior_feature for identity in full_v32_grid.values()
+    ):
+        raise ContractError("V3.3 latent encoder differs from the frozen V3.2 grid")
     if confirmation:
         prior = require_latent_receipt(("train", "selection"), base=root)
-        if prior["factory"] != factory_spec or prior["feature_contract"] != feature_contract:
-            raise ContractError("confirmation encoder differs from train/selection")
-        prior_feature = encoder_feature_identity(encoder_identity_from_receipt(prior))
-        if any(
-            identity["encoder_feature_identity"] != prior_feature
-            for identity in full_v32_grid.values()
+        if (
+            prior["factory"] != factory_spec
+            or prior["feature_contract"] != feature_contract
+            or prior.get("source_bindings") != source_bindings
         ):
-            raise ContractError("V3.3 latent encoder differs from the frozen V3.2 grid")
+            raise ContractError("confirmation encoder differs from train/selection")
     encoder = load_encoder_factory(factory_spec)(
         config=config["encoder"],
         source_root=Path(source_root),
@@ -294,8 +744,8 @@ def cache_latents(
         "factory": factory_spec,
         "feature_contract": feature_contract,
         "checkpoint_grid_sha256": model_grid,
-        "external_v32_grid_sha256": v32_grid,
-        "scientific_config_sha256": scientific_config_sha256(config) if confirmation else None,
+        "source_bindings": source_bindings,
+        "scientific_config_sha256": scientific_config_sha256(config),
         "device_record": device,
     }
     destination = paths["audits"] / f"latent_cache_{'_'.join(requested)}.json"
@@ -328,6 +778,14 @@ def require_latent_receipt(splits: Iterable[str], *, base: Path | None = None) -
         receipt.get("protocol_id") != config["protocol_id"]
         or receipt.get("splits") != list(requested)
         or receipt.get("frame_set_sha256") != expected_digest
+        or receipt.get("scientific_config_sha256") != scientific_config_sha256(config)
+        or not isinstance(receipt.get("source_bindings"), Mapping)
+        or set(receipt["source_bindings"])
+        != {
+            "reader_v3_2_1_grid",
+            "controller_v3_2_grid",
+            "qualification_v3_2_2",
+        }
     ):
         raise ContractError("latent receipt identity differs")
     for identity, _path in frames:
@@ -339,7 +797,7 @@ def require_latent_receipt(splits: Iterable[str], *, base: Path | None = None) -
         if (
             receipt.get("factory") != prior.get("factory")
             or receipt.get("feature_contract") != prior.get("feature_contract")
-            or receipt.get("scientific_config_sha256") != scientific_config_sha256(config)
+            or receipt.get("source_bindings") != prior.get("source_bindings")
         ):
             raise ContractError("confirmation encoder/config differs")
     return receipt

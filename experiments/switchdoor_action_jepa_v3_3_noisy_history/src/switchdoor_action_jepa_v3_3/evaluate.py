@@ -32,16 +32,20 @@ from .encoder import (
     encoder_identity_from_receipt,
     external_v32_grid,
     external_v32_grid_identity,
+    external_v321_grid,
+    external_v321_grid_identity,
     load_latent,
     require_latent_receipt,
     scientific_config_sha256,
     state_dict_sha256,
+    v322_qualification_identity,
 )
 from .env import (
     ACTIONS,
     Action,
     State,
     SwitchDoorLevel,
+    TargetColor,
     frame_id,
     goal_position,
     initial_state,
@@ -52,16 +56,17 @@ from .env import (
 )
 from .models import (
     ActionPredictor,
-    BeliefHead,
+    CycleAwareController,
     DualTargetValue,
     HistoryBeliefHead,
+    T7BeliefReader,
     architecture_identity,
     candidate_successors,
     dual_target_action_values,
     weighted_action_scores,
 )
 
-V33_CHECKPOINT_SCHEMA = "switchdoor-action-jepa-v3-3-v1"
+V33_CHECKPOINT_SCHEMA = "switchdoor-action-jepa-v3-3-v2"
 STATUS_TO_INDEX = {"CONTINUE": 0, "WIN": 1}
 TARGET_TO_INDEX = {"green": 0, "blue": 1}
 INDEX_TO_TARGET = ("green", "blue")
@@ -85,6 +90,20 @@ def _model_hash(modules: Sequence[torch.nn.Module]) -> str:
     return digest.hexdigest()
 
 
+def _score_cache_receipt(
+    cache: Mapping[tuple[str, str, tuple[float, float]], Sequence[float]],
+) -> dict[str, Any]:
+    digest = hashlib.sha256()
+    for (mode, frame, belief), scores in sorted(cache.items()):
+        digest.update(mode.encode())
+        digest.update(b"\0")
+        digest.update(frame.encode())
+        digest.update(b"\0")
+        digest.update(np.asarray(belief, dtype="<f4").tobytes())
+        digest.update(np.asarray(scores, dtype="<f4").tobytes())
+    return {"entries": len(cache), "sha256": digest.hexdigest()}
+
+
 def _opposite_color(color: str) -> str:
     if color not in TARGET_TO_INDEX:
         raise ContractError(f"unknown target color: {color}")
@@ -103,7 +122,9 @@ def _load_checkpoint(
     config: Mapping[str, Any],
     device: torch.device,
     encoder_identity: Mapping[str, Any],
-    external: Mapping[str, Any],
+    external_v32: Mapping[str, Any],
+    external_v321: Mapping[str, Any],
+    external_v322: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Load one V3.3 checkpoint and fail closed on every scientific binding."""
 
@@ -117,7 +138,7 @@ def _load_checkpoint(
     if not isinstance(value, Mapping):
         raise ContractError("V3.3 checkpoint must contain a mapping")
     expected = {
-        "checkpoint_schema": V33_CHECKPOINT_SCHEMA,
+        "checkpoint_schema": config["training"]["history_checkpoint_schema"],
         "protocol_id": config["protocol_id"],
         "seed": seed,
         "scientific_config_sha256": scientific_config_sha256(config),
@@ -131,37 +152,33 @@ def _load_checkpoint(
             raise ContractError(f"V3.3 checkpoint {field} differs: {path}")
 
     source = _as_mapping(value.get("external_v32_identity"), name="external_v32_identity")
-    source_states = _as_mapping(source.get("state_sha256"), name="external state hashes")
-    expected_source = {
-        "file_sha256": external["file_sha256"],
-        "checkpoint_schema": config["training"]["external_v3_2"]["required_checkpoint_schema"],
-        "protocol_id": config["training"]["external_v3_2"]["source_protocol_id"],
-        "scientific_config_sha256": config["training"]["external_v3_2"][
-            "source_scientific_config_sha256"
-        ],
-        "seed": seed,
-        "model_config": external["model_config"],
-        "encoder_feature_identity": external["encoder_feature_identity"],
-        "residual_scale": float(external["residual_scale"]),
-    }
-    for field, wanted in expected_source.items():
-        actual = source.get(field)
-        if field == "residual_scale":
-            if not math.isclose(float(actual), wanted, rel_tol=0.0, abs_tol=1e-12):
-                raise ContractError("V3.3 residual scale differs from frozen V3.2")
-        elif actual != wanted:
-            raise ContractError(f"V3.3 external V3.2 {field} differs")
-    expected_source_hashes = {
-        "predictor": external["predictor_sha256"],
-        "v32_belief_head": external["belief_head_sha256"],
-        "dual_value": external["dual_value_sha256"],
-    }
-    if dict(source_states) != expected_source_hashes:
-        raise ContractError("V3.3 external V3.2 state grid differs")
+    source_reader = _as_mapping(
+        value.get("external_v321_reader_identity"),
+        name="external_v321_reader_identity",
+    )
+    expected_source = external_v32_grid_identity({seed: external_v32})[str(seed)]
+    if dict(source) != expected_source:
+        raise ContractError("V3.3 checkpoint is bound to another V3.2 controller")
+    reader_identity_keys = (
+        "file_sha256",
+        "state_sha256",
+        "external_v32_identity",
+        "source_model_config",
+        "residual_scale",
+        "parameter_count",
+    )
+    checkpoint_reader_identity = {key: item for key, item in source_reader.items() if key != "path"}
+    expected_reader_identity = {key: external_v321[key] for key in reader_identity_keys}
+    if checkpoint_reader_identity != expected_reader_identity:
+        raise ContractError("V3.3 checkpoint is bound to another V3.2.1 T7 reader")
+    if value.get("external_v322_qualification_identity") != dict(external_v322):
+        raise ContractError("V3.3 checkpoint lacks the qualified V3.2.2 source identity")
+    if value.get("controller_identity", {}).get("controller_id") != "cycle_aware":
+        raise ContractError("V3.3 checkpoint controller identity differs")
 
     raw_states = {
         "predictor": value.get("predictor"),
-        "v32_belief_head": value.get("v32_belief_head"),
+        "t7_reader": value.get("t7_reader"),
         "dual_value": value.get("dual_value"),
         "history_belief_head": value.get("history_belief_head"),
     }
@@ -169,20 +186,25 @@ def _load_checkpoint(
         raise ContractError("V3.3 checkpoint lacks a required module state")
     actual_frozen_hashes = {
         name: state_dict_sha256(raw_states[name])
-        for name in ("predictor", "v32_belief_head", "dual_value")
+        for name in ("predictor", "t7_reader", "dual_value")
     }
-    if actual_frozen_hashes != expected_source_hashes:
-        raise ContractError("a frozen V3.2 state changed inside the V3.3 checkpoint")
+    expected_frozen_hashes = {
+        "predictor": expected_source["state_sha256"]["predictor"],
+        "t7_reader": external_v321["state_sha256"],
+        "dual_value": expected_source["state_sha256"]["dual_value"],
+    }
+    if actual_frozen_hashes != expected_frozen_hashes:
+        raise ContractError("a frozen upstream state changed inside the V3.3 checkpoint")
 
-    source_model_config = _as_mapping(source["model_config"], name="V3.2 model config")
+    source_model_config = _as_mapping(external_v32["model_config"], name="V3.2 model config")
     predictor = ActionPredictor(source_model_config).to(device)
-    v32_belief_head = BeliefHead(source_model_config).to(device)
+    t7_reader = T7BeliefReader(source_model_config).to(device)
     dual_value = DualTargetValue(source_model_config).to(device)
     history_belief_head = HistoryBeliefHead(
         config["history_model"],
-        successor_feature_dim=int(source_model_config["hidden_dim"]),
+        successor_feature_dim=2,
     ).to(device)
-    modules = (predictor, v32_belief_head, dual_value, history_belief_head)
+    modules = (predictor, t7_reader, dual_value, history_belief_head)
     for name, module in zip(raw_states, modules, strict=True):
         module.load_state_dict(raw_states[name], strict=True)
         module.eval().requires_grad_(False)
@@ -191,7 +213,7 @@ def _load_checkpoint(
     identity = architecture_identity(
         config["history_model"],
         history_belief_head=history_belief_head,
-        v32_belief_head=v32_belief_head,
+        t7_reader=t7_reader,
         dual_value=dual_value,
         predictor=predictor,
     )
@@ -199,18 +221,19 @@ def _load_checkpoint(
         raise ContractError("V3.3 checkpoint architecture identity differs")
     scale = float(value.get("residual_scale", float("nan")))
     if not math.isfinite(scale) or not math.isclose(
-        scale, float(external["residual_scale"]), rel_tol=0.0, abs_tol=1e-12
+        scale, float(external_v32["residual_scale"]), rel_tol=0.0, abs_tol=1e-12
     ):
         raise ContractError("V3.3 checkpoint residual scale differs")
     return {
         "seed": seed,
         "predictor": predictor,
-        "v32_belief_head": v32_belief_head,
+        "t7_reader": t7_reader,
         "dual_value": dual_value,
         "history_belief_head": history_belief_head,
         "residual_scale": scale,
         "modules": modules,
         "external_v32_identity": dict(source),
+        "external_v321_reader_identity": dict(source_reader),
     }
 
 
@@ -261,7 +284,7 @@ def _record_events(
     return list(frames), list(actions), list(statuses), evidence_start
 
 
-def _precompute_frame_features(
+def _precompute_reader_logits(
     records: Sequence[Mapping[str, Any]],
     *,
     model: Mapping[str, Any],
@@ -282,17 +305,17 @@ def _precompute_frame_features(
         identities.add(win_frame)
     ordered = sorted(identities)
     cache: dict[str, torch.Tensor] = {}
-    head = model["v32_belief_head"]
+    reader = model["t7_reader"]
     with torch.inference_mode():
         for start in range(0, len(ordered), batch_size):
             keys = ordered[start : start + batch_size]
             latents = torch.stack([_latent(key, base=base, device=device) for key in keys])
-            features = head.encode_frame(latents).detach().cpu().float()
-            if features.ndim != 2 or features.shape[0] != len(keys):
-                raise ContractError("frozen V3.2 frame features are malformed")
-            if not bool(torch.isfinite(features).all()):
-                raise ContractError("frozen V3.2 frame features are non-finite")
-            cache.update(dict(zip(keys, features, strict=True)))
+            logits = reader(latents).detach().cpu().float()
+            if tuple(logits.shape) != (len(keys), 2):
+                raise ContractError("frozen T7 reader logits must have shape [B,2]")
+            if not bool(torch.isfinite(logits).all()):
+                raise ContractError("frozen T7 reader logits are non-finite")
+            cache.update(dict(zip(keys, logits, strict=True)))
     if not cache:
         raise ContractError("confirmation history has no real successor frames")
     return cache
@@ -304,27 +327,51 @@ def _history_source(
     *,
     records: Mapping[tuple[str, str, str, int], Mapping[str, Any]],
     donors: Mapping[tuple[str, str, str], Mapping[str, Any]],
-) -> tuple[Mapping[str, Any] | None, str | None, str | None, bool]:
+) -> tuple[Mapping[str, Any] | None, str | None, str | None, str | None]:
     root = str(row["root_id"])
     target = str(row["target_color"])
     probe = str(row["probe_order"])
     delay = int(row["delay"])
-    if condition in ("correct", "evidence_masked"):
-        return row, root, target, condition == "evidence_masked"
+    if condition in ("correct", "evidence_masked", "win_gated"):
+        mask_mode = condition if condition != "correct" else None
+        return row, root, target, mask_mode
     if condition == "opposite":
         key = (root, _opposite_color(target), probe, delay)
         if key not in records:
             raise ContractError("opposite-target L1 history is missing")
-        return records[key], root, _opposite_color(target), False
+        return records[key], root, _opposite_color(target), None
     if condition == "same_color_donor":
         key = (root, target, probe)
         if key not in donors:
             raise ContractError("same-color donor L1 history is missing")
         donor = donors[key]
-        return donor, str(donor["root_id"]), target, False
+        return donor, str(donor["root_id"]), target, None
     if condition == "reset":
-        return None, None, None, False
+        return None, None, None, None
     raise ContractError(f"condition does not use HistoryBeliefHead: {condition}")
+
+
+def _intervention_mask(
+    statuses: Sequence[int],
+    *,
+    mask_mode: str | None,
+    evidence_start: int,
+    l1_length: int,
+) -> list[bool]:
+    result = [False] * len(statuses)
+    if mask_mode is None:
+        return result
+    if mask_mode == "evidence_masked":
+        if not 0 <= evidence_start < l1_length <= len(statuses):
+            raise ContractError("evidence_masked suffix bounds are invalid")
+        result[evidence_start:l1_length] = [True] * (l1_length - evidence_start)
+    elif mask_mode == "win_gated":
+        result = [status != STATUS_TO_INDEX["WIN"] for status in statuses]
+        if sum(not masked for masked in result) != 1:
+            raise ContractError("win_gated history must retain exactly one factual WIN logit")
+    else:
+        raise ContractError(f"unknown visual-logit intervention: {mask_mode}")
+    return result
 
 
 def _history_probabilities(
@@ -351,7 +398,7 @@ def _history_probabilities(
             raise ContractError("history target index/color disagree")
         for condition in conditions:
             key = (root, target, probe, delay, condition)
-            source, source_root, source_target, masked = _history_source(
+            source, source_root, source_target, mask_mode = _history_source(
                 condition, row, records=records, donors=donors
             )
             frames, actions, statuses, evidence_start = _record_events(source, row)
@@ -371,12 +418,17 @@ def _history_probabilities(
                 continue
             if len(frames) > max_history_events:
                 raise ContractError("registered history exceeds max_history_events")
-            evidence_mask = [False] * len(frames)
-            if masked:
-                l1_length = len(_as_mapping(source["l1"], name="L1 record")["events"])
-                evidence_mask[evidence_start:l1_length] = [True] * (l1_length - evidence_start)
-                if not any(evidence_mask):
-                    raise ContractError("evidence_masked intervention masked no events")
+            l1_length = (
+                len(_as_mapping(source["l1"], name="L1 record")["events"])
+                if source is not None
+                else 0
+            )
+            evidence_mask = _intervention_mask(
+                statuses,
+                mask_mode=mask_mode,
+                evidence_start=evidence_start,
+                l1_length=l1_length,
+            )
             requests.append(
                 {
                     "key": key,
@@ -402,17 +454,14 @@ def _history_probabilities(
                 device=device,
             )
             maximum = int(lengths.max())
-            feature_dim = next(iter(feature_cache.values())).numel()
-            features = torch.zeros(
-                len(batch), maximum, feature_dim, dtype=torch.float32, device=device
-            )
+            reader_logits = torch.zeros(len(batch), maximum, 2, dtype=torch.float32, device=device)
             actions = torch.zeros(len(batch), maximum, dtype=torch.long, device=device)
             statuses = torch.zeros(len(batch), maximum, dtype=torch.long, device=device)
             evidence_mask = torch.zeros(len(batch), maximum, dtype=torch.bool, device=device)
             for index, request in enumerate(batch):
                 length = int(lengths[index])
                 try:
-                    features[index, :length] = torch.stack(
+                    reader_logits[index, :length] = torch.stack(
                         [feature_cache[identity] for identity in request["frames"]]
                     ).to(device)
                 except KeyError as error:
@@ -425,7 +474,7 @@ def _history_probabilities(
                     request["evidence_mask"], dtype=torch.bool, device=device
                 )
             logits = history_head(
-                features,
+                reader_logits,
                 actions,
                 statuses,
                 lengths,
@@ -476,7 +525,7 @@ def _win_only_probabilities(
     device: torch.device,
     batch_size: int,
 ) -> dict[tuple[str, str, str], np.ndarray]:
-    """Apply the frozen V3.2 head to each factual L1 WIN successor once."""
+    """Apply the frozen qualified T7 reader to each factual L1 WIN successor."""
 
     unique: dict[tuple[str, str, str], str] = {}
     for row in rows:
@@ -493,11 +542,58 @@ def _win_only_probabilities(
         for start in range(0, len(ordered), batch_size):
             keys = ordered[start : start + batch_size]
             latent = torch.stack([_latent(unique[key], base=base, device=device) for key in keys])
-            probabilities = model["v32_belief_head"](latent).softmax(dim=-1).cpu().numpy()
+            probabilities = model["t7_reader"](latent).softmax(dim=-1).cpu().numpy()
             if probabilities.shape != (len(keys), 2) or not np.isfinite(probabilities).all():
-                raise ContractError("frozen V3.2 BeliefHead returned invalid probabilities")
+                raise ContractError("frozen T7 reader returned invalid probabilities")
             for key, probability in zip(keys, probabilities, strict=True):
                 result[key] = probability.astype(np.float64)
+    return result
+
+
+def _fresh_reader_rows(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    model: Mapping[str, Any],
+    reader_logit_cache: Mapping[str, torch.Tensor],
+) -> list[dict[str, Any]]:
+    """Score every fresh factual WIN frame without selecting or training the reader."""
+
+    unique: dict[tuple[str, str, str], str] = {}
+    for row in rows:
+        key = (str(row["root_id"]), str(row["target_color"]), str(row["probe_order"]))
+        win_frame = _as_mapping(row.get("l1"), name="L1 record").get("win_successor_frame_id")
+        if not isinstance(win_frame, str):
+            raise ContractError("fresh T7 control lacks a factual WIN successor")
+        if key in unique and unique[key] != win_frame:
+            raise ContractError("one fresh reader cell maps to different WIN frames")
+        unique[key] = win_frame
+    result: list[dict[str, Any]] = []
+    for (root, target, probe), identity in sorted(unique.items()):
+        try:
+            logits = reader_logit_cache[identity].detach().cpu().float()
+        except KeyError as error:
+            raise ContractError("fresh WIN frame is absent from the T7 cache") from error
+        if tuple(logits.shape) != (2,) or not bool(torch.isfinite(logits).all()):
+            raise ContractError("fresh WIN T7 logits are invalid")
+        probability = logits.softmax(dim=-1)
+        target_index = TARGET_TO_INDEX[target]
+        result.append(
+            {
+                "seed": int(model["seed"]),
+                "root_id": root,
+                "target_color": target,
+                "target_index": target_index,
+                "probe_order": probe,
+                "frame_id": identity,
+                "logit_green": float(logits[0]),
+                "logit_blue": float(logits[1]),
+                "p_green": float(probability[0]),
+                "p_blue": float(probability[1]),
+                "prediction": int(logits.argmax()),
+                "correct": bool(int(logits.argmax()) == target_index),
+                "cross_entropy": float(-torch.log(probability[target_index].clamp_min(1e-12))),
+            }
+        )
     return result
 
 
@@ -517,6 +613,7 @@ def _formal_belief(
         "same_color_donor",
         "reset",
         "evidence_masked",
+        "win_gated",
     ):
         key = (root, target, probe, delay, condition)
         if key not in history_probabilities:
@@ -535,6 +632,9 @@ def _formal_belief(
         return win_probabilities[(root, target, probe)], root, target
     if condition == "oracle":
         return np.eye(2, dtype=np.float64)[TARGET_TO_INDEX[target]], None, target
+    if condition == "oracle_opposite":
+        opposite = _opposite_color(target)
+        return np.eye(2, dtype=np.float64)[TARGET_TO_INDEX[opposite]], None, opposite
     raise ContractError(f"unknown confirmation condition: {condition}")
 
 
@@ -624,6 +724,7 @@ def run_episode(
     query_frame_id: str,
     base: Path,
     device: torch.device,
+    score_cache: dict[tuple[str, str, tuple[float, float]], tuple[float, ...]] | None = None,
 ) -> dict[str, Any]:
     """Run the frozen controller from the common L2 initial query."""
 
@@ -640,6 +741,7 @@ def run_episode(
     first_target: str | None = None
     wrong_visits = invalid = 0
     opened = False
+    controller = CycleAwareController()
     actions: list[str] = []
     agreements: list[int] = []
     successor_mse: list[float] = []
@@ -659,15 +761,24 @@ def run_episode(
         )
         if tuple(scores.shape) != (5,) or not bool(torch.isfinite(scores).all()):
             raise ContractError("controller must emit five finite action scores")
+        if score_cache is not None:
+            belief_key = tuple(float(value) for value in np.asarray(belief, dtype=np.float32))
+            score_key = (successor_mode, current_identity, belief_key)
+            score_values = tuple(float(value) for value in scores.detach().cpu().float())
+            previous = score_cache.setdefault(score_key, score_values)
+            if not np.allclose(previous, score_values, rtol=0.0, atol=1e-7):
+                raise ContractError("frozen action scores changed for one decision input")
         agreement = diagnostic["predicted_real_top1_agreement"]
         mse = diagnostic["predicted_successor_mse"]
         if agreement is not None:
             agreements.append(int(agreement))
         if mse is not None:
             successor_mse.append(float(mse))
-        action = Action(int(scores.argmax()))
+        action_index = controller.select(current_identity, scores)
+        action = Action(action_index)
         before = game.state
         observation = game.act(action)
+        controller.record_executed(current_identity, action_index)
         after = game.state
         actions.append(action.name)
         invalid += int(physical_state_key(after) == physical_state_key(before))
@@ -722,12 +833,382 @@ def run_episode(
     }
 
 
+def _softmax_pair(logits: Sequence[float]) -> np.ndarray:
+    value = np.asarray(logits, dtype=np.float64)
+    if value.shape != (2,) or not np.isfinite(value).all():
+        raise ContractError("two-logit evidence must be finite")
+    shifted = value - float(value.max())
+    exponent = np.exp(shifted)
+    return exponent / float(exponent.sum())
+
+
+def _validate_classification_row(row: Mapping[str, Any]) -> None:
+    target = str(row.get("target_color"))
+    target_index = TARGET_TO_INDEX.get(target, -1)
+    logits = (
+        float(row.get("logit_green", float("nan"))),
+        float(row.get("logit_blue", float("nan"))),
+    )
+    probability = _softmax_pair(logits)
+    prediction = int(np.argmax(logits))
+    frame = row.get("frame_id")
+    if (
+        target_index not in (0, 1)
+        or int(row.get("target_index", -1)) != target_index
+        or not isinstance(frame, str)
+        or len(frame) != 64
+        or any(character not in "0123456789abcdef" for character in frame)
+        or int(row.get("prediction", -1)) != prediction
+        or row.get("correct") is not (prediction == target_index)
+        or not math.isclose(
+            float(row.get("p_green", float("nan"))),
+            float(probability[0]),
+            rel_tol=1e-5,
+            abs_tol=1e-6,
+        )
+        or not math.isclose(
+            float(row.get("p_blue", float("nan"))),
+            float(probability[1]),
+            rel_tol=1e-5,
+            abs_tol=1e-6,
+        )
+        or not math.isclose(
+            float(row.get("cross_entropy", float("nan"))),
+            -math.log(max(float(probability[target_index]), 1e-12)),
+            rel_tol=1e-5,
+            abs_tol=1e-6,
+        )
+    ):
+        raise ContractError("fresh T7 WIN classification row is internally inconsistent")
+
+
+def _validate_belief_row(row: Mapping[str, Any]) -> None:
+    target = str(row.get("target_color"))
+    target_index = TARGET_TO_INDEX.get(target, -1)
+    probability = np.asarray(
+        [
+            float(row.get("p_green", float("nan"))),
+            float(row.get("p_blue", float("nan"))),
+        ],
+        dtype=np.float64,
+    )
+    predicted = int(np.argmax(probability)) if np.isfinite(probability).all() else -1
+    if (
+        target_index not in (0, 1)
+        or int(row.get("target_index", -1)) != target_index
+        or not np.isfinite(probability).all()
+        or (probability < 0).any()
+        or not math.isclose(float(probability.sum()), 1.0, rel_tol=1e-6, abs_tol=1e-6)
+        or row.get("predicted_color") != INDEX_TO_TARGET[predicted]
+        or row.get("correct") is not (predicted == target_index)
+        or not math.isclose(
+            float(row.get("correct_class_probability", float("nan"))),
+            float(probability[target_index]),
+            rel_tol=0.0,
+            abs_tol=1e-8,
+        )
+        or not math.isclose(
+            float(row.get("cross_entropy", float("nan"))),
+            -math.log(max(float(probability[target_index]), 1e-12)),
+            rel_tol=1e-6,
+            abs_tol=1e-8,
+        )
+    ):
+        raise ContractError("history belief row is internally inconsistent")
+
+
+def _donor_root(root: str, roots: Sequence[str]) -> str:
+    ordered = sorted(roots)
+    try:
+        index = ordered.index(root)
+    except ValueError as error:
+        raise ContractError("donor query root is unregistered") from error
+    if len(ordered) % 2:
+        raise ContractError("donor mapping needs an even root count")
+    return ordered[index + 1] if index % 2 == 0 else ordered[index - 1]
+
+
+def _expected_formal_belief_and_source(
+    row: Mapping[str, Any],
+    *,
+    history_probabilities: Mapping[tuple[str, str, str, int, str], np.ndarray],
+    win_probabilities: Mapping[tuple[str, str, str], np.ndarray],
+    roots: Sequence[str],
+) -> tuple[np.ndarray, str | None, str | None]:
+    root = str(row["root_id"])
+    target = str(row["target_color"])
+    probe = str(row["probe_order"])
+    delay = int(row["delay"])
+    condition = str(row["condition"])
+    if condition in (
+        "correct",
+        "opposite",
+        "same_color_donor",
+        "reset",
+        "evidence_masked",
+        "win_gated",
+    ):
+        key = (root, target, probe, delay, condition)
+        if key not in history_probabilities:
+            raise ContractError("formal episode lacks its frozen history probability")
+        if condition == "opposite":
+            return history_probabilities[key], root, _opposite_color(target)
+        if condition == "same_color_donor":
+            return history_probabilities[key], _donor_root(root, roots), target
+        if condition == "reset":
+            return history_probabilities[key], None, None
+        return history_probabilities[key], root, target
+    if condition == "uniform":
+        return np.asarray([0.5, 0.5], dtype=np.float64), None, None
+    if condition == "win_only":
+        return win_probabilities[(root, target, probe)], root, target
+    if condition == "oracle":
+        return np.eye(2, dtype=np.float64)[TARGET_TO_INDEX[target]], None, target
+    if condition == "oracle_opposite":
+        opposite = _opposite_color(target)
+        return np.eye(2, dtype=np.float64)[TARGET_TO_INDEX[opposite]], None, opposite
+    raise ContractError("formal episode condition is unregistered")
+
+
+def _replay_episode(
+    row: Mapping[str, Any],
+    *,
+    layout: Any,
+    resolution: int,
+    action_factor: float,
+    score_cache: Mapping[tuple[str, str, tuple[float, float]], Sequence[float]],
+) -> dict[str, Any]:
+    target = str(row["target_color"])
+    target_enum = TargetColor(target)
+    state = initial_state(layout)
+    initial_frame = frame_id(layout, state, resolution=resolution)[0]
+    if row.get("query_frame_id") != initial_frame:
+        raise ContractError("episode action trace starts from another query RGB")
+    oracle_steps = len(shortest_plan(layout, target, state))
+    action_cap = max(oracle_steps, math.ceil(oracle_steps * action_factor))
+    raw_actions = row.get("actions")
+    if not isinstance(raw_actions, list):
+        raise ContractError("episode action trace must be a list")
+    controller = CycleAwareController()
+    belief_key = tuple(float(value) for value in np.asarray(row["belief"], dtype=np.float32))
+    actions: list[str] = []
+    first_target: str | None = None
+    wrong_visits = invalid = 0
+    opened = False
+    for raw_action in raw_actions:
+        if state.terminated:
+            raise ContractError("episode action trace continues after WIN")
+        if not isinstance(raw_action, str) or raw_action not in Action.__members__:
+            raise ContractError("episode action trace contains an unregistered action")
+        current_identity = frame_id(layout, state, resolution=resolution)[0]
+        key = (str(row["successor_mode"]), current_identity, belief_key)
+        if key not in score_cache:
+            raise ContractError("episode decision lacks its frozen five-score receipt")
+        scores = tuple(float(value) for value in score_cache[key])
+        if len(scores) != len(ACTIONS) or not np.isfinite(scores).all():
+            raise ContractError("episode frozen action scores are invalid")
+        expected_action = controller.select(current_identity, scores)
+        action = Action[raw_action]
+        if int(action) != expected_action:
+            raise ContractError("episode action differs from exact CycleAwareController replay")
+        before = state
+        state = step(layout, state, action, target_enum)
+        controller.record_executed(current_identity, int(action))
+        actions.append(action.name)
+        invalid += int(physical_state_key(state) == physical_state_key(before))
+        opened |= state.door_open
+        entered: str | None = None
+        for color in ("green", "blue"):
+            if state.agent == goal_position(layout, color) and before.agent != state.agent:
+                entered = color
+                break
+        if entered is not None:
+            first_target = entered if first_target is None else first_target
+            wrong_visits += int(entered != target)
+    success = bool(state.terminated)
+    actual_steps = len(actions)
+    if not success and actual_steps != action_cap:
+        raise ContractError("failed episode did not consume its registered action cap")
+    if success and not 0 < actual_steps <= action_cap:
+        raise ContractError("successful episode action count is invalid")
+    phase = (
+        "success"
+        if success
+        else "before_open"
+        if not opened
+        else "wrong_goal"
+        if wrong_visits
+        else "after_open_navigation"
+    )
+    return {
+        "success": success,
+        "efficiency": float((oracle_steps / actual_steps) ** 2) if success else 0.0,
+        "actual_steps": actual_steps,
+        "action_cap": action_cap,
+        "oracle_steps": oracle_steps,
+        "first_target": first_target,
+        "first_target_correct": first_target == target,
+        "wrong_goal_visits": wrong_visits,
+        "invalid_actions": invalid,
+        "failure_phase": phase,
+        "actions": actions,
+    }
+
+
+def _same_replay_value(observed: Any, expected: Any) -> bool:
+    if isinstance(expected, float):
+        return isinstance(observed, (float, int, np.floating, np.integer)) and math.isclose(
+            float(observed), expected, rel_tol=1e-6, abs_tol=1e-8
+        )
+    return observed == expected
+
+
+def _validate_seed_provenance(
+    *,
+    seed: int,
+    episode_rows: Sequence[Mapping[str, Any]],
+    belief_rows: Sequence[Mapping[str, Any]],
+    classification_rows: Sequence[Mapping[str, Any]],
+    formal_records: Sequence[Mapping[str, Any]],
+    base_roots: Mapping[str, Mapping[str, Any]],
+    reader_logit_cache: Mapping[str, torch.Tensor],
+    history_probabilities: Mapping[tuple[str, str, str, int, str], np.ndarray],
+    win_probabilities: Mapping[tuple[str, str, str], np.ndarray],
+    score_cache: Mapping[tuple[str, str, tuple[float, float]], Sequence[float]],
+    resolution: int,
+    action_factor: float,
+) -> dict[str, Any]:
+    """Bind every reported value to the frozen in-process model outputs and exact replay."""
+
+    roots = sorted(base_roots)
+    formal_lookup = {
+        (str(row["root_id"]), str(row["target_color"]), str(row["probe_order"])): row
+        for row in formal_records
+    }
+    if len(formal_lookup) != len(formal_records):
+        raise ContractError("formal history provenance grid contains duplicates")
+    for row in classification_rows:
+        if int(row.get("seed", -1)) != seed:
+            raise ContractError("fresh classification provenance crossed model seeds")
+        _validate_classification_row(row)
+        key = (str(row["root_id"]), str(row["target_color"]), str(row["probe_order"]))
+        record = formal_lookup.get(key)
+        if record is None:
+            raise ContractError("fresh classification lacks its factual history record")
+        win_frame = _as_mapping(record.get("l1"), name="L1 record").get("win_successor_frame_id")
+        if row.get("frame_id") != win_frame or win_frame not in reader_logit_cache:
+            raise ContractError("fresh classification is bound to another WIN frame")
+        frozen_logits = reader_logit_cache[str(win_frame)].detach().cpu().float().numpy()
+        reported_logits = np.asarray([row["logit_green"], row["logit_blue"]], dtype=np.float32)
+        if not np.array_equal(reported_logits, frozen_logits):
+            raise ContractError("fresh classification differs from its frozen T7 logits")
+        expected_win = _softmax_pair(frozen_logits)
+        if not np.allclose(win_probabilities[key], expected_win, rtol=1e-5, atol=1e-6):
+            raise ContractError("win_only belief differs from the frozen T7 softmax")
+
+    for row in belief_rows:
+        if int(row.get("seed", -1)) != seed:
+            raise ContractError("history belief provenance crossed model seeds")
+        _validate_belief_row(row)
+        key = (
+            str(row["root_id"]),
+            str(row["target_color"]),
+            str(row["probe_order"]),
+            int(row["delay"]),
+            str(row["condition"]),
+        )
+        expected = history_probabilities.get(key)
+        observed = np.asarray([row["p_green"], row["p_blue"]], dtype=np.float64)
+        if expected is None or not np.allclose(observed, expected, rtol=0.0, atol=1e-7):
+            raise ContractError("history belief row differs from its frozen model output")
+
+    layouts = {
+        root: layout_from_dict(
+            dict(
+                _as_mapping(
+                    _as_mapping(base_roots[root], name="base root")["levels"][1],
+                    name="base root L2",
+                )["layout"]
+            )
+        )
+        for root in roots
+    }
+    replay_fields = (
+        "success",
+        "efficiency",
+        "actual_steps",
+        "action_cap",
+        "oracle_steps",
+        "first_target",
+        "first_target_correct",
+        "wrong_goal_visits",
+        "invalid_actions",
+        "failure_phase",
+        "actions",
+    )
+    for row in episode_rows:
+        if int(row.get("seed", -1)) != seed:
+            raise ContractError("episode provenance crossed model seeds")
+        expected_belief, source_root, source_target = _expected_formal_belief_and_source(
+            row,
+            history_probabilities=history_probabilities,
+            win_probabilities=win_probabilities,
+            roots=roots,
+        )
+        observed_belief = np.asarray(row.get("belief"), dtype=np.float64)
+        if (
+            not np.allclose(observed_belief, expected_belief, rtol=0.0, atol=1e-7)
+            or row.get("belief_source_root_id") != source_root
+            or row.get("belief_source_target_color") != source_target
+            or int(row.get("level", -1)) != 2
+            or int(row.get("registered_prefix_steps_excluded", -1)) != int(row["delay"])
+        ):
+            raise ContractError("formal episode belief or source provenance differs")
+        root = str(row["root_id"])
+        if root not in layouts:
+            raise ContractError("formal episode references an unknown L2 root")
+        replay = _replay_episode(
+            row,
+            layout=layouts[root],
+            resolution=resolution,
+            action_factor=action_factor,
+            score_cache=score_cache,
+        )
+        if any(not _same_replay_value(row.get(field), replay[field]) for field in replay_fields):
+            raise ContractError("episode row differs from exact frozen-score action replay")
+        agreement = row.get("predicted_real_top1_agreement")
+        mse = row.get("predicted_successor_mse")
+        if str(row["successor_mode"]) == "real":
+            if agreement is not None or mse is not None:
+                raise ContractError("real-successor episode contains predicted diagnostics")
+        elif (
+            not isinstance(agreement, (float, int))
+            or not 0.0 <= float(agreement) <= 1.0
+            or not isinstance(mse, (float, int))
+            or not math.isfinite(float(mse))
+            or float(mse) < 0.0
+        ):
+            raise ContractError("predicted-successor episode diagnostics are invalid")
+    action_receipt = _score_cache_receipt(score_cache)
+    if action_receipt["entries"] <= 0:
+        raise ContractError("frozen action-score provenance cache is empty")
+    return {
+        "seed": seed,
+        "fresh_classification_rows": len(classification_rows),
+        "belief_rows": len(belief_rows),
+        "episode_rows": len(episode_rows),
+        "action_score_cache": action_receipt,
+        "exact_cycle_aware_action_replay": True,
+    }
+
+
 def _root_bootstrap(
     values: Mapping[str, float],
     *,
     seed: int,
     resamples: int,
     threshold: float,
+    quantiles: tuple[float, float],
 ) -> dict[str, Any]:
     roots = sorted(values)
     array = np.asarray([values[root] for root in roots], dtype=np.float64)
@@ -736,12 +1217,20 @@ def _root_bootstrap(
     rng = np.random.default_rng(seed)
     indices = rng.integers(0, len(array), size=(resamples, len(array)))
     samples = array[indices].mean(axis=1)
-    ci = [float(np.quantile(samples, 0.025)), float(np.quantile(samples, 0.975))]
+    lower_quantile, upper_quantile = quantiles
+    if not 0.0 < lower_quantile < upper_quantile < 1.0:
+        raise ContractError("bootstrap quantiles are invalid")
+    ci = [
+        float(np.quantile(samples, lower_quantile)),
+        float(np.quantile(samples, upper_quantile)),
+    ]
     return {
         "base_game_roots": len(roots),
         "root_effects": {root: float(values[root]) for root in roots},
         "mean": float(array.mean()),
         "ci95": ci,
+        "bootstrap_method": "percentile",
+        "bootstrap_quantiles": [lower_quantile, upper_quantile],
         "threshold": threshold,
         "passed": bool(ci[0] > threshold),
         "decision": (
@@ -756,6 +1245,7 @@ def _donor_dyad_bootstrap(
     seed: int,
     resamples: int,
     threshold: float,
+    quantiles: tuple[float, float],
 ) -> dict[str, Any]:
     """Bootstrap non-overlapping donor dyads, not dependent donor edges."""
 
@@ -771,6 +1261,7 @@ def _donor_dyad_bootstrap(
         seed=seed,
         resamples=resamples,
         threshold=threshold,
+        quantiles=quantiles,
     )
     result["bootstrap_unit"] = "donor_dyad"
     result["base_game_roots"] = len(roots)
@@ -815,6 +1306,46 @@ def _summarize_closed_loop(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _fresh_reader_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    if not rows:
+        raise ContractError("fresh T7 WIN summary received no rows")
+    confusion = [[0, 0], [0, 0]]
+    twins: dict[tuple[int, str, str], dict[str, Mapping[str, Any]]] = defaultdict(dict)
+    for row in rows:
+        _validate_classification_row(row)
+        truth = int(row["target_index"])
+        prediction = int(row["prediction"])
+        confusion[truth][prediction] += 1
+        key = (int(row["seed"]), str(row["root_id"]), str(row["probe_order"]))
+        target = str(row["target_color"])
+        if target in twins[key]:
+            raise ContractError("fresh T7 WIN summary contains a duplicate twin")
+        twins[key][target] = row
+    if any(set(pair) != {"green", "blue"} for pair in twins.values()):
+        raise ContractError("fresh T7 WIN summary lost a target twin")
+    both_correct: list[float] = []
+    paired_gaps: list[float] = []
+    for pair in twins.values():
+        green, blue = pair["green"], pair["blue"]
+        both_correct.append(float(bool(green["correct"]) and bool(blue["correct"])))
+        green_margin = float(green["logit_green"]) - float(green["logit_blue"])
+        blue_margin = float(blue["logit_blue"]) - float(blue["logit_green"])
+        paired_gaps.append(0.5 * (green_margin + blue_margin))
+    class_accuracies = [
+        float(np.mean([bool(row["correct"]) for row in rows if int(row["target_index"]) == target]))
+        for target in (0, 1)
+    ]
+    return {
+        "rows": len(rows),
+        "seed_root_probe_twin_pairs": len(twins),
+        "cross_entropy": float(np.mean([float(row["cross_entropy"]) for row in rows])),
+        "balanced_accuracy": float(np.mean(class_accuracies)),
+        "confusion_matrix_actual_by_predicted": confusion,
+        "twin_both_correct": float(np.mean(both_correct)),
+        "paired_twin_logit_gap": float(np.mean(paired_gaps)),
+    }
+
+
 def _belief_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     if not rows:
         raise ContractError("belief delay diagnostics are empty")
@@ -855,13 +1386,16 @@ def _belief_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
     correct_opposite_shift: dict[int, list[float]] = defaultdict(list)
     donor_agreement: dict[int, list[float]] = defaultdict(list)
+    win_gated_target_gap: dict[int, list[float]] = defaultdict(list)
+    win_gated_total_variation: dict[int, list[float]] = defaultdict(list)
     base_keys = {key[:-1] for key in indexed}
     for base_key in base_keys:
         seed, root, target, probe, delay = base_key
         correct = indexed.get((*base_key, "correct"))
         opposite = indexed.get((*base_key, "opposite"))
         donor = indexed.get((*base_key, "same_color_donor"))
-        if correct is None or opposite is None or donor is None:
+        win_gated = indexed.get((*base_key, "win_gated"))
+        if correct is None or opposite is None or donor is None or win_gated is None:
             raise ContractError("belief causal diagnostic pair is incomplete")
         target_index = TARGET_TO_INDEX[target]
         correct_probability = (
@@ -873,6 +1407,10 @@ def _belief_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             float(opposite["p_blue"]),
         )
         donor_probability = (float(donor["p_green"]), float(donor["p_blue"]))
+        win_gated_probability = (
+            float(win_gated["p_green"]),
+            float(win_gated["p_blue"]),
+        )
         correct_opposite_shift[delay].append(
             correct_probability[target_index] - opposite_probability[target_index]
         )
@@ -882,6 +1420,16 @@ def _belief_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             * sum(
                 abs(first - second)
                 for first, second in zip(correct_probability, donor_probability, strict=True)
+            )
+        )
+        win_gated_target_gap[delay].append(
+            correct_probability[target_index] - win_gated_probability[target_index]
+        )
+        win_gated_total_variation[delay].append(
+            0.5
+            * sum(
+                abs(first - second)
+                for first, second in zip(correct_probability, win_gated_probability, strict=True)
             )
         )
         _ = seed, root, probe
@@ -901,6 +1449,18 @@ def _belief_summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             }
             for delay, values in sorted(donor_agreement.items())
         },
+        "correct_vs_win_gated_probability_gap_by_delay": {
+            str(delay): {
+                "pairs": len(win_gated_target_gap[delay]),
+                "mean_correct_minus_win_gated_query_target_probability": float(
+                    np.mean(win_gated_target_gap[delay])
+                ),
+                "mean_probability_total_variation": float(
+                    np.mean(win_gated_total_variation[delay])
+                ),
+            }
+            for delay in sorted(win_gated_target_gap)
+        },
     }
 
 
@@ -908,12 +1468,20 @@ def score_rows(
     rows: list[dict[str, Any]],
     *,
     belief_rows: list[dict[str, Any]],
+    classification_rows: list[dict[str, Any]],
     config: Mapping[str, Any],
     expected_root_ids: Sequence[str] | None = None,
+    source_qualified: bool = True,
 ) -> dict[str, Any]:
-    """Validate the preregistered grid, then score only root-paired effects."""
+    """Validate all registered grids, then apply the frozen root-level decision rule."""
 
     evaluation = config["evaluation"]
+    if evaluation.get("qualification_split") != "confirmation":
+        raise ContractError("formal qualification must use confirmation only")
+    raw_quantiles = evaluation.get("bootstrap_quantiles")
+    if evaluation.get("bootstrap_method") != "percentile" or raw_quantiles != [0.025, 0.975]:
+        raise ContractError("registered percentile bootstrap interval changed")
+    bootstrap_quantiles = (float(raw_quantiles[0]), float(raw_quantiles[1]))
     seeds = [int(seed) for seed in config["training"]["seeds"]]
     targets = ("green", "blue")
     probes = tuple(config["data"]["probe_orders"])
@@ -957,6 +1525,63 @@ def score_rows(
     ]
     if set(observed_cells) != expected_cells or len(observed_cells) != len(expected_cells):
         raise ContractError("closed-loop confirmation grid is incomplete or duplicated")
+    for row in rows:
+        if row.get("controller") != "cycle_aware":
+            raise ContractError(
+                "every V3.3 closed loop must use the qualified cycle-aware controller"
+            )
+        belief = np.asarray(row.get("belief"), dtype=np.float64)
+        success = row.get("success")
+        actual, oracle = row.get("actual_steps"), row.get("oracle_steps")
+        action_cap = row.get("action_cap")
+        actions = row.get("actions")
+        first_target = row.get("first_target")
+        if (
+            belief.shape != (2,)
+            or not np.isfinite(belief).all()
+            or (belief < 0).any()
+            or not math.isclose(float(belief.sum()), 1.0, rel_tol=1e-6, abs_tol=1e-6)
+            or not isinstance(success, bool)
+            or isinstance(actual, bool)
+            or not isinstance(actual, int)
+            or isinstance(oracle, bool)
+            or not isinstance(oracle, int)
+            or isinstance(action_cap, bool)
+            or not isinstance(action_cap, int)
+            or actual <= 0
+            or oracle <= 0
+            or action_cap
+            != max(oracle, math.ceil(oracle * float(evaluation["action_cap_oracle_factor"])))
+            or actual > action_cap
+            or (success is False and actual != action_cap)
+            or not isinstance(actions, list)
+            or len(actions) != actual
+            or any(
+                not isinstance(action, str) or action not in Action.__members__
+                for action in actions
+            )
+            or first_target not in ("green", "blue", None)
+            or row.get("first_target_correct") is not (first_target == str(row["target_color"]))
+            or isinstance(row.get("wrong_goal_visits"), bool)
+            or not isinstance(row.get("wrong_goal_visits"), int)
+            or int(row["wrong_goal_visits"])
+            < int(first_target is not None and first_target != str(row["target_color"]))
+            or isinstance(row.get("invalid_actions"), bool)
+            or not isinstance(row.get("invalid_actions"), int)
+            or not 0 <= int(row["invalid_actions"]) <= actual
+            or row.get("failure_phase")
+            not in ("success", "before_open", "wrong_goal", "after_open_navigation")
+            or (success is True) is not (row.get("failure_phase") == "success")
+        ):
+            raise ContractError("closed-loop row contains an invalid registered value")
+        expected_efficiency = float((oracle / actual) ** 2) if success else 0.0
+        if not math.isclose(
+            float(row.get("efficiency", float("nan"))),
+            expected_efficiency,
+            rel_tol=0.0,
+            abs_tol=1e-12,
+        ):
+            raise ContractError("closed-loop efficiency cannot be reproduced")
     expected_belief_cells = {
         (seed, root, target, probe, delay, condition)
         for seed in seeds
@@ -982,6 +1607,64 @@ def score_rows(
     ):
         raise ContractError("belief delay diagnostic grid is incomplete or duplicated")
 
+    expected_classification_cells = {
+        (seed, root, target, probe)
+        for seed in seeds
+        for root in roots
+        for target in targets
+        for probe in probes
+    }
+    observed_classification_cells = [
+        (
+            int(row["seed"]),
+            str(row["root_id"]),
+            str(row["target_color"]),
+            str(row["probe_order"]),
+        )
+        for row in classification_rows
+    ]
+    if set(observed_classification_cells) != expected_classification_cells or len(
+        observed_classification_cells
+    ) != len(expected_classification_cells):
+        raise ContractError("fresh T7 WIN classification grid is incomplete or duplicated")
+    for row in classification_rows:
+        _validate_classification_row(row)
+    for row in belief_rows:
+        _validate_belief_row(row)
+
+    history_by_seed: dict[int, dict[tuple[str, str, str, int, str], np.ndarray]] = defaultdict(dict)
+    for row in belief_rows:
+        key = (
+            str(row["root_id"]),
+            str(row["target_color"]),
+            str(row["probe_order"]),
+            int(row["delay"]),
+            str(row["condition"]),
+        )
+        history_by_seed[int(row["seed"])][key] = np.asarray(
+            [row["p_green"], row["p_blue"]], dtype=np.float64
+        )
+    win_by_seed: dict[int, dict[tuple[str, str, str], np.ndarray]] = defaultdict(dict)
+    for row in classification_rows:
+        key = (str(row["root_id"]), str(row["target_color"]), str(row["probe_order"]))
+        win_by_seed[int(row["seed"])][key] = np.asarray(
+            [row["p_green"], row["p_blue"]], dtype=np.float64
+        )
+    for row in rows:
+        seed = int(row["seed"])
+        expected_belief, source_root, source_target = _expected_formal_belief_and_source(
+            row,
+            history_probabilities=history_by_seed[seed],
+            win_probabilities=win_by_seed[seed],
+            roots=roots,
+        )
+        if (
+            not np.allclose(row["belief"], expected_belief, rtol=0.0, atol=1e-7)
+            or row.get("belief_source_root_id") != source_root
+            or row.get("belief_source_target_color") != source_target
+        ):
+            raise ContractError("closed-loop belief differs from its reported evidence source")
+
     by_identity = {
         (
             int(row["seed"]),
@@ -994,11 +1677,16 @@ def score_rows(
         for row in rows
     }
 
-    def root_difference(first: str, second: str) -> dict[str, float]:
+    def root_difference(
+        first: str,
+        second: str,
+        *,
+        include_seeds: Sequence[int] = seeds,
+    ) -> dict[str, float]:
         result: dict[str, float] = {}
         for root in roots:
             differences = []
-            for seed in seeds:
+            for seed in include_seeds:
                 for target in targets:
                     for probe in probes:
                         first_row = by_identity[(seed, root, target, probe, first, "predicted")]
@@ -1006,26 +1694,63 @@ def score_rows(
                         differences.append(
                             float(first_row["efficiency"]) - float(second_row["efficiency"])
                         )
-            if len(differences) != len(seeds) * len(targets) * len(probes):
+            if len(differences) != len(include_seeds) * len(targets) * len(probes):
                 raise ContractError("root effect lost a registered within-root repeat")
             result[root] = float(np.mean(differences))
         return result
 
-    flip_by_root: dict[str, float] = {}
-    for root in roots:
-        indicators = []
-        for seed in seeds:
-            for target in targets:
+    def directional_flip(
+        first: str,
+        second: str,
+        *,
+        include_seeds: Sequence[int] = seeds,
+    ) -> dict[str, float]:
+        result: dict[str, float] = {}
+        for root in roots:
+            indicators = []
+            for seed in include_seeds:
+                for target in targets:
+                    for probe in probes:
+                        correct = by_identity[(seed, root, target, probe, first, "predicted")]
+                        opposite = by_identity[(seed, root, target, probe, second, "predicted")]
+                        indicators.append(
+                            float(
+                                correct["first_target"] == target
+                                and opposite["first_target"] == _opposite_color(target)
+                            )
+                        )
+            result[root] = float(np.mean(indicators))
+        return result
+
+    classification_by_identity = {
+        (
+            int(row["seed"]),
+            str(row["root_id"]),
+            str(row["target_color"]),
+            str(row["probe_order"]),
+        ): row
+        for row in classification_rows
+    }
+
+    def fresh_twin_values(include_seeds: Sequence[int]) -> dict[str, float]:
+        result: dict[str, float] = {}
+        for root in roots:
+            values = []
+            for seed in include_seeds:
                 for probe in probes:
-                    correct = by_identity[(seed, root, target, probe, "correct", "predicted")]
-                    opposite = by_identity[(seed, root, target, probe, "opposite", "predicted")]
-                    indicators.append(
+                    values.append(
                         float(
-                            correct["first_target"] == target
-                            and opposite["first_target"] == _opposite_color(target)
+                            all(
+                                classification_by_identity[(seed, root, target, probe)].get(
+                                    "correct"
+                                )
+                                is True
+                                for target in targets
+                            )
                         )
                     )
-        flip_by_root[root] = float(np.mean(indicators))
+            result[root] = float(np.mean(values))
+        return result
 
     bootstrap_seed = int(evaluation["bootstrap_seed"])
     resamples = int(evaluation["bootstrap_resamples"])
@@ -1034,28 +1759,121 @@ def score_rows(
         seed=bootstrap_seed,
         resamples=resamples,
         threshold=0.0,
+        quantiles=bootstrap_quantiles,
     )
     mechanism = _root_bootstrap(
-        flip_by_root,
+        directional_flip("correct", "opposite"),
         seed=bootstrap_seed + 1,
         resamples=resamples,
         threshold=0.5,
+        quantiles=bootstrap_quantiles,
     )
     donor = _donor_dyad_bootstrap(
         root_difference("same_color_donor", "uniform"),
         seed=bootstrap_seed + 2,
         resamples=resamples,
         threshold=0.0,
+        quantiles=bootstrap_quantiles,
     )
     evidence_content = _root_bootstrap(
         root_difference("correct", "evidence_masked"),
         seed=bootstrap_seed + 3,
         resamples=resamples,
         threshold=0.0,
+        quantiles=bootstrap_quantiles,
     )
-    qualified = bool(
+    fresh_reader = _root_bootstrap(
+        fresh_twin_values(seeds),
+        seed=bootstrap_seed + 4,
+        resamples=resamples,
+        threshold=0.5,
+        quantiles=bootstrap_quantiles,
+    )
+    oracle_headroom = _root_bootstrap(
+        root_difference("oracle", "uniform"),
+        seed=bootstrap_seed + 5,
+        resamples=resamples,
+        threshold=0.0,
+        quantiles=bootstrap_quantiles,
+    )
+    oracle_flip = _root_bootstrap(
+        directional_flip("oracle", "oracle_opposite"),
+        seed=bootstrap_seed + 6,
+        resamples=resamples,
+        threshold=0.5,
+        quantiles=bootstrap_quantiles,
+    )
+    loso: dict[str, Any] = {}
+    for omitted in seeds:
+        included = tuple(seed for seed in seeds if seed != omitted)
+        point = {
+            "efficiency": float(
+                np.mean(
+                    list(root_difference("correct", "uniform", include_seeds=included).values())
+                )
+            ),
+            "mechanism": float(
+                np.mean(
+                    list(directional_flip("correct", "opposite", include_seeds=included).values())
+                )
+            ),
+            "cross_layout": float(
+                np.mean(
+                    list(
+                        root_difference(
+                            "same_color_donor", "uniform", include_seeds=included
+                        ).values()
+                    )
+                )
+            ),
+            "evidence_content": float(
+                np.mean(
+                    list(
+                        root_difference(
+                            "correct", "evidence_masked", include_seeds=included
+                        ).values()
+                    )
+                )
+            ),
+            "fresh_twin_both_correct": float(np.mean(list(fresh_twin_values(included).values()))),
+        }
+        passes = {
+            "efficiency": point["efficiency"] > 0.0,
+            "mechanism": point["mechanism"] > 0.5,
+            "cross_layout": point["cross_layout"] > 0.0,
+            "evidence_content": point["evidence_content"] > 0.0,
+            "fresh_twin_both_correct": point["fresh_twin_both_correct"] > 0.5,
+        }
+        loso[str(omitted)] = {
+            "estimates": point,
+            "passes": passes,
+            "history_all_pass": all(
+                passes[key]
+                for key in ("efficiency", "mechanism", "cross_layout", "evidence_content")
+            ),
+        }
+    fresh_ok = bool(
+        fresh_reader["passed"]
+        and all(row["passes"]["fresh_twin_both_correct"] for row in loso.values())
+    )
+    downstream_ok = bool(oracle_headroom["passed"] and oracle_flip["passed"])
+    history_full_ok = bool(
         main["passed"] and mechanism["passed"] and donor["passed"] and evidence_content["passed"]
     )
+    history_loso_ok = all(row["history_all_pass"] for row in loso.values())
+    qualified = bool(
+        source_qualified and fresh_ok and downstream_ok and history_full_ok and history_loso_ok
+    )
+    if not source_qualified:
+        status = "source_not_qualified"
+    elif not fresh_ok:
+        status = "fresh_reader_no_go"
+    elif not downstream_ok:
+        status = "downstream_positive_control_no_go"
+    elif not (history_full_ok and history_loso_ok):
+        status = "history_not_qualified"
+    else:
+        status = "history_qualified_for_v4"
     return {
         "fixed_denominator": {
             "base_game_roots": len(roots),
@@ -1064,22 +1882,33 @@ def score_rows(
             "probe_orders_per_twin": len(probes),
             "closed_loop_rows": len(rows),
             "belief_delay_rows": len(belief_rows),
+            "fresh_win_classification_rows": len(classification_rows),
             "formal_delay_events": formal_delay,
             "all_registered_episodes_retained": True,
         },
         "closed_loop_by_condition_mode": _summarize_closed_loop(rows),
         "belief_delay_diagnostics": _belief_summary(belief_rows),
+        "fresh_t7_win_descriptive": _fresh_reader_summary(classification_rows),
         "correct_minus_uniform_efficiency": main,
         "opposite_directional_flip": mechanism,
         "same_color_donor_minus_uniform_efficiency": donor,
         "correct_minus_evidence_masked_efficiency": evidence_content,
+        "fresh_t7_win_twin_both_correct": fresh_reader,
+        "oracle_minus_uniform_efficiency": oracle_headroom,
+        "oracle_directional_flip_ceiling": oracle_flip,
+        "leave_one_seed_out": loso,
         "qualification": {
+            "source_v3_2_2_qualified": bool(source_qualified),
+            "fresh_reader_passed": fresh_ok,
+            "downstream_positive_controls_passed": downstream_ok,
             "efficiency_passed": bool(main["passed"]),
             "mechanism_passed": bool(mechanism["passed"]),
             "cross_layout_passed": bool(donor["passed"]),
             "evidence_content_passed": bool(evidence_content["passed"]),
+            "leave_one_seed_out_passed": history_loso_ok,
             "requires_all": True,
             "qualified_for_v4": qualified,
+            "status": status,
         },
     }
 
@@ -1088,6 +1917,8 @@ def evaluate(
     *,
     checkpoint_dir: str | Path,
     v32_checkpoint_dir: str | Path,
+    reader_checkpoint_dir: str | Path,
+    v322_confirmation_report: str | Path,
     device: str,
     output_path: str | Path,
     base: Path | None = None,
@@ -1107,7 +1938,7 @@ def evaluate(
         raise ContractError("confirmation condition grid differs")
     if tuple(config["evaluation"]["successor_modes"]) != SUCCESSOR_MODES:
         raise ContractError("confirmation successor modes differ")
-    verify_data(base=root, splits=("train", "selection", "confirmation"))
+    data_verification = verify_data(base=root, splits=("train", "selection", "confirmation"))
 
     train_receipt = require_latent_receipt(("train", "selection"), base=root)
     confirmation_receipt = require_latent_receipt(("confirmation",), base=root)
@@ -1119,11 +1950,31 @@ def evaluate(
         raise ContractError("confirmation encoder feature contract differs from training")
     checkpoint_grid = checkpoint_grid_sha256(checkpoint_dir, config)
     external_grid = external_v32_grid(v32_checkpoint_dir, config)
+    reader_grid = external_v321_grid(
+        reader_checkpoint_dir,
+        config,
+        v32_grid=external_grid,
+    )
+    qualification_identity = v322_qualification_identity(
+        v322_confirmation_report,
+        config,
+        reader_grid=reader_grid,
+        v32_grid=external_grid,
+    )
     external_grid_identity = external_v32_grid_identity(external_grid)
+    reader_grid_identity = external_v321_grid_identity(reader_grid)
+    source_bindings = {
+        "reader_v3_2_1_grid": reader_grid_identity,
+        "controller_v3_2_grid": external_grid_identity,
+        "qualification_v3_2_2": qualification_identity,
+    }
     if confirmation_receipt.get("checkpoint_grid_sha256") != checkpoint_grid:
         raise ContractError("confirmation cache/V3.3 checkpoint binding differs")
-    if confirmation_receipt.get("external_v32_grid_sha256") != external_grid_identity:
-        raise ContractError("confirmation cache/external V3.2 grid binding differs")
+    if (
+        confirmation_receipt.get("source_bindings") != source_bindings
+        or train_receipt.get("source_bindings") != source_bindings
+    ):
+        raise ContractError("latent caches/upstream qualified source binding differs")
     if confirmation_receipt.get("scientific_config_sha256") != scientific_config_sha256(config):
         raise ContractError("confirmation cache scientific config differs")
     expected_encoder_features = encoder_feature_identity(train_encoder_identity)
@@ -1154,19 +2005,27 @@ def evaluate(
 
     raw_rows: list[dict[str, Any]] = []
     belief_rows: list[dict[str, Any]] = []
+    classification_rows: list[dict[str, Any]] = []
     parameter_hashes: dict[str, Any] = {}
     feature_reports: dict[str, Any] = {}
+    provenance_receipts: dict[str, Any] = {}
     for raw_seed in config["training"]["seeds"]:
         seed = int(raw_seed)
+        episode_start = len(raw_rows)
+        belief_start = len(belief_rows)
+        classification_start = len(classification_rows)
+        seed_score_cache: dict[tuple[str, str, tuple[float, float]], tuple[float, ...]] = {}
         model = _load_checkpoint(
             Path(checkpoint_dir) / f"seed_{seed}.pt",
             config=config,
             device=torch_device,
             encoder_identity=train_encoder_identity,
-            external=external_grid[seed],
+            external_v32=external_grid[seed],
+            external_v321=reader_grid[seed],
+            external_v322=qualification_identity,
         )
         before = _model_hash(model["modules"])
-        feature_cache = _precompute_frame_features(
+        feature_cache = _precompute_reader_logits(
             records_list,
             model=model,
             base=root,
@@ -1185,6 +2044,13 @@ def evaluate(
             batch_size=history_batch_size,
         )
         belief_rows.extend(current_belief_rows)
+        classification_rows.extend(
+            _fresh_reader_rows(
+                records_list,
+                model=model,
+                reader_logit_cache=feature_cache,
+            )
+        )
         win_probabilities = _win_only_probabilities(
             records_list,
             model=model,
@@ -1194,10 +2060,10 @@ def evaluate(
         )
         feature_reports[str(seed)] = {
             "unique_real_successor_frames": len(feature_cache),
-            "feature_dim": int(next(iter(feature_cache.values())).numel()),
+            "feature_dim": 2,
             "feature_batch_size": feature_batch_size,
             "history_batch_size": history_batch_size,
-            "source": "frozen_seed_matched_v3_2_belief_head_encode_frame",
+            "source": "frozen_seed_matched_v3_2_1_t7_two_logits",
         }
 
         for record in formal_records:
@@ -1250,6 +2116,7 @@ def evaluate(
                             "query_frame_id": query_frame_id,
                             "condition": str(condition),
                             "successor_mode": successor_mode,
+                            "controller": "cycle_aware",
                             "belief_source_root_id": source_root,
                             "belief_source_target_color": source_target,
                             "belief": [float(belief[0]), float(belief[1])],
@@ -1266,6 +2133,7 @@ def evaluate(
                                 query_frame_id=query_frame_id,
                                 base=root,
                                 device=torch_device,
+                                score_cache=seed_score_cache,
                             ),
                         }
                     )
@@ -1280,12 +2148,28 @@ def evaluate(
             "query_events_update_belief": False,
             "predicted_events_update_belief": False,
         }
+        provenance_receipts[str(seed)] = _validate_seed_provenance(
+            seed=seed,
+            episode_rows=raw_rows[episode_start:],
+            belief_rows=belief_rows[belief_start:],
+            classification_rows=classification_rows[classification_start:],
+            formal_records=formal_records,
+            base_roots=base_roots,
+            reader_logit_cache=feature_cache,
+            history_probabilities=history_probabilities,
+            win_probabilities=win_probabilities,
+            score_cache=seed_score_cache,
+            resolution=resolution,
+            action_factor=action_factor,
+        )
 
     summary = score_rows(
         raw_rows,
         belief_rows=belief_rows,
+        classification_rows=classification_rows,
         config=config,
         expected_root_ids=tuple(base_roots),
+        source_qualified=True,
     )
     report = {
         "protocol_id": config["protocol_id"],
@@ -1298,22 +2182,26 @@ def evaluate(
             key: confirmation_receipt[key] for key in ("frame_set_sha256", "latent_set_sha256")
         },
         "checkpoint_grid_sha256": checkpoint_grid,
-        "external_v32_grid_sha256": external_grid_identity,
+        "external_v32_grid_identity": external_grid_identity,
+        "external_v321_reader_grid_identity": reader_grid_identity,
+        "external_v322_qualification_identity": qualification_identity,
+        "data_verification": data_verification,
         "external_v32_bindings": {
             str(seed): {
                 "file_sha256": external["file_sha256"],
                 "predictor_sha256": external["predictor_sha256"],
-                "belief_head_sha256": external["belief_head_sha256"],
                 "dual_value_sha256": external["dual_value_sha256"],
                 "residual_scale": external["residual_scale"],
             }
             for seed, external in sorted(external_grid.items())
         },
-        "frozen_feature_reports": feature_reports,
+        "frozen_reader_logit_reports": feature_reports,
+        "in_process_provenance_receipts": provenance_receipts,
         "parameter_hashes": parameter_hashes,
         "test_time_learning": False,
         "raw_rows": raw_rows,
         "belief_delay_rows": belief_rows,
+        "fresh_t7_win_classification_rows": classification_rows,
         "summary": summary,
     }
     write_json(output, report)

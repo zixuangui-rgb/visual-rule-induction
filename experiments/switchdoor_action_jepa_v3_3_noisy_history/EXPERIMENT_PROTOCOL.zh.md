@@ -1,201 +1,228 @@
-# SwitchDoor Action-JEPA v3.3：跨关噪声历史 Belief 资格实验
+# SwitchDoor Action-JEPA v3.3：跨关噪声历史资格实验
 
-固定数字、枚举值、模型身份、数据规模和资格阈值只以
+这是协议 revision 2。固定数字、枚举、身份摘要、预算和阈值只以
 `config/experiment.json` 为准。
 
 ## 唯一研究问题
 
-冻结权重的模型能否从一段由目标盲策略产生的真实 L1 历史中找到目标证据，并在
-进入新布局、经历一段与目标无关的真实 L2 事件后，仍用该 belief 控制 L2？
+冻结的 T7 reader 已能从一张真实 `WIN` 后继画面读出目标颜色，冻结的
+cycle-aware 控制链也已能让这个 belief 改变路线。本实验只问：
 
-v3.2 已把问题拆成“成功画面识别目标”和“双目标 Value 控制”，但只向
-BeliefHead 提供已经筛出的最终成功画面。v3.3 不增加自主探索、LLM、搜索或测试时
-梯度更新，只在两者之间加入最小历史聚合器：
+> 一个离线训练、测试时冻结的历史 GRU，能否从包含真实非 `WIN` 干扰和跨关延迟的
+> 事件序列中找出、保留并跨布局使用目标证据？
+
+本轮不加入自主探索、未知规则发现、query 内记忆更新、LLM、搜索或测试时权重学习。
 
 ```text
 每个真实事件的后继 RGB
-        ↓ 冻结 V-JEPA + 冻结 v3.2 BeliefHead 空间池化
-视觉证据 + 动作 + CONTINUE/WIN
-        ↓ 可训练事件投影 + 单层 GRU
-             [p_green, p_blue]
-        ↓
-冻结 Predictor + 冻结 DualTargetValue
-        ↓
-              L2 动作
+        ↓ 冻结 V-JEPA + 冻结 seed-matched t7_repaired
+   两个 logits（green, blue）+ action + factual status
+        ↓ 唯一可训练的事件投影 + 单层 GRU
+                   belief
+        ↓ 冻结 Predictor + DualTargetValue
+        ↓ 固定 cycle_aware selector
+                一个真实动作
 ```
 
-这轮把“能否读懂一张成功画面”和“能否在噪声历史中选择并保留它”分开。若失败，
-不能靠扩大环境或加入自主探索掩盖历史接口问题。
+## revision 2 的修订边界
 
-## 任务与可见信息
+旧实现把失败的 V3.2 BeliefHead hidden feature 交给 GRU，并用无记忆 greedy 选择
+动作。二者都已被后续实验否定。revision 2 只修订接口：
 
-环境保持一个按钮、一扇门和两个可见目标。站在按钮上执行一次 `INTERACT` 后门
-永久打开；进入局内正确颜色返回 `WIN`，进入另一颜色返回 `CONTINUE`。隐藏目标
-颜色在 L1 与 L2 间保持不变。
+- 历史视觉输入改成 V3.2.1 合格 `t7_repaired` 的两个 logits；
+- Predictor、DualTargetValue 与 residual scale 仍来自 V3.2，并保持冻结；
+- 所有闭环只使用 V3.2.2 注册并合格的 exact `cycle_aware` selector；
+- 新增 `win_gated` 非 WIN 输入依赖诊断、fresh T7 正控和 oracle 下游正控。
 
-正式模型只接收：
+原 V3.3 roots、target-blind L1、噪声与 delay 网格、GRU 容量和训练预算不变。旧
+revision 1 checkpoint 与新接口不兼容；本轮 checkpoint schema 为配置注册的 v2。
 
-- L1 和注册 L2 前缀中按时间排序的真实动作事件；
-- 每个事件的真实后继完整 RGB、动作身份和事实 `CONTINUE/WIN`；
-- 当前 L2 完整 RGB 与合法动作。
+## 任务和信息边界
 
-模型不接收目标标签、规则文字、坐标、door bit、oracle 路线、距离、probe order、
-delay、root、split、condition、twin 或 donor 身份。历史中没有合成 `LEVEL_START`
-或 `NO_ACTION`，也没有 Predictor 产生的事件。
+环境仍是一组按钮、门和两个可见目标。隐藏目标颜色在 L1 与 L2 之间保持不变。
+L1 先开门，再按预先注册且不读取 target bit 的顺序探测目标，直到环境事实返回
+`WIN`。L2 使用新布局。
+
+冻结 T7 对历史中的每个真实 successor RGB 独立产生两个 logits。历史 GRU 只接收：
+
+- 两个 logits，顺序固定为 green、blue；
+- 该事件真实执行的动作；
+- 环境事实返回的 `CONTINUE/WIN`；
+- 时间顺序和有效序列长度。
+
+它不接收 target label、规则文字、坐标、door bit、root/split/condition、probe order、
+delay、donor、oracle 距离或未来计划。query 中的真实事件和 Predictor 产生的候选
+后继都不写回历史。
+
+V3.2.1 只认证了事实 `WIN` 后继上的 T7 输出。非 `WIN` 真实帧的 logits 在本实验
+中是有意加入但未获资格的干扰输入，不能被描述成已经合格的单帧目标证据。
 
 ## 数据合同
 
-### Target-blind L1 support
+### Target-blind L1
 
-每个 root 同时生成两种目标孪生和两种注册目标访问顺序。L1 行为策略先用不接受
-隐藏目标参数的物理 planner 到达按钮并开门，再按注册顺序访问第一个可见目标；
-若真实状态为 `CONTINUE`，才访问第二目标；若为 `WIN`，立即结束 L1。去按钮之前，
-策略在 L1 初态执行注册数量的同一中性循环；每次都可见移动、精确返回并在初态
-无效交互，因此不会改变后续物理状态，也不读取目标 bit。
+每个 root 同时生成绿色/蓝色目标孪生和两种目标访问顺序。L1 物理 planner 不接受
+隐藏 target 参数：先完成注册的真实中性循环，再到按钮、`INTERACT`、按注册顺序
+访问目标。两个孪生在第一次事实目标反馈前动作与 RGB 相同；之后的差异只能来自
+环境的真实 `CONTINUE/WIN`。
 
-因此，策略不会因为 trainer 知道答案而直接走向正确目标。两个孪生在第一次事实
-目标反馈前执行相同动作；此后的差异只来自环境真实返回的 `CONTINUE/WIN`。绿色先
-和蓝色先都完整出现，避免固定访问顺序与标签混杂。
+### L2 跨关延迟
 
-### L2 真实噪声前缀
+注册 L2 prefix 只包含真实、目标无关的中性事件。每个完整循环回到完全相同的 L2
+初始物理状态，门仍关闭，不进入目标。因此 delay 只改变历史长度，不改变正式
+query RGB、物理状态、oracle 距离或合法动作。正式效率从共同 query 开始计步，
+prefix 不计入 `actual_steps`。
 
-L2 从初始状态执行配置注册的中性循环。循环包含可见移动、返回和无效交互，全部
-是环境真实事件；每个完整循环都回到精确相同的 L2 初始物理状态，门仍关闭，也不
-进入目标。
+训练与 selection 使用已注册的较短 delay；confirmation 含训练未见的最长 delay。
+train 和 selection 的所有指标只作描述，不能满足或替代任何资格门。fresh T7 正控、
+oracle 下游正控、四个历史门和五次 LOSO 都只在 confirmation 上计算；其中正式历史
+结论位于配置注册的最长 confirmation delay，其他 delay 只用于保持能力诊断。
 
-不同 delay 只改变已经发生的目标无关事件数量，不改变正式 query 的当前 RGB、
-door state、oracle 距离或可行动作。所有历史干预复用 query root 的同一 L2 前缀。
-正式 `actual_steps` 从共同 query 开始计数，预设前缀不计入效率。
-
-训练和 selection 使用注册的较短 delay；confirmation 同时包含重叠 delay 和训练
-未见的最长 delay。唯一正式判断只在注册的最长 confirmation delay 上进行，其余
-长度只形成保持能力曲线。
-
-### 划分与独立单位
+### 划分、独立单位和后注册不重叠
 
 train、selection、confirmation 以完整 base-game root 隔离。一个 root 的两关、
-目标孪生、probe-order 变体、delay 变体和 D4 等价布局必须属于同一 split。生成器
-必须确定性重放并排除配置列出的全部前序实验布局 orbit。
+孪生、probe-order、delay 和 D4 等价布局必须处于同一 split。独立统计单位是 root；
+seed、twin、probe order、episode 和 transition 都是 root 内重复。
 
-独立统计单位始终是 base-game root；目标孪生、probe order、delay、训练 seed、
-episode 和 transition 都是 root 内重复，不得冒充独立样本。
+V3.3 bank 在 V3.2.1/V3.2.2 之前注册，不能把后来实验机械追加到
+`predecessor_exclusions`，否则会生成另一套 V3.3 roots。验证必须按配置顺序重放：
 
-## 冻结组件与唯一训练模块
+1. 先用原三项 predecessor 重放 V3.3 current bank 并核对 current digest；
+2. 再按 V3.2.1 自己的排除链和 recipe 重放其 bank；
+3. 最后按 V3.2.2 自己的排除链和 recipe 重放其 bank；
+4. 核对三个 current bank 的 digest、later/all-union digest 及 pairwise overlap 为零。
 
-每个注册 seed 必须一一加载对应的 v3.2 checkpoint，并冻结其中的：
+本轮不重新生成或替换已经注册的 V3.3 bank。
 
-- V-JEPA 视觉编码合同；
-- Action-JEPA Predictor 与 residual scale；
-- v3.2 BeliefHead；
-- DualTargetValue。
+## 上游资格和身份绑定
 
-历史中的每张真实后继 latent 独立经过冻结 BeliefHead 的空间编码与 attention pool，
-得到帧级证据表示。该表示必须 `detach`，梯度不得进入任何 v3.2 组件。
+服务器只需提供三类上游材料：V3.2.1 T7 checkpoint 目录、V3.2 controller checkpoint
+目录和 V3.2.2 final confirmation report。
 
-唯一可训练模块是 `HistoryBeliefHead`：动作/status embedding、事件投影、单层 GRU
-和二分类 readout。它只用 correct history 与 trainer-private 目标颜色做平衡交叉熵
-训练。所有 target、probe order 与训练 delay 组成注册分层；每个完整 batch 按配置
-从每个分层各取一行，并在一个 epoch 内无放回完整覆盖每个分层的全部训练行。
+V3.2.2 report 是唯一上游资格事实源。运行前必须从报告中的完整 metric、CI 和五次
+LOSO 数值重新推导每项 pass、`qualified` 与最终 status，并核对 protocol/config、
+winner、controller 和上游 T7 读出门；随后对五个 seed，把
+report 中 `model_receipts[seed].reader` 与实际 T7 文件、
+`model_receipts[seed].controller_v3_2` 与实际 V3.2 文件逐一重绑定。缺文件、hash/状态
+摘要不同、seed 错配或报告不合格均停止，不得在 V3.3 数据上重训上游组件。
 
-selection 只检查损失、分类、delay 曲线和接口健康度。每个 seed 固定使用注册末
-epoch，不选择最好 seed、epoch 或 checkpoint。v3.2 结果是否达标是路线前提，但
-不能变成根据中间性能删减 v3.3 样本的运行硬门；checkpoint 缺失、身份不符或 seed
-错配则必须停止。
+冻结组件包括 V-JEPA、T7 reader、Predictor、DualTargetValue 和 residual scale。
+legacy V3.2 BeliefHead 不实例化、不推理，checkpoint 中对应 state 只为重绑定 V3.2.2
+receipt 而计算 provenance hash。唯一可训练参数是 HistoryBeliefHead 的 action/status
+embedding、事件投影、单层 GRU 和二分类 readout。
+
+每个训练 seed 固定使用注册末 epoch checkpoint；selection 只能报告训练健康度和
+delay 曲线，不能选择最好 seed、epoch 或 checkpoint。
+
+## 历史条件
+
+所有条件共享同一 query、同一冻结模型、同一动作预算和 exact cycle-aware selector：
+
+- `correct`：当前 target 的完整真实 L1 加相同 L2 prefix；每个事件都使用冻结 T7
+  logits、action 和 factual status；
+- `uniform`：固定 `[0.5, 0.5]`，不调用历史模型；
+- `opposite`：只把 L1 换成同 root、同 probe order 的相反 target 孪生；
+- `same_color_donor`：只把 L1 换成固定 donor dyad 中同 target、同 probe order 历史；
+- `reset`：删除 L1，只读同一 L2 prefix；零 delay 时按注册规则使用 uniform；
+- `evidence_masked`：从第一次进入可见目标到 L1 结束，对每个事件的 `[g,b]` 单独令
+  `m=(g+b)/2`，再替换为 `[m,m]`；只删除 green-minus-blue 方向信息，保留该事件的
+  common-mode 均值/偏置以及 action、factual status、事件顺序和有效长度；
+- `win_gated`：对所有非 `WIN` 事件使用同一逐事件 common-mode 变换，保留真实
+  `WIN` logits 与全部 action/status/order/length；这是诊断，不是第五项资格门；
+- `win_only`：绕过 GRU，先对正确 L1 事实 `WIN` 的 T7 两 logits 做 softmax，得到
+  `[p_green,p_blue]` 后再交给控制器；
+- `oracle` / `oracle_opposite`：评估器私有 one-hot belief，只作下游正控。
+
+donor 按 split 内 root 字典序组成互不重叠的相邻 dyad，不能按结果挑选。donor 效应
+以 dyad 为 bootstrap 单位，避免把共享 donor 的两个 query 当成独立样本。
+
+`evidence_masked` 精确回答“目标后缀的 T7 方向性 logits 是否带来额外行为收益”。
+common-mode 变换避免用固定零向量制造新的分布外标记，并保留动作和
+`WIN/CONTINUE`，因此模型不能仅靠轨迹长度、停止位置、factual status 或 logits 的
+共同偏置通过本门。它不证明所有视觉信息都被隔离，也不排除其他允许输入的作用。
+`win_gated` 与 `correct` 的差异帮助判断模型是否依赖或受扰于非 WIN logits；它不是
+过滤能力的资格门，也不能单独证明模型已经学会过滤。
 
 ## 冻结闭环
 
-在 L2 正式 query 开始前，历史模块读取一次注册历史并产生 belief。之后 belief 在
-整段 L2 闭环中保持固定。对当前状态枚举全部动作：Predictor 给出候选后继，
-DualTargetValue 给出绿色/蓝色分数，再用 belief 加权并执行一个真实动作。
+历史只在 L2 query 开始前读取一次，belief 随后固定。每一步由 Predictor 生成五个
+候选后继，DualTargetValue 给出双目标分数，再按 belief 加权。
 
-query 中的真实事件不更新 belief，预测事件绝不写入历史；所有参数与归一化统计
-冻结，不创建 optimizer，不进行 test-time learning。
+动作选择器严格等同 V3.2.2：以当前真实 frame ID 维护每个动作的真实执行次数，只
+在最小次数动作中选最高分，分数平局按动作注册顺序；选中并真实执行后才递增计数。
+预测候选不写计数。每个 episode、condition 和 successor mode 都清空记忆。本轮没有
+greedy 对照，也不能调 cycle-aware 超参数。
 
-## 同一 checkpoint 的历史干预
+`predicted` successor 是正式部署链路；`real` successor 仅作配置列出的定位诊断，
+不能替代失败的 predicted 门。
 
-所有条件共享同一 query、Predictor、DualTargetValue 和 checkpoint。变化的只有
-belief 来源：
+## 正控、资格门和状态
 
-- `correct`：当前 target 的完整真实 L1 加同一 L2 中性前缀；
-- `uniform`：固定无信息 belief，是正式并发基线；
-- `opposite`：仅把 L1 换成同 root、同 probe order 的相反目标孪生历史；
-- `same_color_donor`：仅把 L1 换成另一 root、同 target、同 probe order 的历史；
-- `reset`：删除 L1，只读 L2 前缀；无 L2 事件时按配置回退为 uniform；
-- `evidence_masked`：保留 correct 的有效长度，但把首次进入任一目标起至 L1 结束的
-  融合事件 token 置零；
-- `win_only`：绕过 GRU，直接用冻结 v3.2 BeliefHead 读取正确 L1 的最终真实 WIN
-  后继，是干净证据上限；
-- `oracle`：评估器私有 one-hot belief，只定位下游上限。
+所有注册 episode 都留在固定分母，失败或超时记零。先在 root 内平均 twin、probe
+order 和五个 seed，再按配置做 paired root bootstrap；donor 使用 dyad bootstrap。
+所有区间统一使用配置注册的 percentile bootstrap 及 `[0.025,0.975]` 分位数，不得
+按结果改用其他区间算法。
 
-donor 必须按配置把字典序相邻 root 组成互不重叠的 dyad，并固定使用 dyad 中另一个
-root，不能根据结果选择。donor 效应先在 dyad 内平均两个 query root，再以 dyad 做
-bootstrap，避免共享 donor 的相关样本被当成独立 root。
-`evidence_masked` 保留序列长度，专门检查模型是否依赖证据内容，而不是 padding、
-长度或边界位置；它既是 shortcut 诊断，也是进入 V4 的内容资格门，但不替代正式
-`correct - uniform` 主比较。
+在解释历史模块前，必须依次通过：
 
-## Successor 模式
+1. 上游 V3.2.2 report 与实际文件的资格和身份重绑定；
+2. fresh V3.3 confirmation 事实 `WIN` 帧上的 T7 twin-both-correct 全量 roots
+   区间门及五次 leave-one-seed-out 点门；train/selection 只作描述；
+3. cycle-aware predicted 链路上的 oracle headroom 与 oracle/opposite 方向翻转正控。
 
-`predicted` 使用冻结 Predictor 的候选后继，是正式部署条件。`real` 使用环境提供的
-五个真实反事实后继，只对配置列出的条件做定位诊断。两者的 query、belief、Value
-和动作预算必须相同；真实后继不得在正式条件中替代 Predictor。
+fresh reader 失败时状态为 `fresh_reader_no_go`；oracle 下游正控失败时为
+`downstream_positive_control_no_go`。这两种情况使历史闭环结果不可归因，不能写成
+GRU 失败。
 
-## 主指标、统计与资格判断
+正控通过后，HistoryBeliefHead 必须同时满足四个原有门：
 
-主指标是配置注册的 L2 oracle-normalized efficiency。失败与超时记零，所有注册
-episode 留在固定分母中。
-
-正式主效应为最长 confirmation delay、`predicted` 模式下，同一 checkpoint 和
-query 的 `correct - uniform` efficiency。先在每个 root 内平均目标孪生、probe
-order 和全部注册训练 seed，再以 root 做 paired bootstrap。
-
-模型只有同时满足配置中的四项规则才获得进入 V4 的资格：
-
-1. `correct - uniform` 主效应的配对区间下界为正；
-2. `opposite` 产生注册定义的方向性首次目标翻转；
+1. `correct - uniform` efficiency 的配对区间下界为正；
+2. `correct/opposite` 的首次目标方向翻转区间下界超过随机水平；
 3. `same_color_donor - uniform` 的 dyad-bootstrap 区间下界为正；
-4. `correct - evidence_masked` 的配对区间下界为正，证明完整融合的事实证据后缀
-   带来超出等长序列、停止位置与 padding 的行为收益。由于遮蔽会同时移除该后缀
-   的视觉、动作和 status，本门不单独证明收益来自纯视觉，也不排除允许输入中的
-   动作或 status 对判断有贡献。
+4. `correct - evidence_masked` efficiency 的配对区间下界为正。
 
-方向性翻转要求 correct 首先到达 query target，同时 opposite 首先到达相反目标；
-任一运行未到达目标都计零。单步分数变化、belief 分类准确率或某个 seed 的好结果
-不能替代闭环资格条件。
+还必须逐一去掉五个 seed，重算四项历史门的点估计；每次都要留在相应阈值的合格
+一侧。LOSO 防止某一个 seed 独自贡献全部效果，但不把 seed 当作独立统计单位。
 
-## 失败定位
+只有正控、四门和五次 LOSO 全部通过，status 才是
+`history_qualified_for_v4`。任何历史门或 LOSO 失败均为
+`history_not_qualified`，不能用分类准确率、单步分数或 `win_gated` 诊断替代。
 
-- `win_only` 良好而 `correct` 随 delay 下降：历史选择或保持失败；
-- 短 delay 良好、最长未见 delay 失败：长度泛化不足；
-- `correct + real` 良好而 `correct + predicted` 失败：继承的 Predictor 接口受限；
-- `opposite` 不产生方向性翻转：历史内容未被因果使用；
-- donor 失败：模型依赖 L1 布局或轨迹捷径；
-- `evidence_masked` 仍与 correct 相近：优先排查长度、动作序列或平均策略捷径；
-- oracle 与 real 已失败：先修下游 Value/控制，不修改历史模块解释。
+## 结果解释
 
-这些都是有效结果，不允许因此删除 root、删 episode、追加训练或看过 confirmation
-后改协议。
+- `win_only`/`win_gated` 好而 `correct` 差：优先定位对非 WIN logits 的依赖或敏感性；
+- 短 delay 好而最长 delay 差：保持或长度泛化不足；
+- `correct + real` 好而 `correct + predicted` 差：Predictor 接口仍有限制；
+- opposite 不翻转：历史内容没有在行为上被因果使用；
+- donor 失败：可能依赖 L1 布局或轨迹捷径；
+- evidence-masked 不降：T7 的 green-minus-blue 方向信息没有提供额外闭环收益；
+- oracle 正控失败：先修下游，不解释历史模块。
 
-## 必须保存的结果
+这些都是有效结果。不得删 root、删 episode、补训、换 seed/checkpoint，或看过
+confirmation 后改阈值和条件。
 
-- 每个 root、target、probe order、seed、condition、successor mode 的闭环原始行；
-- 各 delay 的 belief 概率、标签和分类诊断；
-- 外部 v3.2 checkpoint、encoder、Predictor、BeliefHead、DualTargetValue 和 residual
-  scale 的一一身份绑定；
-- 训练曲线、固定末 epoch checkpoint、抽样 receipt 和 selection 诊断；
-- confirmation 的固定网格、分母核验、逐 root 配对量、bootstrap 与 qualification；
-- 失败阶段和代表性真实轨迹。
+## 必须保存
 
-root/D4 泄漏、目标盲策略读取 target、孪生 query 不一致、L2 前缀改变 query、私有
-字段进入 forward、外部 seed/身份错配、冻结组件收到梯度、预测事件进入历史、前缀
-被计入正式动作数、缺失单元格被移出分母、confirmation 后补训或测试时参数更新，
-均应 fail closed。
+- 每个 root/target/probe/seed/condition/mode 的 belief 与闭环原始行；
+- fresh T7 分类行、各 delay 的 history 分类与概率；
+- 三类上游材料的文件 hash、state identity 和逐 seed 重绑定 receipt；
+- 每个 seed 的 in-process provenance receipt：fresh reader/history belief 来源核验、
+  frozen-score cache entries+SHA256，以及 exact cycle-aware 逐动作重放通过标记；
+- v2 checkpoint、训练曲线、分层抽样 receipt 与 selection 诊断；
+- fixed-denominator 核验、逐 root/dyad 配对量、bootstrap、LOSO、status 和失败阶段；
+- current/later bank replay digest、union digest 与 overlap 核验。
+
+root/D4 泄漏、target-blind planner 读取答案、孪生 query 不一致、prefix 改变 query、
+私有字段进入 forward、上游身份不符、冻结参数变化、预测事件写历史、cycle-aware
+记忆未按 episode 重置、prefix 计入正式动作数、缺失行移出分母、confirmation 后补训
+或 test-time 更新，均应 fail closed。
 
 ## 结论边界
 
-阳性结果最多证明：在受控 SwitchDoor 中，经过监督训练但测试时冻结权重的历史
-模块，能从目标盲真实 L1 轨迹中选择并保留一个可见目标 bit，在跨关目标无关事件后
-用于新 L2 布局控制。
+阳性结果最多证明：在受控 SwitchDoor 中，一个监督训练、测试时冻结的 GRU 能通过
+已注册的 T7 两-logit 事件接口，从 target-blind 真实历史中选择并保持一位目标信息，
+在包含注册非 WIN 与跨关干扰的情况下完成 fresh L2 控制。`win_gated` 仅诊断其对
+非 WIN logits 的依赖，阳性结果不单独证明“过滤”机制。
 
-它不证明自主探索、未知成功条件发现、query 内在线 belief 更新、隐藏机制归纳、
-test-time learning、LLM 推理、搜索、ARC-AGI-3 能力或通用智能。
+它不证明自主探索、未知成功条件发现、query 内在线记忆、隐藏机制归纳、
+test-time learning、LLM 推理、ARC-AGI-3 能力或通用智能。
