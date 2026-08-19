@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "device": "cuda",
+  "precision": "float32",
+  "jepa_source_root": "/server/path/to/vjepa2",
+  "jepa_checkpoint": "/server/path/to/vjepa2_vitb16_checkpoint.pt",
+  "renderer_factory": {
+    "module": "server_adapter.switchdoor_renderer",
+    "callable": "build_salient_renderer",
+    "source_identity": "replace_with_git_commit_or_sha256",
+    "visual_condition_id": "r896__salient__operational"
+  },
+  "encoder_factory": {
+    "module": "server_adapter.vjepa_encoder",
+    "callable": "build_registered_encoder",
+    "source_identity": "replace_with_git_commit_or_sha256"
+  },
+  "predictor_checkpoints": {
+    "2026073101": "/server/path/to/j2f/seed_2026073101.pt",
+    "2026073102": "/server/path/to/j2f/seed_2026073102.pt",
+    "2026073103": "/server/path/to/j2f/seed_2026073103.pt"
+  },
+  "decoder_checkpoints": {
+    "2026072901": "/server/path/to/probe_heads/seed_2026072901.pt",
+    "2026072902": "/server/path/to/probe_heads/seed_2026072902.pt",
+    "2026072903": "/server/path/to/probe_heads/seed_2026072903.pt"
+  },
+  "prior_orbit_manifests": [],
+  "prior_overlap_declaration": "replace_with_manifests_complete_or_fresh_generator_namespace_verified",
+  "micro_roots": 4,
+  "gradient_accumulation": 8
+}

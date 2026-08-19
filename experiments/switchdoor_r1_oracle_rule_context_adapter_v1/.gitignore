@@ -1,0 +1,17 @@
+.venv/
+uv.lock
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Runtime products are intentionally not versioned.
+data/
+artifacts/
+checkpoints/
+results/
+logs/
+config/runtime.json
