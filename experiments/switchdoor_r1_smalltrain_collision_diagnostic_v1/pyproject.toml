@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-r1-smalltrain-collision-diagnostic-v1"
+version = "0.1.0"
+description = "Train-only small-panel memorization and effective-input collision diagnosis for SwitchDoor R1"
+readme = {file = "README.zh.md", content-type = "text/markdown"}
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "torch>=2.2",
+  "switchdoor-r1-oracle-rule-context-adapter-v1==0.1.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+switchdoor-r1d = "switchdoor_r1_diag.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.data-files]
+"share/switchdoor-r1-smalltrain-collision-diagnostic-v1/config" = [
+  "config/experiment.json",
+  "config/runtime.example.json",
+]
+"share/switchdoor-r1-smalltrain-collision-diagnostic-v1/docs" = [
+  "README.zh.md",
+  "EXPERIMENT_PROTOCOL.zh.md",
+  "CLAUDE.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

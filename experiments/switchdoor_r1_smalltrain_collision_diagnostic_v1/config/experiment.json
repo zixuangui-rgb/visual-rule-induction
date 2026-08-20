@@ -1,0 +1,268 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-r1-smalltrain-collision-diagnostic-v1",
+  "protocol_revision": 1,
+  "status": "preregistered_diagnostic_reference_implementation",
+  "research_question": "Without changing the frozen R1 sources, public model inputs, 4384-parameter RuleContextAdapter, loss, or optimizer recipe, can the correct-rule arm reliably memorize a deterministic nested 16/32-root subset of the parent R1 training panel under extreme repeated exposure, and does the complete parent training FeatureStore contain any identical effective public input mapped to more than one registered target tensor?",
+  "claim_boundary": "This is a post-R1 train-only failure-localization diagnostic. It can distinguish observed exact input-target non-functionality, small-panel trainability, size-dependent or seed/lineage-dependent instability, and numerical failure under the registered recipe. It cannot re-qualify R1, measure fresh-root generalization, prove public-state sufficiency, identify history as the unique missing variable, qualify the decoder or planner, or authorize Reader integration.",
+  "parent_r1": {
+    "protocol_id": "switchdoor-r1-oracle-rule-context-adapter-v1",
+    "git_commit": "460a135e688dc05fed1cdd11bab1d1c7aab084e6",
+    "scientific_config_sha256": "06e0321398da9c33bf0802d54fff3533bfffe0df7afaf594b15e20d655620558",
+    "required_trigger": {
+      "dynamics_status": "no_reliable_rule_signal",
+      "core_validity": true,
+      "formal_result_report_sha256_required": true
+    },
+    "allowed_inputs": [
+      "parent train root/context/feature manifests and their receipts",
+      "parent train-only frozen neutral-tau receipt",
+      "the three frozen Predictor lineages and their source identities",
+      "the parent formal result report only to verify the registered trigger"
+    ],
+    "forbidden_inputs": [
+      "validation feature tensors or rows",
+      "confirmation feature tensors or rows",
+      "validation or confirmation metrics for root selection, training, collision scanning, or thresholds",
+      "parent trained Adapter state as initialization"
+    ],
+    "train_split": {
+      "root_count": 4096,
+      "rows_per_root": 32,
+      "feature_cache_dtype": "float16",
+      "history_context_cache_dtype": "float32",
+      "loss_and_scoring_dtype": "float32"
+    }
+  },
+  "data": {
+    "source_split": "parent_train_only",
+    "independent_unit": "complete_base_root",
+    "new_data_generation": false,
+    "selector": {
+      "selection_seed": 2026082101,
+      "digest": "SHA256(canonical_json({protocol_id,selection_seed,stratum_id,root_id,orbit_id}))",
+      "tie_break": "lexicographic_root_id",
+      "manifest_order_invariant": true,
+      "may_read_targets_features_or_model_scores": false,
+      "panel_32": "Within each of the 32 registered topology_family x d4_orientation x palette_slot_permutation strata, select the root with the lexicographically smallest selector digest.",
+      "panel_16": "Take a nested subset of panel_32. For every topology_family x d4_orientation cell, retain the palette whose registered index equals (topology_index + d4_orientation_index) mod 2.",
+      "registered_orders": {
+        "topology_family": ["parallel", "crossed"],
+        "d4_orientation": ["r0", "r90", "r180", "r270", "mx", "mx_r90", "mx_r180", "mx_r270"],
+        "palette_slot_permutation": ["identity", "swap"]
+      },
+      "required_invariants": {
+        "panel_32_root_count": 32,
+        "panel_32_one_root_per_stratum": true,
+        "panel_16_root_count": 16,
+        "panel_16_is_subset_of_panel_32": true,
+        "panel_16_one_root_per_topology_d4_cell": true,
+        "panel_16_palette_counts": {"identity": 8, "swap": 8},
+        "panel_16_topology_counts": {"parallel": 8, "crossed": 8}
+      }
+    },
+    "tiers": [
+      {"tier_id": "train16", "root_count": 16, "rows_per_update": 512},
+      {"tier_id": "train32", "root_count": 32, "rows_per_update": 1024}
+    ],
+    "panel_roles": "Both panels are training-fit diagnostics only; neither is a development, validation, confirmation, or generalization sample."
+  },
+  "training": {
+    "arms": ["correct"],
+    "predictor_lineages": [2026073101, 2026073102, 2026073103],
+    "adapter_seeds": [2026082031, 2026082032, 2026082033, 2026082034, 2026082035],
+    "tiers": ["train16", "train32"],
+    "registered_job_count": 30,
+    "job_grid": "2 tiers x 3 Predictor lineages x 5 Adapter seeds x 1 parent-compatible correct arm",
+    "initialization": {
+      "adapter": "fresh parent-compatible zero-output-projection RuleContextAdapter",
+      "paired_across_tiers": true,
+      "same_lineage_seed_initial_state_must_match": true,
+      "train32_warm_started_from_train16": false,
+      "parent_r1_checkpoint_warm_start": false
+    },
+    "adapter_recipe": {
+      "only_trainable_module_type": "RuleContextAdapter",
+      "layers": ["Linear(4,32)", "GELU", "Linear(32,128)"],
+      "parameter_count": 4384,
+      "injection": "deterministic rule code to additive delta on frozen native 128-dimensional h_null before frozen Predictor inference",
+      "loss": "exact parent R1 root-first L_absolute + L_counterfactual + 0.25 * L_neutral",
+      "all_parent_source_parameters_frozen": true
+    },
+    "optimizer": {
+      "name": "AdamW",
+      "learning_rate": 0.001,
+      "weight_decay": 0.0,
+      "gradient_clip_norm": 1.0,
+      "scheduler": "none",
+      "dropout": 0.0,
+      "optimizer_updates": 2048,
+      "full_panel_per_update": true,
+      "root_reduction": "compute the parent complete-root estimand for every selected root, then take an equal mean across all roots in the tier",
+      "root_exposures_per_job": 2048,
+      "parent_r1_root_exposures": 16,
+      "exposure_multiplier_over_parent_r1": 128,
+      "early_stopping": false,
+      "best_checkpoint_selection": false,
+      "budget_extension": false,
+      "seed_restart_or_replacement": false
+    },
+    "fixed_milestones": [0, 128, 512, 1024, 2048],
+    "decision_checkpoint_update": 2048,
+    "both_tiers_run_unconditionally": true,
+    "all_jobs_run_unconditionally": true,
+    "algorithmic_failure": {
+      "registered_reasons": [
+        "adapter_conditioned_prediction_non_finite",
+        "r1_loss_non_finite",
+        "adapter_gradients_missing_or_non_finite",
+        "adapter_gradient_norm_non_finite",
+        "adapter_parameters_non_finite_after_optimizer_step"
+      ],
+      "fixed_denominator_run_pass": false,
+      "rerun_or_replacement_allowed": false,
+      "remaining_registered_jobs_still_run": true
+    }
+  },
+  "evaluation": {
+    "scope": "the exact selected training roots for the corresponding tier",
+    "conditions": ["correct_rule", "mapping_flip", "response_flip", "null_rule"],
+    "rank_tie_epsilon": 1e-12,
+    "strict_factors": ["mapping", "response"],
+    "strict_pair_rule": "For every parent-registered root x factor x context x undirected legal rule pair, independently forward both rule directions at the fixed checkpoint. A directional indicator is one only when the prediction is strictly closer to its own registered target than to its paired counterfactual target by the parent rank rule. The pair J is one only when both directions are one.",
+    "factor_fit": "The minimum J over every registered strict pair in that factor is one. No averaging may hide a failed root, context, pair, or direction.",
+    "neutral_tau": {
+      "source": "parent train-only frozen neutral-tau receipt",
+      "runtime_override": false,
+      "pair_fit": "Every registered neutral undirected rule pair independently has raw float32 MSE(pred_delta_r,pred_delta_flip) <= parent_tau.",
+      "base_fit": "Every registered neutral rule row independently has rule_error <= null_error + parent_tau."
+    },
+    "run_pass": "training status is complete and finite at update 2048 AND mapping_factor_fit AND response_factor_fit AND every neutral_pair_fit AND every neutral_base_fit",
+    "not_in_run_pass": [
+      "total-loss cutoff",
+      "mean S or mean J threshold",
+      "decoder or observable-effect accuracy",
+      "an earlier or best milestone"
+    ],
+    "descriptive_outputs": [
+      "complete per-update parent loss terms",
+      "S and J separately by factor, root, lineage, seed, context, and pair",
+      "gradient norms and Adapter parameter-change receipts",
+      "matched decoder/effect readout when available",
+      "fixed-milestone pass states"
+    ],
+    "transient_fit": "A job that passes at an earlier fixed milestone but fails at update 2048 is reported as transient_fit and remains a final run failure.",
+    "decoder_effect_readout_enters_latent_pass": false
+  },
+  "collision_audit": {
+    "exact": {
+      "execution_required": true,
+      "scope": "all 4096 roots and all registered rows in the parent train FeatureStore",
+      "canonical_tensor_identity": "SHA256(dtype + shape + C-contiguous verified tensor bytes)",
+      "effective_input_key": [
+        "Predictor lineage and frozen state identity",
+        "formal h_null float32 canonical tensor identity",
+        "current latent float16 canonical tensor identity",
+        "action index",
+        "valid_rule boolean tensor identity",
+        "canonical factorized rule-code bytes for INTERACT, otherwise the literal BYPASS for every MOVE action"
+      ],
+      "forbidden_key_fields": ["root_id", "orbit_id", "row_id", "context_id", "stratum_id", "split", "target identity", "gold effect"],
+      "target_identity": "float32 target-normalized-delta canonical tensor identity computed from the verified current/target float16 tensors using that Predictor lineage frozen residual scale; also report the verified target-latent identity",
+      "contradictory_collision": "one effective input key has more than one target identity",
+      "concordant_duplicate": "the same effective input key and the same target identity occur in more than one registered row or root",
+      "primary_branch_uses": "contradictory_collision_count > 0",
+      "required_reports": [
+        "total registered rows",
+        "unique effective input keys",
+        "contradictory key and row counts with complete member identities",
+        "concordant duplicate key and row counts with multiplicities",
+        "target normalized-delta separation using each lineage frozen residual scale",
+        "observable true-effect disagreements reported separately from latent target disagreements"
+      ]
+    },
+    "near": {
+      "execution_required": false,
+      "enters_primary_state": false,
+      "status_if_unavailable": "descriptive_near_collision_unavailable",
+      "scope": "exhaustive different-root pairs only within the frozen nested 32-root panel",
+      "pairing": "same Predictor lineage, action, and effective rule path; distinct current tensor identities",
+      "input_distance": "raw float32 mean squared error between the two restored registered float16 current latents",
+      "epsilon": "4 * parent_train_feature_receipt.float32_to_registered_float16_mse.maximum",
+      "epsilon_runtime_override": false,
+      "epsilon_boundary": "input_distance <= epsilon is near",
+      "epsilon_rationale": "If two cached observations derive from the same unquantized latent, squared triangle inequality gives MSE(q1-q2) <= 2*MSE(q1-x) + 2*MSE(q2-x) <= 4*max_quantization_error.",
+      "latent_target_conflict": "MSE between normalized target deltas, using the lineage frozen residual scale, is strictly greater than parent_tau",
+      "observable_effect_conflict": "the registered true observable effects differ; report separately from latent_target_conflict",
+      "missing_or_nonfinite_quantization_scale": "report near sensitivity unavailable without changing exact-audit or overfit validity",
+      "claim_boundary": "Near pairs are a fixed sensitivity description only. Their presence or absence cannot establish public-input non-identifiability or choose the next model revision."
+    }
+  },
+  "aggregation": {
+    "independent_unit": "complete_base_root within a fixed training-fit panel",
+    "technical_repeats": "Predictor lineage and Adapter seed are technical repeats and never increase the root sample size",
+    "bootstrap_or_confidence_interval": "none; this diagnostic makes exact fixed-panel statements rather than population estimates",
+    "robust_fit_by_tier": "for each of all three Predictor lineages, at least four of five Adapter seeds have final run_pass=true",
+    "any_fit_by_tier": "at least one registered job has final run_pass=true",
+    "factor_profiles": "compute the same all-three-lineages and four-of-five-seeds robustness rule separately for mapping and response",
+    "missing_job": "invalid",
+    "algorithmic_failure_job": "retained as run_pass=false"
+  },
+  "result_states_in_priority_order": [
+    "invalid",
+    "exact_public_input_target_collision",
+    "diagnostic_algorithmic_training_failure",
+    "robust_32_root_memorization",
+    "capacity_or_optimization_scaling_limit",
+    "nonmonotonic_training_instability",
+    "partial_seed_lineage_or_factor_fit",
+    "no_16_root_task_fit"
+  ],
+  "result_state_rules": {
+    "invalid": "Parent identity/trigger, train-only firewall, source freeze, FeatureStore, selector, 30-job denominator, effective-input key, scorer, fixed budget, or artifact completeness is not reproducible.",
+    "exact_public_input_target_collision": "Validity passes and at least one exact effective input key in the complete parent train FeatureStore maps to multiple target tensor identities. Training still completes, but this structural state has interpretation priority.",
+    "diagnostic_algorithmic_training_failure": "No exact contradictory collision is observed and at least one of the 30 registered jobs has a registered numerical training failure.",
+    "robust_32_root_memorization": "No higher-priority state applies and both train16 and train32 satisfy robust_fit_by_tier.",
+    "capacity_or_optimization_scaling_limit": "No higher-priority state applies, train16 is robust, and train32 is not robust.",
+    "nonmonotonic_training_instability": "No higher-priority state applies, train32 is robust, and train16 is not robust.",
+    "partial_seed_lineage_or_factor_fit": "No higher-priority state applies, neither tier is robust, but at least one job passes or at least one factor has a nonzero seed/lineage fit profile.",
+    "no_16_root_task_fit": "No higher-priority state applies and no job or factor achieves the registered final fixed-panel fit even on train16."
+  },
+  "next_step_mapping": {
+    "invalid": "Repair the diagnostic implementation or binding. Do not interpret scores.",
+    "exact_public_input_target_collision": "Register a new R1 input contract that preserves a minimal public differentiator. Public history is a candidate, not a conclusion uniquely selected by this audit.",
+    "diagnostic_algorithmic_training_failure": "Inspect finite-state, gradient, injection, optimizer, and runtime receipts; any retraining or recipe change requires a new registered revision.",
+    "robust_32_root_memorization": "Treat the recipe as tiny-panel trainable and design a separate registered generalization/inductive-bias or data-coverage experiment. Do not call R1 qualified.",
+    "capacity_or_optimization_scaling_limit": "Register one targeted capacity or optimization intervention; do not infer missing public state without an exact collision.",
+    "nonmonotonic_training_instability": "Diagnose seed, lineage, numerical, and optimization instability before architectural interpretation.",
+    "partial_seed_lineage_or_factor_fit": "Use the factor-, lineage-, and seed-specific profile to register one narrow follow-up; do not select the best seed as evidence.",
+    "no_16_root_task_fit": "Prioritize the Adapter injection, representational capacity, parent loss, optimizer, and implementation path. This experiment does not distinguish among them."
+  },
+  "required_artifacts": [
+    "parent binding receipt with commit, scientific config, formal result report, train FeatureStore, sources, and neutral tau identities",
+    "immutable root-selection manifest containing both nested panels and selector inputs/digests",
+    "complete exact-collision raw groups and summary; optional near-sensitivity report or explicit unavailable status",
+    "30 fixed-final Adapter checkpoints or registered numerical-failure terminal receipts",
+    "immutable 30-outcome checkpoint registry binding the nested panels, parent train FeatureStore, Predictor identities, and one diagnostic source revision",
+    "complete loss/gradient curves and fixed-milestone evaluations",
+    "per-pair and per-root final evaluation rows with factor, lineage, seed, and tier identities",
+    "machine final report containing both collision and overfit axes, the priority state, and every claim-boundary field",
+    "runtime environment and engineering-adaptation receipt"
+  ],
+  "server_adaptation": {
+    "may_change": [
+      "absolute paths and cache/output locations",
+      "Python, CUDA, compatible PyTorch loading API, and process launcher",
+      "single-GPU or multi-GPU placement",
+      "micro-batch size, gradient accumulation implementation, and worker count when the exact full-panel root-first gradient is preserved",
+      "logging and scheduler infrastructure that does not introduce a model learning-rate scheduler"
+    ],
+    "may_not_change": [
+      "parent identity and train-only information firewall",
+      "root selector or nested panels",
+      "model-visible inputs, Adapter architecture, frozen sources, loss, optimizer hyperparameters, or update count",
+      "30-job grid, paired initialization, fixed final checkpoint, or no-restart rule",
+      "collision key semantics, fixed denominators, run-pass rule, aggregation, state priority, or claim boundary"
+    ]
+  }
+}

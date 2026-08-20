@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "device": "cuda",
+  "parent_experiment_root": "/server/path/to/qwen35_9b_dynamic_rule_lora_baseline_v1/experiments/switchdoor_r1_oracle_rule_context_adapter_v1",
+  "parent_formal_result_report": "/server/path/to/r1/results/confirmation_report.json",
+  "parent_checkpoint_registry": "/server/path/to/r1/artifacts/checkpoint_registry.json",
+  "parent_train_feature_receipt": "/server/path/to/r1/artifacts/audits/feature_cache_train.json",
+  "parent_neutral_tau_receipt": "/server/path/to/r1/artifacts/thresholds/neutral_tau.json",
+  "predictor_checkpoints": {
+    "2026073101": "/server/path/to/j2f/seed_2026073101.pt",
+    "2026073102": "/server/path/to/j2f/seed_2026073102.pt",
+    "2026073103": "/server/path/to/j2f/seed_2026073103.pt"
+  },
+  "decoder_checkpoints_optional": {
+    "2026072901": "/server/path/to/probe_heads/seed_2026072901.pt",
+    "2026072902": "/server/path/to/probe_heads/seed_2026072902.pt",
+    "2026072903": "/server/path/to/probe_heads/seed_2026072903.pt"
+  },
+  "output_root": "/server/path/to/switchdoor_r1d_v1_outputs",
+  "microbatch_roots": 4,
+  "runtime_notes": "Replace every /server/path placeholder. Paths and device placement are adaptable; scientific config, tensor semantics, panels, job grid, update budget, scoring, and state rules are not."
+}
