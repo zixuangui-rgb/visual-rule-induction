@@ -1,0 +1,21 @@
+{
+  "device": "server selected",
+  "engineering_adaptations": [
+    {
+      "adaptation_id": "NONE",
+      "note": "no engineering adaptations"
+    }
+  ],
+  "protocol_deviations": [
+    {
+      "deviation_id": "NONE",
+      "note": "no protocol deviations"
+    }
+  ],
+  "incidents": [
+    {
+      "incident_id": "NONE",
+      "note": "no incidents or retries"
+    }
+  ]
+}

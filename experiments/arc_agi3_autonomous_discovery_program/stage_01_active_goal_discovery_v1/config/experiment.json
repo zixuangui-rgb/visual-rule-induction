@@ -1,0 +1,302 @@
+{
+  "protocol_id": "arc-agi3-stage01-active-goal-discovery-v1",
+  "schema_version": "1.0",
+  "question": "With exact public state and known SwitchDoor dynamics, can a public-only planner choose and revise a green/blue goal order from exact belief, finish L1, and carry factual belief into a fresh L2 with low real-action cost?",
+  "scope": {
+    "known": [
+      "public symbolic state",
+      "movement, collision, button and door dynamics",
+      "locations and identities of both visible candidate goals",
+      "the registered prior over which goal is correct"
+    ],
+    "hidden": [
+      "the game-private correct target color"
+    ],
+    "excluded": [
+      "LLM or learned history reader",
+      "new JEPA or predictor training",
+      "unknown dynamics or open rule discovery",
+      "RGB perception qualification",
+      "ARC-AGI-3 benchmark claims"
+    ]
+  },
+  "task": {
+    "grid_size": 7,
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "statuses": [
+      "CONTINUE",
+      "WIN"
+    ],
+    "target_colors": [
+      "green",
+      "blue"
+    ],
+    "levels_per_root": 2,
+    "fixed_target_across_levels": true,
+    "wrong_goal_status": "CONTINUE",
+    "correct_goal_status": "WIN",
+    "physical_rule": "INTERACT while standing on the single button opens the single door permanently",
+    "one_real_action_then_replan": true
+  },
+  "design": {
+    "independent_unit": "one root_id equals one independent dyad containing exactly two fresh layouts L1 and L2 before target, prior, arm or repeat intervention",
+    "root_id_and_dyad_id_are_identical": true,
+    "independent_root_dyads_per_factor_cell": {
+      "development": 64,
+      "selection": 16,
+      "confirmation": 64
+    },
+    "split_unit": "complete_two_level_root_dyad_and_its_d4_orbit",
+    "panels_use_independent_root_banks": true,
+    "panels": {
+      "core_uniform": {
+        "priors_p_green": [
+          0.5
+        ],
+        "role": "low_regret_closed_loop_and_cross_level_belief_carry",
+        "primary_contrast": "active_goal_main_minus_bayes_goal_teacher_noninferiority",
+        "claim_boundary": "closed-loop correctness under a distribution where nearest-first may already be Bayes-optimal"
+      },
+      "prior_conditioned_goal_ordering": {
+        "priors_p_green": [
+          0.1,
+          0.9
+        ],
+        "prior_choice_rationale": "pre-run model-free structural headroom audit; symmetric 0.25/0.75 priors had mean cap-normalized teacher-progress headroom below the registered 0.02 SESOI, so the stronger symmetric family was frozen before any server arm result or confirmation root was generated",
+        "role": "prior_conditioned_bayes_risk_goal_ordering_under_registered_decision_disagreement",
+        "primary_contrast": "active_goal_main_minus_progress_only",
+        "claim_boundary": "use of a public prior and observation-conditioned recovery cost; not differential information quantity or open-ended VOI"
+      }
+    },
+    "splits": {
+      "development": {
+        "independent_root_dyad_count_per_panel": 2304,
+        "generation_seed": 2026082011,
+        "role": "implementation_debugging_and_bounded_recipe_development"
+      },
+      "selection": {
+        "independent_root_dyad_count_per_panel": 576,
+        "generation_seed": 2026082012,
+        "role": "freeze_the_strongest_non_oracle_baseline_once"
+      },
+      "confirmation": {
+        "independent_root_dyad_count_per_panel": 2304,
+        "generation_seed": 2026082013,
+        "role": "fresh_one_shot_confirmatory_readout"
+      }
+    },
+    "factors": {
+      "topology": [
+        "straight_h",
+        "straight_v",
+        "zigzag_h",
+        "zigzag_v"
+      ],
+      "probe_cost_direction": [
+        "green_cheaper",
+        "blue_cheaper",
+        "symmetric"
+      ],
+      "button_position": [
+        "near_start",
+        "off_axis",
+        "near_door"
+      ],
+      "exact_balance_within_panel_and_split": true,
+      "d4_equivalent_layouts_cannot_cross_splits": true
+    },
+    "target_twins": [
+      "green",
+      "blue"
+    ],
+    "twin_aggregation": {
+      "core_uniform": "weight each target twin by 0.5",
+      "prior_conditioned_goal_ordering": "within each prior variant weight green by p_green and blue by 1-p_green, then average the two registered prior variants"
+    },
+    "layout": {
+      "oracle_action_range_per_level": [
+        8,
+        24
+      ],
+      "maximum_extra_walls": 3,
+      "require_context_independent_reversal_feasible_band": true,
+      "minimum_unique_teacher_expected_cost_gap": 2,
+      "eligibility_uses_target_or_student_results": false
+    }
+  },
+  "policies": {
+    "required_stage1_arms": [
+      "oracle_target",
+      "scripted_v33",
+      "random_legal_cycle_safe",
+      "nearest_first",
+      "progress_only",
+      "novelty_only",
+      "active_goal_main"
+    ],
+    "causal_controls": [
+      "bayes_goal_teacher",
+      "no_feedback_update",
+      "level_reset",
+      "prior_blind"
+    ],
+    "panel_arms": {
+      "core_uniform": [
+        "oracle_target",
+        "scripted_v33",
+        "random_legal_cycle_safe",
+        "nearest_first",
+        "progress_only",
+        "novelty_only",
+        "active_goal_main",
+        "bayes_goal_teacher",
+        "no_feedback_update",
+        "level_reset"
+      ],
+      "prior_conditioned_goal_ordering": [
+        "oracle_target",
+        "scripted_v33",
+        "random_legal_cycle_safe",
+        "nearest_first",
+        "progress_only",
+        "novelty_only",
+        "active_goal_main",
+        "bayes_goal_teacher",
+        "no_feedback_update",
+        "level_reset",
+        "prior_blind"
+      ]
+    },
+    "scripted_probe_orders": [
+      "green_first",
+      "blue_first"
+    ],
+    "random_repetitions": 8,
+    "random_legal_cycle_safe": {
+      "objective": "while factual public belief is unresolved, choose a uniform random currently executable public goal intent whenever a new macro target is required, followed by the common exact one-action router; once belief is resolved, exploit the resolved public target like the other public baselines",
+      "private_information": "none"
+    },
+    "deterministic_repetitions": 1,
+    "common_candidate_intents": [
+      "green",
+      "blue"
+    ],
+    "active_goal_main": {
+      "objective": "minimum exact posterior-weighted total primitive actions over the complete first-goal feedback tree and recovery suffix",
+      "implementation_constraint": "generic hypothesis rollout; it must not call the independent exact teacher selector or teacher BFS helpers"
+    },
+    "progress_only": {
+      "objective": "minimum primitive actions to the first candidate goal feedback",
+      "single_difference_from_active": "mask all observation-conditioned continuation value after the first goal feedback; keep candidates, exact dynamics, horizon, tie-break, controller and real-action cap unchanged"
+    },
+    "novelty_only": {
+      "objective": "maximum number of not-yet-visited public states along a candidate macro, with shorter macro then registered color order as ties"
+    }
+  },
+  "budget": {
+    "action_cap_rule": "for each root dyad, use three times the maximum over L1 and L2 exact try-first-then-other cost as the shared per-level cap",
+    "action_cap_multiplier": 3,
+    "same_cap_for_all_levels_arms_twins_priors_and_repeats_within_root": true,
+    "planner_candidate_budget": 2,
+    "wall_clock_timeout_is_not_a_scientific_budget": true
+  },
+  "randomization": {
+    "domain_separated": true,
+    "panel_seed": 2026082041,
+    "target_seed": 2026082042,
+    "prior_seed": 2026082043,
+    "arm_order_seed": 2026082051,
+    "random_policy_seed": 2026082061,
+    "tie_break_order": [
+      "green",
+      "blue"
+    ]
+  },
+  "statistics": {
+    "population": "the frozen eligibility-conditioned symbolic generator distribution",
+    "primary_metric": "completion_weighted_oracle_normalized_efficiency",
+    "metric_definition": "0 if L1 or L2 is incomplete; otherwise clip(1 - (actual_actions-oracle_actions)/(root_cap-oracle_actions), 0, 1)",
+    "goal_ordering_primary_cost": "L1 capped real-action cost: actual actions through WIN when complete, otherwise the shared root cap",
+    "fixed_denominator": "all registered root-target-prior-arm-repeat rows, including timeouts and policy failures",
+    "aggregation_order": [
+      "orders_or_random_repeats_within_target_prior_root",
+      "target_twins_using_registered_prior_weights",
+      "paired_prior_variants_within_root",
+      "independent_roots"
+    ],
+    "bootstrap": {
+      "unit": "complete_root_dyad",
+      "stratified_by": [
+        "topology",
+        "probe_cost_direction",
+        "button_position"
+      ],
+      "replicates": 20000,
+      "seed": 2026082091,
+      "confidence_level": 0.95
+    },
+    "precision_basis": "confirmation has 2304 independent root dyads; a worst-case binary proportion has an approximate 95% half-width of 0.0204, and a paired continuous effect with root-level SD 0.30 has an approximate 95% half-width of 0.0123; actual paired SD and bootstrap intervals must be reported",
+    "selection_baseline_candidates": [
+      "scripted_v33",
+      "random_legal_cycle_safe",
+      "nearest_first",
+      "progress_only",
+      "novelty_only"
+    ],
+    "selection_tie_order": [
+      "progress_only",
+      "nearest_first",
+      "scripted_v33",
+      "random_legal_cycle_safe",
+      "novelty_only"
+    ]
+  },
+  "decision": {
+    "validity_requires": [
+      "zero split or D4-orbit overlap",
+      "all registered rows included exactly once",
+      "zero pre-feedback private-target leakage",
+      "only real goal-entry events update factual belief",
+      "one real action followed by replanning",
+      "same root action cap and candidate intents across arms",
+      "exact replay and finite scores"
+    ],
+    "core_uniform": {
+      "noninferiority_margin": 0.01,
+      "active_teacher_optimal_intent_agreement_min": 1.0,
+      "minimum_active_minus_level_reset_l2_cost_efficiency": 0.02,
+      "l2_directional_correctness_min": 0.95,
+      "qualified_label": "QUALIFIED_LOW_REGRET_CLOSED_LOOP"
+    },
+    "prior_conditioned_goal_ordering": {
+      "minimum_primary_effect": 0.02,
+      "primary_ci_lower_must_exceed": 0.0,
+      "minimum_teacher_progress_decision_disagreement_fraction": 0.25,
+      "prior_flip_teacher_agreement_min": 0.95,
+      "active_teacher_optimal_intent_agreement_min": 1.0,
+      "active_teacher_noninferiority_margin": 0.01,
+      "qualified_label": "QUALIFIED_PRIOR_CONDITIONED_GOAL_ORDERING"
+    },
+    "states": [
+      "CONTRACT_INVALID",
+      "ASSAY_INDETERMINATE",
+      "VALID_NEGATIVE",
+      "VALID_INCONCLUSIVE",
+      "QUALIFIED_LOW_REGRET_CLOSED_LOOP",
+      "QUALIFIED_PRIOR_CONDITIONED_GOAL_ORDERING"
+    ],
+    "poor_performance_stops_registered_arms": false
+  },
+  "handoff": {
+    "only_return_file": "STAGE_01_SERVER_RETURN.zh.md",
+    "server_keeps_raw_artifacts": true,
+    "markdown_must_include_machine_readable_json_appendix": true,
+    "markdown_is_sufficient_for_stage_decision_but_not_independent_raw_rescoring": true
+  }
+}
