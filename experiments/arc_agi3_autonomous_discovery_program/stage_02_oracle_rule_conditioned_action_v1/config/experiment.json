@@ -1,0 +1,744 @@
+{
+  "protocol_id": "arc-agi3-stage02-oracle-rule-conditioned-action-v1",
+  "schema_version": "1.0",
+  "status": "reference_implementation_pending_server_execution",
+  "question": "On fresh paired SwitchDoor roots whose tasks are specified by a public GoalSpec, can a learned visual policy use the complete causal history and an oracle typed transition rule to select the correct next real action, including directional action changes when only one rule field changes?",
+  "scope": {
+    "included": [
+      "frozen V-JEPA encoding of current and historical real RGB observations",
+      "explicit oracle TransitionRule and separate public GoalSpec",
+      "supervised five-action Qwen3.5-9B projector plus language-LoRA policy",
+      "strict same-image same-history mapping-rule twins",
+      "controlled matched-prefix response-rule twins",
+      "same-image history-progress twins",
+      "natural response-task closed-loop execution",
+      "matched modality and rule controls",
+      "one fixed held-out rule-composition challenge"
+    ],
+    "excluded": [
+      "learned rule discovery or a Stage 1B reader checkpoint",
+      "predicted-latent candidate branches or a learned Predictor",
+      "value-model or reinforcement-learning attribution",
+      "test-time weight updates",
+      "unknown rule families or DSL expansion",
+      "JEPA necessity claims",
+      "ARC-AGI-3 benchmark claims"
+    ],
+    "highest_claim": "On the registered synthetic SwitchDoor tasks specified by public GoalSpecs, a frozen-base learned policy can causally consume a correct typed rule together with visual causal history to improve next-action selection over matched controls; this experiment does not separately identify causal use of GoalSpec, rule discovery or rule-conditioned consequence prediction."
+  },
+  "scientific_sources": {
+    "physics": "visual_rule_baseline.core.step",
+    "renderer": "visual_rule_baseline.renderer.render_png",
+    "rule_schema": {
+      "switch_mapping": [
+        "same_color",
+        "cross_color"
+      ],
+      "door_response": [
+        "open_only",
+        "toggle"
+      ],
+      "model_visible_rule_id": false
+    },
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ]
+  },
+  "design": {
+    "independent_unit": "one base root sampled before subtask layout, rule twin, history twin, decision, rollout, recipe or training seed",
+    "within_root_repeated_measures": [
+      "mapping and response factor edges",
+      "rule endpoints",
+      "history endpoints",
+      "sixteen decision records",
+      "natural response episodes",
+      "training recipes",
+      "three training seeds"
+    ],
+    "splits": {
+      "preflight": {
+        "roots": 64,
+        "seed": 2026082411,
+        "role": "contract, solvability, leakage and finite-compute checks only"
+      },
+      "train": {
+        "roots": 2048,
+        "seed": 2026082412,
+        "role": "model fitting only"
+      },
+      "dev": {
+        "roots": 256,
+        "seed": 2026082413,
+        "role": "one fixed pre-confirmation execution rehearsal; no epoch or seed selection"
+      },
+      "confirmation": {
+        "roots": 512,
+        "seed": 2026082414,
+        "role": "generated and exposed only after every registered checkpoint is frozen"
+      }
+    },
+    "decisions_per_root": 16,
+    "unique_public_inputs_per_root": 12,
+    "public_input_repeat_structure": "mapping_direct and neutral_specificity deliberately reuse the same four public factor corners and are scored as root-internal repeated measures, never independent samples",
+    "decision_panels": {
+      "mapping_direct": {
+        "records_per_root": 4,
+        "role": "primary same-image same-prefix single-mapping-field counterfactual pairs",
+        "required_contract": "each endpoint has one unique optimal action and the two actions differ"
+      },
+      "response_direct": {
+        "records_per_root": 4,
+        "role": "mandatory controlled causal support using exactly two effective interactions",
+        "required_contract": "each endpoint has one unique optimal action and the two actions differ"
+      },
+      "history_direct": {
+        "records_per_root": 4,
+        "role": "same current image, rule and goal with different causal progress histories",
+        "required_contract": "each endpoint has one unique optimal action and the two actions differ"
+      },
+      "neutral_specificity": {
+        "records_per_root": 4,
+        "role": "single-field rule changes that must not change the optimal next action",
+        "required_contract": "both endpoints share the same unique optimal action"
+      }
+    },
+    "episode_panel": {
+      "name": "response_episode",
+      "scenarios_per_root": 4,
+      "recipes": [
+        "qwen_full"
+      ],
+      "goal": "interact with each switch at least twice, finish with both doors open and reach the goal",
+      "conditions": [
+        "correct_rule",
+        "paired_response_flipped_rule"
+      ],
+      "environment_always_uses_gold_rule": true,
+      "action_cap": 32
+    },
+    "blocking": [
+      "target-door color",
+      "mapping factor",
+      "response factor",
+      "gold interaction-versus-movement action class"
+    ],
+    "randomized_nuisance_factors": [
+      "D4 orientation",
+      "barrier topology"
+    ],
+    "nuisance_coverage_contract": "D4 orientation and barrier topology are randomized within every split and protected by bundled D4 semantic-orbit exclusion; they are not quota blocks or independent units",
+    "split_isolation": [
+      "root identity",
+      "complete bundled-layout semantic orbit",
+      "exact rendered frame bytes"
+    ],
+    "randomization": {
+      "root_order_seed": 2026082421,
+      "recipe_run_order_seed": 2026082422,
+      "rule_shuffle_seed": 2026082423,
+      "bootstrap_seed": 2026082424,
+      "action_tie_break_order": [
+        "MOVE_UP",
+        "MOVE_DOWN",
+        "MOVE_LEFT",
+        "MOVE_RIGHT",
+        "INTERACT"
+      ]
+    },
+    "precision_basis": "512 confirmation roots give an approximate 95-percent half-width of 4.3 percentage points for a Bernoulli root endpoint at worst-case p=0.5; formal uncertainty uses paired root-first bootstrap."
+  },
+  "public_input": {
+    "history_contract": "o0, a0, status1, o1, ..., a(t-1), status(t), ot from the real episode only",
+    "complete_from_episode_start": true,
+    "maximum_actions": 32,
+    "current_observation_separate_from_prior_history": true,
+    "observation": {
+      "source": "deterministic 896x896 salient RGB PNG",
+      "model_path": "RGB -> frozen V-JEPA -> [49,768] -> learned soft tokens",
+      "renderer_profile": "salient",
+      "resolution": 896
+    },
+    "event_fields": [
+      "observation",
+      "executed_action",
+      "factual_status",
+      "event_order"
+    ],
+    "rule_fields": [
+      "switch_mapping",
+      "door_response"
+    ],
+    "goal_fields": [
+      "must_reach_goal",
+      "minimum_switch_interactions",
+      "exact_total_switch_interactions",
+      "required_final_doors"
+    ],
+    "forbidden_model_fields": [
+      "C0",
+      "C1",
+      "C2",
+      "C3",
+      "root_id",
+      "record_id",
+      "split",
+      "panel",
+      "pair_id",
+      "coordinates",
+      "symbolic_state",
+      "private_interaction_counter",
+      "gold_action",
+      "optimal_action_set",
+      "oracle_plan",
+      "oracle_cost",
+      "future_observation",
+      "scorer_metadata"
+    ]
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "revision": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "input_size": 384,
+    "native_shape": [
+      576,
+      768
+    ],
+    "pooled_shape": [
+      49,
+      768
+    ],
+    "preprocess": "resize short side to 384, center crop 384, ImageNet normalization",
+    "pooling": "adaptive average pool to 7x7",
+    "frozen": true
+  },
+  "language_model": {
+    "model_id": "Qwen/Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "text_hidden_size": 4096,
+    "num_hidden_layers": 32,
+    "full_attention_layers": [
+      3,
+      7,
+      11,
+      15,
+      19,
+      23,
+      27,
+      31
+    ],
+    "base_weights_frozen": true,
+    "token_embeddings_frozen": true,
+    "lm_head_frozen": true,
+    "thinking": false
+  },
+  "projector": {
+    "initialization": "fresh seed-paired initialization shared by all Qwen recipes",
+    "latent_dim": 768,
+    "patch_count": 49,
+    "soft_tokens_per_frame": 4,
+    "attention_heads": 8,
+    "mlp_width": 2048,
+    "dropout": 0.0
+  },
+  "compact_model": {
+    "role": "diagnostic learned achievability reference, not a substitute for Qwen qualification",
+    "hidden_dim": 256,
+    "current_spatial_layers": 2,
+    "history_gru_layers": 1,
+    "fusion_layers": 2,
+    "attention_heads": 8,
+    "dropout": 0.0,
+    "rule_representation": "separate mapping and response factor tokens",
+    "action_head": "shared five-candidate scorer"
+  },
+  "recipes": {
+    "qwen_full": {
+      "family": "qwen",
+      "visual": "observed",
+      "history": "observed",
+      "rule": "correct",
+      "train_rules": [
+        "C0",
+        "C1",
+        "C2",
+        "C3"
+      ]
+    },
+    "qwen_rule_blind": {
+      "family": "qwen",
+      "visual": "observed",
+      "history": "observed",
+      "rule": "constant_unknown",
+      "train_rules": [
+        "C0",
+        "C1",
+        "C2",
+        "C3"
+      ]
+    },
+    "qwen_rule_shuffled": {
+      "family": "qwen",
+      "visual": "observed",
+      "history": "observed",
+      "rule": "split-and-panel-specific fixed wrong-rule codebook; tests correct alignment, not compositional semantics",
+      "train_rules": [
+        "C0",
+        "C1",
+        "C2",
+        "C3"
+      ]
+    },
+    "qwen_history_blind": {
+      "family": "qwen",
+      "visual": "observed_current_only",
+      "history": "current frame only; no prior event slots, count, actions or statuses",
+      "rule": "correct",
+      "train_rules": [
+        "C0",
+        "C1",
+        "C2",
+        "C3"
+      ]
+    },
+    "qwen_visual_blind": {
+      "family": "qwen",
+      "visual": "zero_latents",
+      "history": "actions_status_and_order_only",
+      "rule": "correct",
+      "train_rules": [
+        "C0",
+        "C1",
+        "C2",
+        "C3"
+      ]
+    },
+    "qwen_c3_composition": {
+      "family": "qwen",
+      "visual": "observed",
+      "history": "observed",
+      "rule": "correct",
+      "train_rules": [
+        "C0",
+        "C1",
+        "C2"
+      ],
+      "confirmation_rules": [
+        "C3"
+      ],
+      "role": "secondary composition challenge only"
+    },
+    "compact_full": {
+      "family": "compact",
+      "visual": "observed",
+      "history": "observed",
+      "rule": "correct",
+      "train_rules": [
+        "C0",
+        "C1",
+        "C2",
+        "C3"
+      ]
+    }
+  },
+  "training": {
+    "seeds": [
+      2026082401,
+      2026082402,
+      2026082403
+    ],
+    "checkpoint_count": 21,
+    "epochs": 3,
+    "early_stopping": false,
+    "global_effective_batch_size": 32,
+    "optimizer": "AdamW",
+    "projector_learning_rate": 0.0002,
+    "lora_learning_rate": 0.0001,
+    "compact_learning_rate": 0.0002,
+    "weight_decay": 0.01,
+    "gradient_clip_norm": 1.0,
+    "lora": {
+      "rank": 16,
+      "alpha": 32,
+      "dropout": 0.05,
+      "bias": "none",
+      "targets": "all q/k/v/o/gate/up/down projections in the resolved language backbone and no visual/projector/lm-head modules"
+    },
+    "loss": "negative log marginal probability of the complete exact optimal-action set",
+    "root_weighting": "each root has exactly sixteen decision records and equal total weight",
+    "expected_rule_records_per_root": {
+      "C0": 5,
+      "C1": 3,
+      "C2": 5,
+      "C3": 3
+    },
+    "selection": "use the fixed final epoch for every registered seed; dev cannot select seed, epoch, prompt or recipe",
+    "paired_initialization": "within each training seed all Qwen recipes start from byte-identical projector and LoRA initialization before recipe-specific inputs"
+  },
+  "inference": {
+    "candidate_actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "scoring": "length-normalized conditional log likelihood",
+    "free_generation_used_for_formal_action": false,
+    "tie_break": "first action in the registered canonical order",
+    "closed_loop": "execute exactly one selected action in the gold-rule environment, append only the real successor event, then replan"
+  },
+  "evaluation": {
+    "primary_panel": "mapping_direct",
+    "primary_endpoint": "root_macro_paired_rule_action_joint_exact",
+    "primary_recipe": "qwen_full",
+    "primary_comparator": "qwen_rule_blind",
+    "primary_contrast": "qwen_full minus qwen_rule_blind on the same roots and paired seed indices",
+    "root_aggregation": "within each root average the registered mapping edges after requiring both endpoints correct; then average the three paired training seeds",
+    "bootstrap_replicates": 10000,
+    "bootstrap_seed_offsets": {
+      "primary_mapping_rule_effect": 0,
+      "response_rule": 4,
+      "history_content": 1,
+      "visual_content": 2,
+      "correct_rule_alignment": 3,
+      "neutral_specificity": 20,
+      "natural_response_rollout": 1,
+      "compact_headroom": 5
+    },
+    "confidence_level": 0.95,
+    "required_support": [
+      "response_direct factor-specific joint exact",
+      "history_direct joint exact and history-blind contrast",
+      "neutral_specificity non-flip",
+      "natural response-episode correct-rule versus response-flipped-rule action regret",
+      "five-action confusion and optimal-set probability mass",
+      "per-seed root-first estimates"
+    ],
+    "composition_challenge": {
+      "role": "DIAGNOSTIC",
+      "blocks_qualification": false,
+      "interpretation": "Report the fixed C3 held-out-composition result, but never use it to select or veto the Stage 2 result state."
+    },
+    "adjudication": {
+      "ci_rules": {
+        "positive_effect": {
+          "pass": "ci95_lower_gt_0",
+          "fail": "ci95_upper_lte_0",
+          "otherwise": "INDETERMINATE"
+        }
+      },
+      "criteria": [
+        {
+          "criterion_id": "primary_mapping_rule_effect",
+          "source": {
+            "object": "decision_score",
+            "kind": "primary_contrast",
+            "key": "qwen_full_minus_qwen_rule_blind"
+          },
+          "ci_rule": "positive_effect",
+          "role": "QUALIFYING"
+        },
+        {
+          "criterion_id": "response_rule",
+          "source": {
+            "object": "decision_score",
+            "kind": "recipe_contrast",
+            "contrast_id": "response_rule"
+          },
+          "ci_rule": "positive_effect",
+          "role": "QUALIFYING"
+        },
+        {
+          "criterion_id": "history_content",
+          "source": {
+            "object": "decision_score",
+            "kind": "recipe_contrast",
+            "contrast_id": "history_content"
+          },
+          "ci_rule": "positive_effect",
+          "role": "QUALIFYING"
+        },
+        {
+          "criterion_id": "visual_content",
+          "source": {
+            "object": "decision_score",
+            "kind": "recipe_contrast",
+            "contrast_id": "visual_content"
+          },
+          "ci_rule": "positive_effect",
+          "role": "QUALIFYING"
+        },
+        {
+          "criterion_id": "correct_rule_alignment",
+          "source": {
+            "object": "decision_score",
+            "kind": "recipe_contrast",
+            "contrast_id": "correct_rule_alignment"
+          },
+          "ci_rule": "positive_effect",
+          "role": "QUALIFYING"
+        },
+        {
+          "criterion_id": "neutral_specificity",
+          "source": {
+            "object": "decision_score",
+            "kind": "specificity_contrast",
+            "key": "paired_root_bootstrap"
+          },
+          "ci_rule": "positive_effect",
+          "role": "QUALIFYING"
+        },
+        {
+          "criterion_id": "natural_response_rollout",
+          "source": {
+            "object": "episode_score",
+            "kind": "paired_contrast",
+            "key": "paired_response_flipped_minus_correct_action_regret"
+          },
+          "ci_rule": "positive_effect",
+          "role": "QUALIFYING"
+        },
+        {
+          "criterion_id": "compact_headroom",
+          "source": {
+            "object": "decision_score",
+            "kind": "recipe_contrast",
+            "contrast_id": "compact_headroom"
+          },
+          "ci_rule": "positive_effect",
+          "role": "DIAGNOSTIC"
+        }
+      ],
+      "state_priority": [
+        {
+          "state": "CONTRACT_INVALID",
+          "when": {
+            "contract": "INVALID"
+          }
+        },
+        {
+          "state": "VALID_INCONCLUSIVE",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "INDETERMINATE"
+            }
+          }
+        },
+        {
+          "state": "VALID_QWEN_INTERFACE_FAILURE_COMPACT_POSITIVE",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "FAIL",
+              "compact_headroom": "PASS"
+            }
+          }
+        },
+        {
+          "state": "VALID_NEGATIVE_ACTION_INTERFACE",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "FAIL",
+              "compact_headroom": "FAIL"
+            }
+          }
+        },
+        {
+          "state": "VALID_RULE_IGNORED_OR_SHORTCUT",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "FAIL"
+            }
+          }
+        },
+        {
+          "state": "VALID_MAPPING_ONLY_RESPONSE_FAILURE",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "PASS",
+              "response_rule": "FAIL"
+            }
+          }
+        },
+        {
+          "state": "VALID_INCONCLUSIVE",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "PASS",
+              "response_rule": "INDETERMINATE"
+            }
+          }
+        },
+        {
+          "state": "VALID_HISTORY_OR_VISUAL_BOTTLENECK",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "PASS"
+            },
+            "any": {
+              "history_content": "FAIL",
+              "visual_content": "FAIL"
+            }
+          }
+        },
+        {
+          "state": "VALID_INCONCLUSIVE",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "PASS"
+            },
+            "any": {
+              "history_content": "INDETERMINATE",
+              "visual_content": "INDETERMINATE"
+            }
+          }
+        },
+        {
+          "state": "VALID_RULE_IGNORED_OR_SHORTCUT",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "PASS"
+            },
+            "any": {
+              "correct_rule_alignment": "FAIL",
+              "neutral_specificity": "FAIL"
+            }
+          }
+        },
+        {
+          "state": "VALID_INCONCLUSIVE",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "PASS"
+            },
+            "any": {
+              "correct_rule_alignment": "INDETERMINATE",
+              "neutral_specificity": "INDETERMINATE"
+            }
+          }
+        },
+        {
+          "state": "VALID_DECISION_ONLY_ROLLOUT_FAILURE",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "PASS",
+              "natural_response_rollout": "FAIL"
+            }
+          }
+        },
+        {
+          "state": "VALID_INCONCLUSIVE",
+          "when": {
+            "all": {
+              "primary_mapping_rule_effect": "PASS",
+              "natural_response_rollout": "INDETERMINATE"
+            }
+          }
+        },
+        {
+          "state": "QUALIFIED_STAGE2_DIRECT_RULE_ACTION",
+          "when": {
+            "contract": "VALID",
+            "all": {
+              "primary_mapping_rule_effect": "PASS",
+              "response_rule": "PASS",
+              "history_content": "PASS",
+              "visual_content": "PASS",
+              "correct_rule_alignment": "PASS",
+              "neutral_specificity": "PASS",
+              "natural_response_rollout": "PASS"
+            }
+          }
+        }
+      ]
+    },
+    "missing_or_invalid_predictions": "explicit MODEL_FAILURE rows remain in the fixed denominator and score incorrect; a missing formal row or cell invalidates execution before scoring",
+    "confirmation_use": "one execution after all twenty-one checkpoints, prompts, inference code and checkpoint registry are frozen"
+  },
+  "result_states": [
+    "CONTRACT_INVALID",
+    "VALID_RULE_IGNORED_OR_SHORTCUT",
+    "VALID_QWEN_INTERFACE_FAILURE_COMPACT_POSITIVE",
+    "VALID_MAPPING_ONLY_RESPONSE_FAILURE",
+    "VALID_HISTORY_OR_VISUAL_BOTTLENECK",
+    "VALID_DECISION_ONLY_ROLLOUT_FAILURE",
+    "VALID_NEGATIVE_ACTION_INTERFACE",
+    "VALID_INCONCLUSIVE",
+    "QUALIFIED_STAGE2_DIRECT_RULE_ACTION"
+  ],
+  "stopping": {
+    "performance_never_stops_registered_arms": true,
+    "valid_stop_reasons": [
+      "unsolvable or non-discriminative registered task",
+      "data or answer leakage",
+      "split or semantic-orbit overlap",
+      "wrong model, encoder, checkpoint or recipe identity",
+      "broken pairing or fixed denominator",
+      "non-finite computation that cannot be represented as a registered model failure",
+      "unrecoverable runtime or infrastructure failure"
+    ]
+  },
+  "reporting": {
+    "single_return_file": "STAGE2_SERVER_REPORT.md",
+    "required_machine_block": "canonical_result_json",
+    "raw_artifacts_remain_on_server": true,
+    "required_validity_check_ids": [
+      "scientific_source_identity",
+      "split_isolation",
+      "decision_pair_contracts",
+      "causal_history_boundary",
+      "public_private_firewall",
+      "episode_gold_rule",
+      "recipe_parameter_and_initialization",
+      "freeze_before_confirmation",
+      "fixed_denominator_and_root_first",
+      "scorer_parity_and_finite",
+      "protocol_deviation_free"
+    ],
+    "required_artifact_roles": [
+      "data_receipt",
+      "data_audit",
+      "latent_receipt",
+      "checkpoint_registry",
+      "decision_rows",
+      "episode_traces",
+      "root_aggregates",
+      "bootstrap_payload",
+      "runtime_metadata",
+      "canonical_score_payload"
+    ],
+    "supported_claim_policy": {
+      "CONTRACT_INVALID": "none",
+      "VALID_RULE_IGNORED_OR_SHORTCUT": "none",
+      "VALID_QWEN_INTERFACE_FAILURE_COMPACT_POSITIVE": "none",
+      "VALID_MAPPING_ONLY_RESPONSE_FAILURE": "none",
+      "VALID_HISTORY_OR_VISUAL_BOTTLENECK": "none",
+      "VALID_DECISION_ONLY_ROLLOUT_FAILURE": "none",
+      "VALID_NEGATIVE_ACTION_INTERFACE": "none",
+      "VALID_INCONCLUSIVE": "none",
+      "QUALIFIED_STAGE2_DIRECT_RULE_ACTION": "scope.highest_claim"
+    },
+    "required_sections": [
+      "run identity and environment adaptations",
+      "protocol and data validity",
+      "checkpoint completion grid",
+      "primary result and paired root-first uncertainty",
+      "mapping, response, history, visual, specificity and composition panels",
+      "closed-loop episodes and failures",
+      "result state and claim boundary",
+      "artifact index with server paths and digests"
+    ]
+  },
+  "runtime_adaptable": [
+    "Python, CUDA, PyTorch, Transformers and PEFT compatible versions",
+    "single or multi-GPU topology, sharding, gradient accumulation and launcher",
+    "cache, log, checkpoint and artifact paths",
+    "attention backend, container, scheduler and performance optimization",
+    "compatible V-JEPA and Qwen loading APIs",
+    "microbatch size while preserving the global effective batch and sample order semantics"
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "protocol_id": "arc-agi3-stage02-oracle-rule-conditioned-action-v1",
+  "config_sha256": null,
+  "source_commit": null,
+  "implementation_identity": {
+    "prompt": {
+      "path": null,
+      "sha256": null
+    },
+    "implementation_files": [],
+    "aggregate_sha256": null
+  },
+  "dev_completion": {
+    "status": null,
+    "decision_rows": null,
+    "episode_rows": null,
+    "prompt_sha256": null,
+    "implementation_identity_sha256": null,
+    "decision_latent_manifest_sha256": null,
+    "episode_online_encoder_identity_sha256": null,
+    "decision_labels": {
+      "path": null,
+      "sha256": null,
+      "rows": 4096,
+      "roots": 256
+    },
+    "episode_labels": {
+      "path": null,
+      "sha256": null,
+      "rows": 1024,
+      "roots": 256
+    },
+    "decision_files": [],
+    "episode_files": []
+  },
+  "frozen_at_utc": null,
+  "confirmation_opened_at_utc": null,
+  "confirmation_data_sha256": null,
+  "checkpoint_grid_sha256": null,
+  "registry_scientific_sha256": null,
+  "checkpoints": {
+    "compact_full": {
+      "2026082401": null,
+      "2026082402": null,
+      "2026082403": null
+    },
+    "qwen_c3_composition": {
+      "2026082401": null,
+      "2026082402": null,
+      "2026082403": null
+    },
+    "qwen_full": {
+      "2026082401": null,
+      "2026082402": null,
+      "2026082403": null
+    },
+    "qwen_history_blind": {
+      "2026082401": null,
+      "2026082402": null,
+      "2026082403": null
+    },
+    "qwen_rule_blind": {
+      "2026082401": null,
+      "2026082402": null,
+      "2026082403": null
+    },
+    "qwen_rule_shuffled": {
+      "2026082401": null,
+      "2026082402": null,
+      "2026082403": null
+    },
+    "qwen_visual_blind": {
+      "2026082401": null,
+      "2026082402": null,
+      "2026082403": null
+    }
+  }
+}

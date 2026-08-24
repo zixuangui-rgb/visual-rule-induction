@@ -4,6 +4,8 @@
 >
 > 创建日期：2026-08-20。
 >
+> 阶段路线修订：2026-08-24。
+>
 > 目标：让 agent 在没有规则说明、没有目标标签、且真实环境动作有成本的条件下，
 > 通过主动探索积累证据，形成可检验的规则信念，并据此规划和完成任务。
 
@@ -33,7 +35,7 @@ ARC-AGI-3 给 agent 一个新的交互环境，但不告诉它规则和目标。
 6. 遇到反例时修正规则与计划；
 7. 以尽可能少的真实环境动作完成越来越难的关卡。
 
-因此，我们的核心目标不是“把整段历史交给 LLM，让它猜一句规则”，也不是
+因此，我们的核心目标不是“把整段历史交给 LLM，让它猜一句规则”，也不止是
 “给当前截图和一句规则，让网络直接输出一个动作”。真正要建立的是下面这个
 可验证闭环：
 
@@ -74,17 +76,21 @@ ARC-AGI-3 给 agent 一个新的交互环境，但不告诉它规则和目标。
 - 视觉/世界模型预测错；
 - 或只是 LLM 输出格式不稳定。
 
-所以本主线采用以下验证顺序：
+所以本主线采用以下能力顺序：
 
 ```text
-先用精确 belief 验证主动探索
-  -> 再用 oracle 可执行规则验证 rule-to-plan
-  -> 再单独训练/验证规则 reader
-  -> 最后冻结接口后接成完整闭环
+先建立利用历史反馈的探索与记忆骨架
+  -> 尽早验证“图像 + 历史 + 已知规则 -> 动作”
+  -> 在精确候选规则中学习主动消歧
+  -> 让 LLM 从真实历史提出 typed rules
+  -> 资格化“LLM 规则 -> Predictor/动作”的反作用接口
+  -> 用多规则 belief 驱动想象、行动与真实反馈修正
+  -> 最后形成自主发现闭环并进入未知机制与 ARC 评估
 ```
 
-也就是说，研发顺序是“模块 3 的最小版本 -> 模块 2 -> 模块 1 -> 集成”，
-而不是先做一个巨大 LLM reader 再期待下游自然工作。
+这一路线既不把所有模块一次性联合训练，也不假设 reader、Predictor 和动作模型
+各自可用后便会自然接通。尤其是“规则读对”与“规则真正改变预测和动作”之间，
+必须有独立的能力阶段。
 
 ---
 
@@ -324,8 +330,9 @@ planner 本身。新主线不再把主要资源放在修这个 Adapter，而改�
 
 ### 当前最关键的路线调整
 
-> 从“先训练一个 reader，再想办法把文本塞回动作网络”，调整为
-> “先建立可验证 belief 与可执行 planner；LLM 只负责扩展候选规则空间”。
+> 从“LLM 读出一句规则就算完成”，调整为“先让 oracle typed rule 能稳定控制
+> 预测与动作，再让 LLM 输出同一种可执行规则工件，最后由多规则 belief 和真实
+> 反馈形成在线修正闭环”。
 
 ### 旧资产在新主线中的复用边界
 
@@ -385,20 +392,25 @@ LLM 可以提出和编译候选；初始先验可以来自冻结训练或既往�
 内 posterior 的证据更新只能依据已经真实发生的事件及 verifier/似然。模拟后继
 不能被当成观察证据，LLM 自报的“90% 确信”也不能直接当 posterior。
 
+同一条 `RuleHypothesis` 需要同时具有两种下游表示：一份可由解释器和 verifier
+执行的 typed artifact，以及一份由确定性 compiler 产生、可供 Predictor/动作模型
+消费的规则条件。二者必须来自同一事实源，不能让自由文本、规则 ID 或另一个隐式
+标签成为实际控制信号。
+
 ### 9.3 规则如何进入规划
 
 planner 不能先把不同规则下的转移平均成一个 latent，再选动作。它必须：
 
-1. 在每条候选规则 `h` 下分别模拟候选动作/短计划；
+1. 在每条候选规则 `h` 下分别让可执行引擎或规则条件 Predictor 模拟候选动作/短计划；
 2. 分别计算任务进展、成功概率、风险和后续可恢复性；
 3. 汇总 belief 加权的利用价值；
 4. 计算动作结果对规则 belief 的预期区分度；
 5. 只执行计划中的第一步真实动作；
 6. 得到真实观察后重新验证和规划。
 
-高置信、确定性规则可使用符号图搜索；多假设情形使用 belief tree、POMCP/BAMCP
-风格的近似搜索。JEPA 的角色是视觉 grounding、局部可行性和短程候选后果，
-而不是规则真值来源或整个长程 planner。
+高置信、确定性规则可使用符号图搜索；多假设情形使用 belief-aware 的近似搜索。
+JEPA 的角色是视觉 grounding 和规则条件下的短程候选后果；动作模型负责把这些
+后果变成选择。规则是否正确仍由真实观察检验，不能由 Predictor 给自己的输出判真。
 
 ### 9.4 没有规则信息时怎样选探索动作
 
@@ -427,497 +439,131 @@ U(plan)
 
 ---
 
-## 10. 阶段总览与依赖关系
+## 10. 新阶段规划：每个 Stage 要获得什么能力
+
+本节只规定能力目标和前后关系，不提前冻结具体模型、数据规模、实验条件或资格阈值。
+这些细节必须等相应 Stage 正式注册时写入独立协议。
+
+事件账本、typed DSL、rule compiler、verifier、真实/预测信息隔离和可回放 trace
+是所有阶段共用的基础，不再作为一个单独研究 Stage。整体能力顺序是：
 
 ```text
-Stage 0 共同事件账本、typed DSL、verifier、planner trace
-   |
-Stage 1 已知动力学下的主动目标发现
-   |
-Stage 2 oracle 可执行规则真正改变多步计划
-   |
-Stage 3 封闭候选集内的主动机制辨识
-   |
-Stage 4 从真实事件历史读取并维护规则 belief
-   |
-Stage 5 读规则 + 主动探索 + 规划的在线闭环
-   |
-Stage 6 视觉 grounding 与 JEPA 的独立增量
-   |
-Stage 7A unknown/OOD 检测
-   |
-Stage 7B typed candidate/DSL 扩展
-   |
-Stage 7C holdout mechanism 闭环
-   |
-Stage 8 ARC-AGI-3 public 开发诊断
-   |
-Stage 9 冻结后的 semi-private/private/competition 评估
+Stage 1  利用历史反馈
+  -> Stage 2  给定规则后正确行动
+  -> Stage 3  在多条规则间主动消歧
+  -> Stage 4  LLM 从经历中提出规则
+  -> Stage 5  LLM 规则真正控制预测与动作
+  -> Stage 6  规则 belief 驱动想象、行动与在线修正
+  -> Stage 7  完整自主发现闭环
+  -> Stage 8  未知机制泛化与 ARC 外部检验
 ```
 
-每个阶段都必须把事前约定的主要条件、对照和评估跑完。性能差是结果，不是
-提前取消其他 arm 或替换 seed 的理由。只有数据泄漏、错误分母、错误身份、
-接口语义不一致、非有限计算或无法恢复的执行故障才使该运行无效。
+这些 Stage 描述的是科学能力，而不是必须串行等待的工程任务。没有共享科学依赖的
+数据生成、接口开发和诊断可以并行；一个阶段的低性能也不使其他独立问题失去研究价值。
 
----
+### Stage 1：让系统会利用历史反馈
 
-## 11. Stage 0：共同基础设施与正控
+目标是建立最基础的经验利用能力。系统在物理机制已知时，能够主动获得目标相关
+反馈、保存已经确认的事实，并让这些事实改变后续行动，而不是反复尝试或忘记前面
+发生过什么。
 
-### 唯一问题
+Stage 1 完成后，后续阶段拥有一个会探索、会记忆真实反馈、会依据新证据重规划的
+基础骨架。现有 Stage 1A、Stage 1B-replay，以及后续检验自生成历史分布迁移的
+Stage 1B-live 都属于这个目标；具体结论仍以各自冻结协议和真实结果为准。
 
-在不训练 reader 的情况下，事实账本、类型化规则、verifier、逐规则模拟和
-单步执行/重规划的数据流是否自洽、可回放、不会看到 gold？
+### Stage 2：让系统在给定规则后正确行动
 
-### 实现范围
-
-- `ObservedEvent` 与对象身份跟踪；
-- 分开的 `goal_belief`、`dynamics_belief`、`ontology_belief`、
-  `hidden_state_belief`；
-- typed DSL/interpreter；
-- 按真实 transition 更新权重的 verifier；
-- 只接收 public planner request 的 planner；
-- 每一步保存候选规则、候选计划、分项效用、真实动作和 belief 更新；
-- exact symbolic engine 下的 oracle replay。
-
-### 关键对照
-
-- 正确 oracle rule；
-- shuffled rule；
-- uniform belief；
-- 隐藏 gold 字段泄漏测试；
-- 同画面、不同规则 twin；
-- deterministic replay 与一步一重规划。
-
-### 完成含义
-
-Stage 0 通过只说明基础设施能诚实地产生下一阶段的 go/no-go 证据；不说明任何
-模型会读规则或会玩 ARC-AGI-3。
-
----
-
-## 12. Stage 1：已知动力学下的主动目标发现
-
-这是新主线应首先实现的实验。它复用 V3.3 的 SwitchDoor 世界，但删掉脚本化
-的 L1 目标访问顺序。
-
-### 12.1 Stage 1A：只测探索 planner
-
-#### 唯一问题
-
-当门、按钮、移动语义都已知，唯一未知量是“绿/蓝哪个目标算成功”时，agent
-能否自己选择低成本的探测顺序，并在得到 `WIN/CONTINUE` 后更新 belief、完成
-L1，再将正确目标带到 fresh L2？
-
-#### 固定项
-
-- 同一注册 SwitchDoor 物理语义、factorized layout generator、动作集合和目标 twins；
-- 动力学、对象 grounding 和 public state 先给 oracle；
-- belief 更新先使用精确枚举，不使用 LLM；
-- T7/HistoryGRU 不进入 Stage 1A；本次正式包只使用 exact public-state symbolic router，
-  视觉部署诊断留到逻辑闭环资格化之后另行注册；
-- 所有 arms 共用冻结的 exact public-state symbolic router；
-- 所有条件具有相同的候选动作、搜索预算和真实动作上限；
-- planner 每次只提交一个真实动作，然后依据真实反馈重规划。
-
-#### 完整条件
-
-| 条件 | 作用 |
-|---|---|
-| `oracle_target` | 已知正确颜色的动作下界/可解性正控 |
-| `scripted_v33` | 现有 V3.3 固定探测顺序基线 |
-| `random_legal_cycle_safe` | 合法随机探索基线 |
-| `nearest_first` | 始终先试当前路径最近的候选目标 |
-| `progress_only` | 与主条件共享候选、动力学、控制器和预算，但在第一次目标反馈处截断，不计算反馈后的恢复路线 |
-| `novelty_only` | 只追求 candidate macro 中未访问的公共状态，诊断 novelty trap |
-| `active_goal_main` | 最小化 exact belief 下包含错误首探恢复分支的完整期望动作代价 |
-
-所有条件都必须在当前 Stage 1 runner 与同一 roots 上并发重跑；`scripted_v33`
-表示复现固定探测策略，不得直接拿历史 V3.3 截图数字当本轮基线。
-
-#### 设计与统计单位
-
-- 同一个 root 的绿/蓝目标 twin 与全部条件配对；
-- 以生成目标干预前的基础布局 identity/dyad 为独立单位；颜色 twin、arm 和
-  environment/planner 随机重复都嵌套其中；
-- 按 D4、拓扑、两个目标路径不对称程度、按钮位置分层/区组；
-- 事前固定随机化 seed 和执行顺序，避免环境时间漂移与 arm 顺序混淆；
-- fresh confirmation 在 planner、utility 和阈值冻结后生成。
-
-#### 主要指标
-
-- L1 与 L2 是否完成；
-- 总真实动作数与相对 oracle 的 excess actions；
-- 获得第一条决定性反馈所需动作；
-- 相对 oracle 最短路径的动作效率；本阶段没有人类基线，不使用正式 RHAE 名称；
-- belief 更新后路线是否按目标 twin 正确翻转；
-- 重复状态、no-op、invalid、reset 和不可逆失败；
-- 反馈后的 contingent recovery value 是否真正改变首探计划。
-
-#### 结果分叉
-
-- `oracle_target` 失败：先修状态表示、局部控制或 macro，不讨论主动探索；
-- `active_goal + oracle dynamics` 失败：问题在效用、搜索深度或计划表示；
-- Core 中 active 与 exact teacher 非劣且 L2 carry 控制方向正确：低遗憾闭环接口成立；
-- prior-conditioned 面板中 active 优于注册的 progress heuristic，且 teacher/headroom/
-  paired-prior route flip 正控成立：只支持注册条件分布内的 Bayes-risk goal ordering；
-- novelty 高但完成差：发生 novelty trap；
-- 完成率高但动作很多：风险/信息权重或搜索视野需要另注册诊断。
-
-如果事前重放显示 `nearest_first` 在整个注册分布上已经等于 Bayes 最优，Stage 1A
-只能证明低 regret 的闭环正确性，不能包装成复杂信息价值优于简单启发式。需要
-检验非平凡 VOI 时，应另注册带明确决策分歧的任务，而不是看完结果后临时加题。
-
-### 12.2 Stage 1B：把精确 belief 换成已有历史 reader
-
-只有在 1A 完成后才做两步：
-
-1. `1B-replay`：冻结 Stage 1A explorer、轨迹前缀、oracle dynamics、grounding、
-   planner、controller 和所有下游，只把 exact belief 换成 T7+HistoryGRU；
-2. `1B-live`：reader 冻结后再进入实时自生成轨迹，单独测分布迁移。
-
-reader 只能在 train/dev roots 训练和适配；confirmation 前冻结。保留 exact
-belief 作为同轨迹正控，不能让 reader 同时改变数据采集 policy。
-
-这样可区分：
-
-- planner 会探索，但 reader 读不懂自生成历史；
-- replay 正确但 live 失败，说明存在自生成轨迹分布迁移；
-- 或两者都正常。
-
-Stage 1B 仍使用 oracle dynamics/public state，只处理绿/蓝二元目标，不声称
-开放规则阅读，也不在这一阶段归因 Predictor/Value。
-
----
-
-## 13. Stage 2：oracle 可执行规则如何真正进入规划
-
-### 唯一问题
-
-在 reader 完全不参与、规则由 oracle typed DSL 提供时，planner 能否因为规则
-不同而产生正确的多步路线翻转？
-
-### 任务扩展
-
-构造双按钮、双门、同画面异规则 twins。候选规则至少分别改变：
-
-- 哪个按钮控制哪扇门（mapping）；
-- 交互使门打开、关闭还是 toggle（response）；
-- 哪条按钮 -> 门 -> 目标路线可行；
-- 必要时加入会使贪心最短路失败的延迟后果。
-
-同一个当前画面、对象位置、候选动作和目标保持不变，只切换可执行规则。
-进入主资格面板的 root 必须事前证明至少有一个可达决策点会因规则不同而改变
-最优动作；规则虽然不同但最优计划完全相同的 root 只进入描述面板。
-
-### 条件
-
-| 条件 | 说明 |
-|---|---|
-| `true_engine_oracle` | 直接用真实环境转移的规划上界 |
-| `executable_correct` | 输入正确 typed rule 的主条件 |
-| `executable_shuffled` | 输入配对错误规则的因果负对照 |
-| `uniform_rule_belief` | 不知道规则的 belief 基线 |
-| `score_only_v33` | 现有目标 Value/cycle-aware 路线基线 |
-
-### 主要判据
-
-- 相反规则 twin 是否让首个关键动作与完整计划方向性翻转；
-- correct rule 是否优于 shuffled/uniform，而不是只提高平均分；
-- 在同预算下的完成率、真实动作数、无效交互和回退次数；
-- oracle engine 有 headroom 时，typed rule planner 是否接近它；
-- planner trace 能否从规则、前置条件、模拟后果重放。
-
-如果正确 oracle rule 都不能稳定改变计划，不能继续把 LLM reader 接进来。
-那时应修的是 DSL expressivity、搜索、macro 或 JEPA 局部后果，而不是读规则。
-Stage 2 的正式面板只使用同一 exact public state 与 symbolic executor；
-`symbolic-only vs hybrid JEPA` 全部留到 Stage 6，避免重复改变表示。
-
----
-
-## 14. Stage 3：封闭候选集内的主动机制辨识
-
-### 唯一问题
-
-当真实规则未知、但完整有限候选库确定包含真规则时，planner 能否主动选择会
-区分行为规则的真实动作，用 observation 更新 posterior，并用更少动作通关？
-
-这一阶段仍不使用 LLM。它把“提出候选规则”暂时替换为精确枚举，从而只检验
-belief update、信息价值和多假设规划。
-
-### 任务与候选集
-
-先使用 J3 的 C0–C3：
+目标是尽早资格化最终动作接口的基本形态：
 
 ```text
-switch_mapping in {same_color, cross_color}
-door_response in {open_only, toggle}
+当前图像 + 因果历史 + oracle typed rule -> 下一真实动作
 ```
 
-目标先固定或已知。agent 知道四条候选程序，但不知道当前 root 的 rule ID。
-观察上等价、会产生相同未来计划的字符串规则必须合并为一个 behavior class。
+系统不仅要收到规则，还要在规则改变时正确改变动作。这个阶段不要求模型自己发现
+规则；它先回答一个更基础的问题：只要规则已经给对，视觉、历史、规则和动作之间的
+接口是否真的可用。
 
-正式 root 必须在注册动作预算内可解，且至少存在一个可达交互，能区分两个会
-导致不同后续计划的 behavior classes。这个 headroom filter 必须只依赖 symbolic
-任务结构，在 confirmation 生成前冻结并报告排除数量，不能按模型结果筛 root。
+Stage 2 完成后，后续阶段拥有一个可以消费明确规则的动作执行器，而不是等到完整
+自主闭环时才第一次发现动作模型不会使用规则。
 
-### 条件
+### Stage 3：让系统在多条候选规则之间主动消歧
 
-| 条件 | 作用 |
-|---|---|
-| `clairvoyant_rule_oracle` | 已知真规则的动作下界 |
-| `exact_bayes_teacher` | 精确 belief-space 规划上界 |
-| `belief_space_voi_main` | 计划相关信息价值 - 动作成本 - 风险 |
-| `map_rule_only` | 始终按当前最高概率规则规划 |
-| `progress_only` | 不为规则消歧付出动作 |
-| `hypothesis_disagreement_only` | 只追 typed candidate 后果分歧，不引入 JEPA |
-| `count_novelty` | 访问计数/新奇度基线 |
-| `random_legal_cycle_safe` | 合法随机基线 |
+目标是让系统在不知道哪条规则正确时保留多个候选，不急着猜一个答案。它需要根据
+当前 belief 判断哪些真实动作既能推进任务，又能区分仍然可能成立的规则，并根据
+真实后果更新判断。
 
-### 信息隔离
+这一阶段先使用已知、有限且包含真值的规则空间，集中解决“不确定时如何行动”。
+Stage 3 完成后，系统具备从单规则执行器升级为 belief-aware 探索者的能力。
 
-- true rule ID 与 gold program 只在环境/scorer 侧；
-- planner 只得到候选程序、当前权重、public state 和合法动作；
-- verifier 只能使用已经真实发生的 transitions；
-- JEPA/symbolic 模拟出来的 successor 不能写入事实账本或更新 posterior；
-- 证据不足时必须保留多假设，不得强制收敛到单一规则。
+### Stage 4：让 LLM 从真实经历中提出规则
 
-### 独立单位与指标
+目标是让 LLM 读取真实观察、动作和反馈历史，输出 top-k 类型化、可执行、可证伪的
+规则假设及其证据，而不是只生成一段听起来合理的自然语言解释。
 
-独立单位是生成规则干预前的基础 mechanism-layout identity。同一 identity 的
-四个 rule twins、多个 level、动作和 planner/environment repeats 都是嵌套
-配对重复。主要指标为 completion-weighted action efficiency 与相对最强非
-oracle baseline 的配对差；另报：
+Stage 4 完成后，系统拥有规则 proposer/reader。但“规则文字正确”仍不表示 Predictor
+或动作模型真正使用了规则；这正是下一阶段必须单独解决的问题。
 
-- 首次排除错误 behavior class 所需真实动作；
-- held-out 下一真实 transition 的 Brier/log score；
-- 每条证据前后的 candidate weights；
-- belief 改变后计划是否方向性翻转；
-- 冗余探针、循环、不可逆失败和 oracle-rule regret。
+### Stage 5：让 LLM 规则真正控制预测与动作
 
-### 结果分叉
-
-- teacher 无 headroom：任务不能评价主动机制发现；
-- posterior 正确但计划不变：Stage 2 接口仍有问题；
-- posterior 错误：event extraction、likelihood 或 verifier 有问题；
-- exact Bayes 有效而近似 VOI 失败：搜索/utility 问题；
-- VOI 与纯 disagreement 完全相同：当前任务没有检验“信息是否改变计划”。
-
-阳性最多支持有限、包含真值候选库中的主动规则辨识；不支持 LLM 生成新规则。
-
----
-
-## 15. Stage 4：从真实历史读取并维护规则 belief
-
-### 唯一问题
-
-在 Stage 2 的 planner 与 typed DSL 冻结后，reader 能否从 agent 真实经历的事件
-历史中提出覆盖真规则的候选集，并让 verifier 根据后续观察收敛或保留 unknown？
-
-### 15.1 主资格输入与轨迹冻结
-
-Stage 4 的主资格实验只使用 oracle structured events，故意排除 perception 与
-JEPA 误差。轨迹由冻结的 Stage 3 collection policy 在事前生成；同一个 root、
-同一个截断时刻的完全相同历史前缀配对输入所有 reader 条件。
-
-reader 只在 train/dev roots 训练和选择 prompt/recipe，confirmation 前冻结，
-confirmation 中不得更新参数或改变前缀。RGB tracker、JEPA evidence、raw RGB
-和 hybrid 输入全部移到 Stage 6；若提前运行，只能标为端到端描述诊断，不能
-归因 reader。
-
-### 15.2 输出合同
-
-LLM 只能输出可解析的 typed candidates：对象类型、动作前置条件、状态变化、
-目标/终止条件和可检查谓词。无法解析或与公共事实矛盾的候选由 verifier 拒绝，
-但必须保留 `unknown` 质量，不能强迫四选一。
-
-### 15.3 评估前缀
-
-- `P0_no_evidence`：只有初始画面，正确行为应是保留不确定性；
-- `P1_partial_evidence`：已有部分变化，但多条规则仍等价；
-- `P2_sufficient_evidence`：已有足够区分信息；
-- `catalog_out`：真实机制不在注册候选族中。
-
-### 15.4 条件与控制
-
-- deterministic version-space oracle；
-- LLM typed top-k 主条件；
-- LLM natural language -> parser；
-- forced single hypothesis；
-- history shuffle；
-- key-event mask；
-- matched irrelevant frames；
-- catalog-out/OOD 机制。
-
-### 15.5 指标
-
-- gold rule 是否进入 top-k；
-- P0/P1 的 premature-collapse rate；
-- P2 exact 与 factor exact；
-- 下一真实 transition 的 log loss/Brier/calibration；
-- verifier violation 与反例后恢复；
-- OOD abstention recall、false abstention；
-- 规则复杂度、解析失败和候选增长成本。
-
-Stage 4 的主结果是规则 belief 质量，不是游戏完成率。只有 reader 单独资格化后，
-才允许接入已冻结的 Stage 2/3 planner。
-
-### 15.6 闭集读取与开放提案分开
-
-- Stage 4A 只让 LLM 在有限 behavior catalog 中输出 top-k，并与 exact enumerator
-  比较；如果 enumerator 更好，就继续用 enumerator，不强行证明 LLM 有增量。
-- Stage 4B 才把真规则移出模板枚举，但仍限制在已知 DSL primitives 的新组合；
-  比较 forced closed catalog、unknown-aware no-synthesis、typed synthesis 与 oracle AST。
-- 新对象类型或新 DSL primitive 不在 Stage 4B 声明范围内，留给 Stage 7A。
-
----
-
-## 16. Stage 5：完整在线自主发现闭环
-
-### 唯一问题
-
-将 Stage 1/3 的主动探索、Stage 2 的 executable planner 与 Stage 4 的 reader
-冻结接通后，agent 能否在没有规则提示的 fresh 任务中形成：
+这是整条研究路线的核心接口阶段。目标是把 LLM 输出的 typed rule 编译成下游模型
+能够消费的控制条件，使规则不只停留在文本或日志中，而能真实改变：
 
 ```text
-探索 -> 提出假设 -> 真实验证 -> 更新 belief -> 规划 -> 通关
+同一状态、同一候选动作下的预测后果
+  -> 候选动作的排序与最终真实动作
 ```
 
-### 主要条件
+这条能力应先在正确 oracle rule 下成立，再把规则来源替换为 LLM reader。若 oracle
+rule 都不能控制下游，问题在 rule compiler、Predictor 或动作接口，不能归因给 LLM。
 
-- oracle joint belief；
-- exact catalog enumerator；
-- learned reader + verifier + active planner 主条件；
-- no verifier；
-- forced single hypothesis；
-- no persistent rule memory；
-- no information value；
-- direct LLM action agent；
-- shuffled evidence 与 opposite rule twins。
+Stage 5 完成后，系统才拥有真正的“规则反作用链”：LLM typed rule 能改变 Predictor
+给出的候选未来，并使这些变化进一步改变动作选择。直接使用规则的 action policy
+可以作为并行路径，但不能替代这条主链的验证。
 
-Stage 5 统一使用已经资格化并冻结的 structured/symbolic 路径；不在这里同时
-更换 RGB/JEPA 表示。表征与短程预测增量由 Stage 6 单独比较。
+### Stage 6：让规则 belief 驱动想象、行动与在线修正
 
-### 主要指标
+目标是把 Stage 5 的单条规则控制升级为多假设闭环。系统保留由 LLM 提出的多条规则
+假设，并由 belief updater 根据真实反馈维护其权重；系统在每条规则下分别想象候选
+动作后果，再综合任务进展、消歧价值、动作成本和风险选择一个真实动作。
 
-- 关卡/环境完成；
-- Relative Human Action Efficiency 风格的真实动作效率；
-- 第一次正确规则进入 top-k、成为主后验与真正改变路线所需动作；
-- 矛盾出现后的恢复动作数；
-- 假设切换次数、错误锁定时间和 unknown 使用；
-- 每种失败落在 perception、reader、verifier、planner 或 controller 的哪一层；
-- 内部搜索/LLM compute 与外部动作成本分别报告。
+互斥规则不能先被平均成一个不存在的“折中未来”。执行动作后，只有真实新观察可以
+提高、降低或淘汰规则权重；预测结果不能给自己的规则作证。
 
-只有完整闭环结果能支持“agent 自己探索并利用经验通关”的受控结论。单独的
-rule exact、latent MSE 或 planner oracle 正控都不能替代它。
+Stage 6 完成后，系统能够从初始错误或不完整的规则判断中恢复，让 belief 的变化持续
+改变后续预测、探索与计划。
 
----
+### Stage 7：形成完整的自主发现闭环
 
-## 17. Stage 6：视觉 grounding 与 JEPA 的独立增量
+目标是在不提供正确规则的 fresh 任务中，把前面的能力组成真正的在线系统：
 
-这一阶段故意放在逻辑闭环成立之后，避免视觉误差与规则/规划错误混在一起。
+```text
+原始观察与真实历史
+  -> LLM 提出规则
+  -> 规则控制候选未来预测
+  -> belief 与预测共同决定探索或通关动作
+  -> 真实反馈验证规则
+  -> 必要时修正规则或重新提案
+  -> 完成任务
+```
 
-### 17.1 视觉事实构造
+Stage 7 不再是第一次尝试解决 rule-to-Predictor 或 rule-to-action 接口，而是检验已经
+资格化的模块能否在自生成历史和连续决策中共同工作。只有这一阶段的结果才可以在
+受控范围内支持“自主探索、发现规则并利用规则通关”。
 
-固定 reader、verifier 和 planner，比较：
+### Stage 8：面对未知机制并接受 ARC 外部检验
 
-- oracle symbolic public state；
-- raw RGB/object decoder；
-- generic self-supervised features；
-- frozen spatial JEPA；
-- shuffled/cross-root/zero feature controls。
+目标是检验系统能否超出训练时的固定规则表：识别现有规则空间无法解释的情况，
+提出或接纳新的 typed 组合，在新对象、新视觉、新布局和新机制族中继续验证与行动。
 
-主问题是 RGB/JEPA 生成的事实账本能否替代 oracle public state。报告 future
-transition、规则恢复和闭环效率相对 oracle-state 的损失。JEPA 若与 raw RGB
-相当，就不能声称 JEPA 必要。正式比较必须匹配 decoder 结构、训练数据、参数/
-计算预算；无法匹配时只能声称整个接口 recipe 不同，不能归因表征本身。
-
-### 17.2 JEPA 短程后继进入规划
-
-在事实账本已经合格时，比较：
-
-- executable rule only；
-- rule + JEPA hybrid；
-- hybrid + predictor masked/shuffled；
-- JEPA predictor only（缺规则的描述诊断，不进主 contrast）；
-- RealNext 仅作定位上界。
-
-主要因果对比只有 `rule-only` 与 `rule+JEPA hybrid`：两者的规则输入、planner、
-候选动作、真实动作预算和其他组件完全相同。`JEPA predictor only` 因缺少规则，
-只作描述诊断。完整报告内部搜索/模型成本；若 RealNext 有效而 predicted 无效，
-定位到 predictor 接口；若 hybrid 与 rule-only 相同，不能声称 JEPA 带来规划
-增量。RealNext 只能离线定位 headroom，不能被正式 planner 使用，也不能更新
-当前任务 belief。
+完成受控的未知机制测试后，系统才进入 ARC-AGI-3 public diagnostic；所有选择冻结后，
+再进行 private、semi-private 或 competition 评估。外部评估回答的是实际迁移能力，
+不能由 SwitchDoor 内部成功提前代替。
 
 ---
 
-## 18. Stage 7A：unknown/OOD 检测
+## 11. 所有阶段共同的实验设计规则
 
-### 唯一问题
-
-系统能否承认“现有规则语言不够”，而不是把未知机制错误压进已知四规则？
-
-按完整 mechanism family holdout，而不是只 holdout 布局；分别加入未见对象关系、
-动作语义、延迟效果、资源变量和跨关隐藏状态。机制、目标、ontology 与
-perception uncertainty 分开报告。
-
-Stage 7A 只测 OOD/unknown detection、false known absorption、false abstention
-和校准，不同时评价规则扩展或通关。对照为 closed-world forced choice、
-unknown-aware no-synthesis 与 oracle OOD label。
-
----
-
-## 19. Stage 7B：typed candidate/DSL 扩展
-
-Stage 7B 的主资格对完整注册 OOD panel 使用 oracle/fixed unknown trigger，再让
-LLM 提出新的可执行 predicates、effects、goal/terminal 或已知 primitives 的
-组合，并同时提出最小判别实验。这样 proposal 能力不按 learned detector 成功
-与否挑选容易样本。learned-trigger 版本只作次要诊断；真正端到端组合留给
-Stage 7C。候选必须先通过 parser/interpreter、行为等价合并和真实 transition
-验证，才能进入 planner。
-
-对照包括 forced closed catalog、unknown-aware no-synthesis、typed synthesis、
-natural-language-only、verifier-less confidence 与 oracle expanded DSL。主要指标
-为 holdout behavior coverage、程序有效率、最少判别动作和错误规则吸收；不在
-这一阶段同时测完整闭环通关。
-
----
-
-## 20. Stage 7C：holdout mechanism 闭环
-
-冻结 Stage 7A/7B 后，在完整未见 mechanism families 上运行主动探索、规则扩展、
-验证与规划闭环，测完成、动作效率、恢复和失败归因。该阶段通过只证明在注册的
-合成 holdout families 上可以扩展，不等于任意程序归纳。
-
----
-
-## 21. Stage 8/9：ARC-AGI-3 评估与交付
-
-### Stage 8：public 开发诊断
-
-public environments 只用于 API/动作空间适配、错误类型和冻结系统的一次
-development readout。所有 game-specific patch 必须记录；反复针对 public games
-调参后的最好成绩不能作为机制泛化证据。
-
-### Stage 9：冻结评估
-
-- 在最终评估前冻结 reader、DSL、verifier、planner、预算和超参数；
-- semi-private/private 或 competition mode 不用于再选择方案；
-- competition mode 的 one-`make`、不可 game reset、动作集合变化等约束进入
-  runner，而不是事后人工修正；
-- 每步保存观察、可用动作、候选规则、belief、候选计划、选择理由和环境响应。
-
-最终报告 completion 与官方 RHAE、每关真实动作、探索/执行动作分解、内部
-LLM/搜索成本和失败恢复；public、semi-private、private 分开。与 random、
-reactive VLM、coding-agent、无 JEPA、无 LLM、无 verifier 等匹配 baseline 比较，
-不用 public leaderboard 的单一涨分反向改写机制结论。
-
-Stage 9 才回答外部 benchmark 表现；前面的阶段只回答构件是否按预期工作。
-
----
-
-## 22. 所有阶段共同的实验设计规则
-
-### 22.1 独立单位与配对
+### 11.1 独立单位与配对
 
 - 以环境 root/game family 为独立单位；
 - 目标 twin、规则 twin 和各 arm 在同一 root 内配对；
@@ -927,14 +573,14 @@ Stage 9 才回答外部 benchmark 表现；前面的阶段只回答构件是否�
   另报每个训练 seed 的 root-first 效果，不把 probe/lineage/seed 伪装成 n；
 - 对方向性干预报告 joint/flip，不能只看平均 success。
 
-### 22.2 分层与随机化
+### 11.2 分层与随机化
 
 - 按 D4、拓扑、路径长度不对称、对象布局和机制族区组；
 - 事前固定数据 split、随机化 seed 和 arm 执行顺序；
 - train/dev/confirmation 按 root 与视觉 orbit 隔离；
 - 不按模型分数、latent 距离或运行结果挑 root。
 
-### 22.3 结果与停止规则
+### 11.3 结果与停止规则
 
 - 每个阶段完整跑完事前约定的 baseline、ablation 和 evaluation；
 - 性能差、某个 seed 失败或中间曲线不好都不是换 seed、延长预算或取消对照的理由；
@@ -943,16 +589,16 @@ Stage 9 才回答外部 benchmark 表现；前面的阶段只回答构件是否�
 - 下一阶段是否“集成”可以有事前资格规则，但不等于当前阶段实验可以不跑完。
 - 性能资格只限制下游集成，不自动取消后续独立诊断，也不把低性能运行变无效。
 
-### 22.4 结论边界
+### 11.4 结论边界
 
 - oracle 条件只证明下游可用，不是 learned 模型成果；
 - real-next/真实引擎正控只定位 headroom；
 - 结构化事实优于 RGB 不自动证明 JEPA 必要；
-- LLM 规则文本正确不自动证明 planner 使用了规则；
+- LLM 规则文本正确不自动证明 Predictor、planner 或动作模型使用了规则；
 - SwitchDoor 成功不自动外推 ARC-AGI-3；
 - public ARC 分数不自动证明私有机制泛化。
 
-### 22.5 每个子协议必须冻结的统计决策
+### 11.5 每个子协议必须冻结的统计决策
 
 本总纲不注册具体阈值。每个阶段的机器 config 必须在运行前明确一个主要
 estimand、一个主要 contrast、固定分母、样本/精度依据和完整结果解释矩阵；
@@ -961,7 +607,7 @@ secondary/diagnostic，并完整报告但不得替代主问题。
 
 ---
 
-## 23. 每次服务器交接必须保存的最小工件
+## 12. 每次服务器交接必须保存的最小工件
 
 不为形式而堆 manifest；只保存能解决明确风险的证据：
 
@@ -982,53 +628,35 @@ CUDA、依赖、路径、缓存、GPU 拓扑、microbatch 和兼容 API 可由�
 
 ---
 
-## 24. 当前立即执行的下一步
+## 13. 当前推进位置
 
-第一份正式子实验已经注册为：
+Stage 1A、Stage 1B-replay 与 Stage 2 已经分别建立正式实验包；实验包、代码检查或服务器
+回传模板不等于模型结果，实际状态必须由各自冻结工件判断。
 
-```text
-stage_01_active_goal_discovery_v1/
-```
-
-其唯一子协议、机器配置、服务器交接和参考实现均位于该目录；本总纲不重复子协议
-中的数值和资格阈值。
-
-它只实现 Stage 0 的最小必需接口与 Stage 1A，不接 LLM，不放开未知动力学，
-也不训练新的 JEPA。先回答一个干净问题：
-
-> **在物理机制已知、目标绿/蓝未知时，agent 能否保持相对 exact teacher 的低遗憾，
-> 并在注册的 prior-conditioned decision-disagreement 分布上比纯进展 heuristic 更少花费
-> 真实动作，同时根据事实反馈更新 belief 并完成 L1/L2？**
-
-这一步如果失败，继续做 LLM reader 只会增加混淆；如果通过，我们才有一个
-真实可用的“信息不足时怎么行动”的骨架，再把 oracle dynamics 替换为 learned
-预测，把 exact belief 替换为历史 reader，最后扩展到开放规则。
+Stage 2 参考包已经注册并实现“当前/历史 RGB + oracle typed rule + GoalSpec → 下一动作”的
+直接决策与自然闭环检验，但尚未产生服务器训练或 confirmation 结果。Stage 1 的剩余执行
+与 Stage 2 的服务器执行可以并行；只有共享数据、接口或有效性基础发生问题时才互相阻塞。
 
 ---
 
-## 25. 建议目录结构
+## 14. 建议目录结构
 
-Stage 1A 子目录已经正式创建；其余子目录只在相应实验真正注册时再创建：
+总纲只固定 Stage 目标，不预建尚未注册的空目录。当前已经存在：
 
 ```text
 arc_agi3_autonomous_discovery_program/
   README.zh.md
   stage_01_active_goal_discovery_v1/
-  stage_02_executable_rule_planning_v1/
-  stage_03_active_rule_discovery_closed_catalog_v1/
-  stage_04_rule_belief_reader_v1/
-  stage_05_online_discovery_loop_v1/
-  stage_06_visual_jepa_increment_v1/
-  stage_07a_unknown_ood_detection_v1/
-  stage_07b_typed_dsl_expansion_v1/
-  stage_07c_holdout_mechanism_loop_v1/
-  stage_08_arc_public_diagnostic_v1/
-  stage_09_arc_frozen_evaluation_v1/
+  stage_01b_history_reader_replay_v1/
+  stage_02_oracle_rule_conditioned_action_v1/
 ```
+
+Stage 3–8 只有在各自科学问题正式注册时才创建目录和具体协议，避免让规划名称
+被误解为已经实现或已经取得结果。
 
 ---
 
-## 26. 外部方法与官方资料
+## 15. 外部方法与官方资料
 
 ### ARC-AGI-3 官方资料
 

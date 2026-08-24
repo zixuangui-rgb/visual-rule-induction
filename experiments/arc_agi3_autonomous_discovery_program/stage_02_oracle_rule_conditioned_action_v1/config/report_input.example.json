@@ -1,0 +1,46 @@
+{
+  "note": "Path index only; report consumes the six JSON files and two operator strings separately, not this manifest.",
+  "complete_cli_inputs": {
+    "identity": "artifacts/report_identity.json",
+    "runtime": "artifacts/runtime.json",
+    "validity": "artifacts/report_validity.json",
+    "checkpoint_completion": "artifacts/checkpoint_completion.json",
+    "score": "artifacts/canonical_score.json",
+    "artifacts": "artifacts/artifact_index.json",
+    "output": "STAGE2_SERVER_REPORT.md"
+  },
+  "early_invalid_overrides": {
+    "identity": {
+      "implementation_identity": {
+        "status": "NOT_AVAILABLE",
+        "reason": "stopped before implementation identity was frozen"
+      },
+      "model_bindings": {
+        "status": "NOT_AVAILABLE",
+        "reason": "stopped before model loading"
+      },
+      "freeze_and_freshness": {
+        "status": "NOT_AVAILABLE",
+        "reason": "stopped before registry freeze"
+      }
+    },
+    "score": {
+      "decision_score": {
+        "status": "NOT_AVAILABLE",
+        "reason": "registered validity stop occurred before scoring"
+      },
+      "episode_score": {
+        "status": "NOT_AVAILABLE",
+        "reason": "registered validity stop occurred before scoring"
+      }
+    },
+    "validity_early_stop": {
+      "stopped_at_stage": "registered pipeline stage",
+      "registered_stop_reason": "one exact string from config.stopping.valid_stop_reasons",
+      "detail": "factual evidence-bounded description",
+      "missing_registered_work": [
+        "one or more unrun registered work items"
+      ]
+    }
+  }
+}

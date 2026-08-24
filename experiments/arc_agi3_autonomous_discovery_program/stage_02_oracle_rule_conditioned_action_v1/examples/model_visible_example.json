@@ -1,0 +1,34 @@
+{
+  "history": [
+    {
+      "frame": "<SOFT_TOKENS_FROM_REAL_FRAME_0>",
+      "executed_action": "INTERACT",
+      "factual_status": "active",
+      "event_order": 0
+    }
+  ],
+  "current_frame": "<SOFT_TOKENS_FROM_REAL_FRAME_1>",
+  "transition_rule": {
+    "switch_mapping": "same_color",
+    "door_response": "open_only"
+  },
+  "goal": {
+    "must_reach_goal": true,
+    "minimum_switch_interactions": {
+      "red": 0,
+      "blue": 0
+    },
+    "exact_total_switch_interactions": null,
+    "required_final_doors": {
+      "red": null,
+      "blue": null
+    }
+  },
+  "candidate_actions": [
+    "MOVE_UP",
+    "MOVE_DOWN",
+    "MOVE_LEFT",
+    "MOVE_RIGHT",
+    "INTERACT"
+  ]
+}

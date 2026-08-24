@@ -1,0 +1,38 @@
+{
+  "artifact_dir": "/server/path/to/stage2-artifacts",
+  "checkpoint_dir": "/server/path/to/stage2-checkpoints",
+  "encoder": {
+    "factory": "server_adapter.vjepa:create_encoder",
+    "checkpoint": "/server/path/to/vjepa2-vitb16.pt",
+    "batch_size": 64
+  },
+  "language_model": {
+    "path_or_id": "Qwen/Qwen3.5-9B",
+    "dtype": "bfloat16",
+    "load_kwargs": {}
+  },
+  "execution": {
+    "launcher": "server-selected",
+    "microbatch_size": null,
+    "gradient_accumulation_steps": null,
+    "device_topology": "server-selected"
+  },
+  "engineering_adaptations": [
+    {
+      "adaptation_id": "NONE",
+      "description": "No engineering adaptation recorded yet; replace when execution begins."
+    }
+  ],
+  "protocol_deviations": [
+    {
+      "deviation_id": "NONE",
+      "description": "No protocol deviation recorded."
+    }
+  ],
+  "incidents": [
+    {
+      "incident_id": "NONE",
+      "description": "No incident recorded."
+    }
+  ]
+}

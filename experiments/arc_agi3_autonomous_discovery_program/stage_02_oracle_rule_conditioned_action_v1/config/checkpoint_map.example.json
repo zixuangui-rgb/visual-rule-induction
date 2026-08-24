@@ -1,0 +1,23 @@
+{
+  "compact_full__seed_2026082401": "/server/checkpoints/compact_full/2026082401",
+  "compact_full__seed_2026082402": "/server/checkpoints/compact_full/2026082402",
+  "compact_full__seed_2026082403": "/server/checkpoints/compact_full/2026082403",
+  "qwen_c3_composition__seed_2026082401": "/server/checkpoints/qwen_c3_composition/2026082401",
+  "qwen_c3_composition__seed_2026082402": "/server/checkpoints/qwen_c3_composition/2026082402",
+  "qwen_c3_composition__seed_2026082403": "/server/checkpoints/qwen_c3_composition/2026082403",
+  "qwen_full__seed_2026082401": "/server/checkpoints/qwen_full/2026082401",
+  "qwen_full__seed_2026082402": "/server/checkpoints/qwen_full/2026082402",
+  "qwen_full__seed_2026082403": "/server/checkpoints/qwen_full/2026082403",
+  "qwen_history_blind__seed_2026082401": "/server/checkpoints/qwen_history_blind/2026082401",
+  "qwen_history_blind__seed_2026082402": "/server/checkpoints/qwen_history_blind/2026082402",
+  "qwen_history_blind__seed_2026082403": "/server/checkpoints/qwen_history_blind/2026082403",
+  "qwen_rule_blind__seed_2026082401": "/server/checkpoints/qwen_rule_blind/2026082401",
+  "qwen_rule_blind__seed_2026082402": "/server/checkpoints/qwen_rule_blind/2026082402",
+  "qwen_rule_blind__seed_2026082403": "/server/checkpoints/qwen_rule_blind/2026082403",
+  "qwen_rule_shuffled__seed_2026082401": "/server/checkpoints/qwen_rule_shuffled/2026082401",
+  "qwen_rule_shuffled__seed_2026082402": "/server/checkpoints/qwen_rule_shuffled/2026082402",
+  "qwen_rule_shuffled__seed_2026082403": "/server/checkpoints/qwen_rule_shuffled/2026082403",
+  "qwen_visual_blind__seed_2026082401": "/server/checkpoints/qwen_visual_blind/2026082401",
+  "qwen_visual_blind__seed_2026082402": "/server/checkpoints/qwen_visual_blind/2026082402",
+  "qwen_visual_blind__seed_2026082403": "/server/checkpoints/qwen_visual_blind/2026082403"
+}
