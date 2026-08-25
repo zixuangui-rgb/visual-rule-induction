@@ -1,0 +1,56 @@
+{
+  "schema_version": "stage01b-prior-override-runtime-example-v2",
+  "example_only": true,
+  "paths": {
+    "stage1a_package_root": null,
+    "stage1b_v1_package_root": null,
+    "stage1b_v1_data_root": null,
+    "stage1b_v1_server_return": null,
+    "stage1b_v1_freeze_receipt": null,
+    "stage1b_v1_adapted_checkpoint_dir": null,
+    "v33_checkpoint_dir": null,
+    "v33_source_root": null,
+    "vjepa_source_root": null,
+    "vjepa_checkpoint": null,
+    "data_root": null,
+    "artifact_root": null
+  },
+  "execution": {
+    "device": null,
+    "dtype": null,
+    "batch_size": null,
+    "shard_count": null,
+    "launcher": null,
+    "resume_policy": "resume only missing work under the same bound artifact identities"
+  },
+  "environment": {
+    "host": null,
+    "python": null,
+    "pytorch": null,
+    "cuda": null,
+    "gpu_summary": null,
+    "started_at_utc": null,
+    "completed_at_utc": null,
+    "wall_time_seconds": null,
+    "peak_gpu_memory_bytes": null,
+    "peak_host_memory_bytes": null
+  },
+  "engineering_adaptations": [
+    {
+      "adaptation_id": "NONE",
+      "description": "No engineering adaptation recorded in this example."
+    }
+  ],
+  "protocol_deviations": [
+    {
+      "deviation_id": "NONE",
+      "description": "No protocol deviation recorded."
+    }
+  ],
+  "incidents": [
+    {
+      "incident_id": "NONE",
+      "description": "No incident or retry recorded in this example."
+    }
+  ]
+}

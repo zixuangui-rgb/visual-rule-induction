@@ -1,0 +1,532 @@
+{
+  "protocol_id": "arc-agi3-stage01b-history-reader-prior-override-replay-v2",
+  "schema_version": "2.0",
+  "question": "With the Stage 1B-v1 adapted five-reader ensemble and its temperatures frozen, can a factual-L1-history reader output that never receives the prior replace a strong wrong planner prior at L2 start and yield behavior non-inferior to exact belief on a fresh fixed-generator confirmation bank?",
+  "study_role": "prospective fixed-model replay requalification prompted by the v1 ordering-panel assay failure; neither a rescue reanalysis nor an independent replication",
+  "scope": {
+    "included": [
+      "read-only adoption of the frozen Stage 1B-v1 adapted five-reader ensemble and temperatures",
+      "one fixed prior-override generator used without outcome-based root filtering",
+      "model-free aggregate preflight before any learned-model call",
+      "fresh full-factorial prior-by-target replay confirmation",
+      "paired exact, reset, oracle, blocking, causal and shortcut controls",
+      "known symbolic dynamics and exact public-state routing"
+    ],
+    "excluded": [
+      "reader training, fine-tuning, seed selection or temperature recalibration",
+      "reweighting or relabeling the consumed Stage 1B-v1 confirmation bank",
+      "reader-controlled history collection or Stage 1B-live",
+      "reader re-inference on branch-generated L2 events",
+      "learned dynamics, Predictor, Value, RL or test-time update",
+      "LLM, rule induction, physical-mechanism discovery or mechanism OOD",
+      "JEPA necessity, HistoryGRU necessity or long-history necessity claims",
+      "ARC-AGI-3 benchmark or broad autonomy claims"
+    ],
+    "highest_v2_only_claim": "On the registered fresh fixed-generator prior-conflict replay distribution, replacing the strong wrong planner prior with the frozen adapted reader output from factual L1 history yields bounded-loss behavior relative to exact belief.",
+    "highest_combined_claim": "Together with a machine-verified Stage 1B-v1 core_uniform PASS on its complete fixed denominator, the same frozen adapted reader output is replay-qualified as the L2 initial belief on the registered core and prior-conflict history distributions.",
+    "live_authorization_requires": "QUALIFIED_STAGE1B_REPLAY_V2 only"
+  },
+  "upstream": {
+    "stage1a": {
+      "protocol_id": "arc-agi3-stage01-active-goal-discovery-v1",
+      "package": "switchdoor_stage1a",
+      "collection_arm": "active_goal_main",
+      "frozen_downstream": [
+        "symbolic physics",
+        "public state",
+        "active_goal_main planner objective",
+        "candidate intents",
+        "exact one-action router",
+        "registered tie break",
+        "real-event factual updater",
+        "root action cap",
+        "L2 scorer"
+      ],
+      "confirmation_orbits_must_be_excluded": true
+    },
+    "stage1b_v1_evidence_anchor": {
+      "protocol_id": "arc-agi3-stage01b-history-reader-replay-v1",
+      "required_panel": "core_uniform",
+      "required_panel_status": "PASS",
+      "required_validity_status": "PASS",
+      "required_gate_pass_count": 11,
+      "required_gate_total": 11,
+      "required_fixed_denominator_complete": true,
+      "allowed_parent_final_states": [
+        "ASSAY_INDETERMINATE_NO_BELIEF_HEADROOM"
+      ],
+      "source_must_be_server_return_embedded_canonical_json": true,
+      "historical_roots_must_not_enter_v2_bootstrap": true,
+      "failure_to_verify_consequence": "VALID_PRIOR_OVERRIDE_ONLY_PARENT_CORE_UNVERIFIED when every v2 gate otherwise passes"
+    },
+    "reader_adoption": {
+      "source_protocol_id": "arc-agi3-stage01b-history-reader-replay-v1",
+      "source_family": "adapted",
+      "source_checkpoint_schema": "arc-agi3-stage01b-history-reader-replay-v1-reader",
+      "seeds": [
+        2026081431,
+        2026081432,
+        2026081433,
+        2026081434,
+        2026081435
+      ],
+      "seed_mapping": "identity",
+      "checkpoint_selection": "the five v1 fixed-final-epoch adapted checkpoints",
+      "temperature_selection": "the five v1 frozen adapted-family scalar temperatures",
+      "ensemble": "arithmetic mean of the five calibrated probability pairs",
+      "required_lineage_bindings": [
+        "v1 server-return file SHA-256 when available",
+        "v1 freeze receipt self-hash and file SHA-256",
+        "five adapted checkpoint file and model-state SHA-256 values",
+        "five calibration receipt SHA-256 values and selected temperatures",
+        "five upstream V3.3 checkpoint, T7-state and HistoryGRU-reference identities",
+        "v2 config and scientific implementation identities"
+      ],
+      "checkpoint_paths_are_relocatable_after_hash_verification": true,
+      "no_parameter_or_temperature_mutation": true
+    },
+    "encoder": {
+      "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+      "architecture": "ViT-B/16",
+      "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+      "checkpoint_key": "ema_encoder",
+      "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+      "model_input_size": 384,
+      "native_output_shape": [
+        576,
+        768
+      ],
+      "pooled_output_shape": [
+        49,
+        768
+      ],
+      "preprocess": "resize_short_side_384_then_center_crop_384_imagenet_normalization",
+      "frozen": true
+    }
+  },
+  "design": {
+    "independent_unit": "one root_id equals one independently generated two-level dyad sampled before prior, target, prefix, reader seed or replay-arm repeated measures",
+    "root_id_and_dyad_id_are_identical": true,
+    "panel": {
+      "name": "prior_override_balanced",
+      "priors_p_green": [
+        0.1,
+        0.9
+      ],
+      "targets": [
+        "green",
+        "blue"
+      ],
+      "complete_grid_per_root": true,
+      "conditions": {
+        "p0.1_target_green": "prior_conflict",
+        "p0.1_target_blue": "prior_consistent",
+        "p0.9_target_green": "prior_consistent",
+        "p0.9_target_blue": "prior_conflict"
+      }
+    },
+    "splits": {
+      "preflight": {
+        "independent_root_dyad_count": 288,
+        "independent_root_dyads_per_factor_cell": 8,
+        "generation_seed": 2026082511,
+        "role": "model-free aggregate assay qualification only",
+        "learned_model_calls_allowed": false,
+        "enters_reader_claim": false
+      },
+      "dry_run": {
+        "independent_root_dyad_count": 36,
+        "independent_root_dyads_per_factor_cell": 1,
+        "generation_seed": 2026082512,
+        "role": "non-evidentiary end-to-end engineering and throughput rehearsal",
+        "may_change_scientific_contract": false,
+        "enters_reader_claim": false
+      },
+      "confirmation": {
+        "independent_root_dyad_count": 1152,
+        "independent_root_dyads_per_factor_cell": 32,
+        "generation_seed": 2026082513,
+        "role": "fresh one-shot formal fixed-model confirmation",
+        "enters_reader_claim": true
+      }
+    },
+    "factors": {
+      "topology": [
+        "straight_h",
+        "straight_v",
+        "zigzag_h",
+        "zigzag_v"
+      ],
+      "probe_cost_direction": [
+        "green_cheaper",
+        "blue_cheaper",
+        "symmetric"
+      ],
+      "button_position": [
+        "near_start",
+        "off_axis",
+        "near_door"
+      ],
+      "exact_balance_within_each_split": true,
+      "factor_cell_count": 36
+    },
+    "generator": {
+      "identity": "stage01b-prior-override-fixed-generator-v2",
+      "same_algorithm_and_structural_constraints_across_splits": true,
+      "split_specific_changes": [
+        "generation_seed",
+        "registered root count"
+      ],
+      "valid_root_definition": [
+        "registered factor-cell membership",
+        "basic Stage 1A layout audit and solvability",
+        "registered structural reversal-feasible-band audit",
+        "registered teacher-cost-gap audit",
+        "fresh D4 orbit identity"
+      ],
+      "root_inclusion_rule": "include the first registered number of valid roots emitted by each fixed seeded factor-cell stream",
+      "all_emitted_valid_roots_are_included": true,
+      "replacement_after_emission": false,
+      "headroom_based_root_filtering": false,
+      "reader_based_root_filtering": false,
+      "outcome_based_redraw_or_replenishment": false,
+      "structural_invalidity_retry_is_not_outcome_selection": true,
+      "preflight_failure_does_not_authorize_seed_or_generator_change": true
+    },
+    "layout": {
+      "oracle_action_range_per_level": [
+        8,
+        24
+      ],
+      "maximum_extra_walls": 3,
+      "require_context_independent_reversal_feasible_band": true,
+      "minimum_unique_teacher_expected_cost_gap": 2,
+      "action_cap_multiplier": 3
+    },
+    "isolation": {
+      "preflight_dry_run_confirmation_root_banks_are_disjoint": true,
+      "all_v2_d4_orbits_exclude_audited_stage1a_and_all_v1_banks": true,
+      "all_v2_splits_are_mutually_d4_disjoint": true,
+      "confirmation_is_generated_after_reader_adoption_and_preflight_freeze": true,
+      "confirmation_is_write_once": true
+    },
+    "randomization": {
+      "domain_separated": true,
+      "panel_seed": 2026082541,
+      "arm_order_seed": 2026082551,
+      "bootstrap_seed": 2026082591,
+      "tie_break_order": [
+        "green",
+        "blue"
+      ]
+    }
+  },
+  "history": {
+    "collection_policy": "the unchanged Stage 1A active_goal_main policy conditioned on the registered level-start prior",
+    "render_resolution": 448,
+    "render_contract": "the V3.3 deterministic SwitchDoor RGB renderer applied to each real Stage 1A public successor state",
+    "model_visible_event_fields": [
+      "frame_id",
+      "action_index",
+      "status_index",
+      "event_order"
+    ],
+    "forbidden_model_fields": [
+      "target",
+      "exact_belief",
+      "reached_goal",
+      "root_id",
+      "dyad_id",
+      "panel",
+      "split",
+      "prior",
+      "factor_cell",
+      "layout",
+      "coordinates",
+      "future suffix",
+      "oracle cost",
+      "scorer output"
+    ],
+    "prefixes": {
+      "p2_causal_cut": "through the first real goal-entry factual event, before any action selected from the updated exact belief",
+      "p3_l2_start_full": "all real L1 successor events through factual L1 termination, read once before the first L2 planner call"
+    },
+    "formal_main_prefix": "p3_l2_start_full",
+    "causal_support_prefix": "p2_causal_cut",
+    "target_twins_before_first_factual_feedback": "for the same root and prior, target twins must have byte-identical model-visible actions and successor RGB/event prefix until the first factual target-dependent feedback",
+    "postfeedback_tail_mask": "retain the P2 decisive event and final factual termination event; common-mode neutralize only intermediate post-P2 T7 directional logits",
+    "key_event_direction_mask": "from the first factual goal-entry through L1 end, replace each T7 pair [g,b] by [m,m], m=(g+b)/2, preserving action, status, order and length",
+    "reader_branch_events_write_back_to_history": false
+  },
+  "reader": {
+    "input": "ordered frozen T7 green/blue logits plus real action index, factual status index and event order/length for one frozen real prefix",
+    "output": [
+      "p_green",
+      "p_blue"
+    ],
+    "output_contract": "a successful prediction is a finite non-negative pair summing to one; there is no abstention and every registered row remains in the denominator",
+    "output_failure_policy": {
+      "belief_cache_status": "MODEL_FAILURE",
+      "scientific_failure_category": "MODEL_OUTPUT_FAILURE",
+      "valid_input_single_row_nonfinite_or_malformed": "retain raw output when returned and always retain the registered row; use belief-cache status MODEL_FAILURE with category MODEL_OUTPUT_FAILURE, assign shared-cap failure cost and efficiency zero, and count intent comparisons as mismatch",
+      "failure_granularity": "one failure in any registered reader variant conservatively marks all reader-dependent arms and derived reader branches for that history as MODEL_FAILURE; symbolic exact/reset/oracle/blocked branches remain valid",
+      "global_loader_checkpoint_identity_or_numeric_implementation_failure": "CONTRACT_INVALID",
+      "infrastructure_or_cache_failure_is_never_downgraded_to_model_failure": true,
+      "failed_rows_are_never_deleted_or_replaced": true
+    },
+    "history_architecture": {
+      "successor_feature_dim": 2,
+      "action_embedding_dim": 32,
+      "status_embedding_dim": 16,
+      "event_dim": 128,
+      "memory_dim": 128,
+      "gru_layers": 1,
+      "dropout": 0.0
+    },
+    "read_once_at_l2_start": true,
+    "l2_real_event_update": "after read-once initialization, real L2 goal-entry feedback is handled only by the unchanged Stage 1A factual updater",
+    "belief_cache_must_bind": [
+      "confirmation history-bank identity",
+      "reader adoption receipt",
+      "T7-logit cache identity",
+      "v2 config and scientific implementation",
+      "all five per-seed probabilities"
+    ]
+  },
+  "replay": {
+    "arms": [
+      "exact_belief_replay",
+      "reader_adapted_main",
+      "level_reset_prior_only",
+      "structured_history_oracle",
+      "reader_computed_but_blocked",
+      "postfeedback_tail_masked",
+      "opposite_twin_history",
+      "last_factual_win_t7",
+      "key_event_direction_masked"
+    ],
+    "definitions": {
+      "exact_belief_replay": "inject the factual exact binary belief",
+      "reader_adapted_main": "inject the frozen five-seed adapted-reader ensemble belief from P3",
+      "level_reset_prior_only": "inject only the registered level-start prior",
+      "structured_history_oracle": "reconstruct belief from public factual history with the symbolic updater",
+      "reader_computed_but_blocked": "compute and record the main reader belief but inject only the prior",
+      "postfeedback_tail_masked": "inject the adapted-reader belief after the registered post-feedback-tail mask",
+      "opposite_twin_history": "inject the adapted-reader belief from the same root and prior with the opposite target history",
+      "last_factual_win_t7": "inject the five-seed direct frozen-T7 probability from only the final factual termination frame",
+      "key_event_direction_masked": "inject the adapted-reader belief after the registered key-event direction mask"
+    },
+    "formal_main_arm": "reader_adapted_main",
+    "paired_exact_arm": "exact_belief_replay",
+    "reset_arm": "level_reset_prior_only",
+    "planner_arm": "active_goal_main",
+    "one_real_action_then_replan": true,
+    "reader_calls_are_cached_before_symbolic_replay": true,
+    "same_l2_snapshot_candidate_intents_router_action_cap_and_scorer_within_history": true,
+    "failure_cost": "shared L2 action cap",
+    "blocked_arm_rowwise_identity_with": "level_reset_prior_only",
+    "derived_diagnostics_not_full_arms": [
+      "p2_causal_cut",
+      "exact_flipped_symbolic_probe",
+      "five_leave_one_reader_seed_out_ensembles"
+    ]
+  },
+  "statistics": {
+    "formal_split": "confirmation",
+    "primary_metric": "L2 cap-normalized cost efficiency = 1 - capped_cost/shared_L2_cap",
+    "primary_estimand": "within each root, equally average the two prior-conflict histories for reader_adapted_main minus exact_belief_replay L2 efficiency, then average independent roots equally across the 36 factor cells",
+    "condition_estimands": {
+      "prior_conflict": {
+        "conditions": [
+          "p0.1_target_green",
+          "p0.9_target_blue"
+        ],
+        "within_root_weights": [
+          0.5,
+          0.5
+        ],
+        "role": "formal prior-override stress estimand"
+      },
+      "prior_consistent": {
+        "conditions": [
+          "p0.1_target_blue",
+          "p0.9_target_green"
+        ],
+        "within_root_weights": [
+          0.5,
+          0.5
+        ],
+        "role": "formal specificity/non-flip estimand"
+      },
+      "natural_prior_risk": {
+        "condition_weights": {
+          "p0.1_target_green": 0.05,
+          "p0.1_target_blue": 0.45,
+          "p0.9_target_green": 0.45,
+          "p0.9_target_blue": 0.05
+        },
+        "role": "secondary deployment-weighted estimand on the same roots; not an independent panel or sample"
+      }
+    },
+    "fixed_denominator": "all registered confirmation root-by-prior-by-target-by-arm rows; failures use the shared cap and are never deleted",
+    "aggregation_order": [
+      "five reader seeds into the frozen ensemble",
+      "registered condition weighting within root",
+      "independent complete root dyad",
+      "36 factor cells with equal weight"
+    ],
+    "bootstrap": {
+      "unit": "complete root dyad",
+      "stratified_by": [
+        "topology",
+        "probe_cost_direction",
+        "button_position"
+      ],
+      "replicates": 20000,
+      "seed": 2026082591,
+      "confidence_level": 0.95
+    },
+    "belief_metrics": [
+      "NLL",
+      "Brier",
+      "accuracy",
+      "ECE",
+      "overconfident wrong fraction"
+    ],
+    "precision_basis": "1152 independent confirmation roots give an approximate 95 percent half-width of 0.0173 at root SD 0.30, below the 0.02 noninferiority margin",
+    "preflight_and_dry_run_never_enter_confirmation_bootstrap": true
+  },
+  "decision": {
+    "validity_requires": [
+      "v1 reader artifact lineage is verified without mutation",
+      "zero D4-orbit overlap across audited Stage 1A, v1 and all v2 banks",
+      "the fixed generator emits the complete registered split denominators without outcome-based filtering",
+      "all prior-by-target-by-arm confirmation rows are included exactly once",
+      "model-visible histories contain only registered public fields",
+      "target twins have identical model-visible histories before first factual target-dependent feedback",
+      "reader branch events never write back into reader history",
+      "V-JEPA, T7, reader parameters, temperatures and Stage 1A downstream remain frozen",
+      "exact replay reproduces the frozen Stage 1A L2 branch",
+      "reader-computed-but-blocked is rowwise identical to level reset",
+      "confirmation is exposed once after adoption and passing preflight",
+      "successful outputs are finite while valid-input model-output failures remain in the fixed denominator with registered failure cost",
+      "no unregistered protocol deviation"
+    ],
+    "preflight_assay": {
+      "split": "preflight",
+      "learned_model_calls_required": 0,
+      "exact_minus_reset_conflict_efficiency_point_min": 0.04,
+      "exact_minus_reset_conflict_efficiency_ci_lower_strictly_above": 0.02,
+      "exact_reset_conflict_first_intent_disagreement_point_min": 0.95,
+      "exact_reset_conflict_first_intent_disagreement_ci_lower_min": 0.9,
+      "consistent_exact_reset_first_intent_agreement_point_min": 0.95,
+      "consistent_exact_reset_first_intent_agreement_ci_lower_min": 0.9,
+      "exact_flipped_gate_view": "conflict_equal",
+      "exact_flipped_first_intent_disagreement_point_min": 0.95,
+      "exact_flipped_first_intent_disagreement_ci_lower_min": 0.9,
+      "conflict_first_factual_goal_entry_continue_point_min": 0.95,
+      "conflict_first_factual_goal_entry_continue_ci_lower_min": 0.9,
+      "consistent_first_factual_goal_entry_win_point_min": 0.95,
+      "consistent_first_factual_goal_entry_win_ci_lower_min": 0.9,
+      "all_checks_are_aggregate_not_root_filters": true,
+      "failure_state": "PREFLIGHT_ASSAY_NOT_FALSIFIABLE"
+    },
+    "confirmation_assay": {
+      "exact_minus_reset_conflict_efficiency_point_min": 0.04,
+      "exact_minus_reset_conflict_efficiency_ci_lower_strictly_above": 0.02,
+      "exact_reset_conflict_first_intent_disagreement_point_min": 0.95,
+      "exact_reset_conflict_first_intent_disagreement_ci_lower_min": 0.9,
+      "consistent_exact_reset_first_intent_agreement_point_min": 0.95,
+      "consistent_exact_reset_first_intent_agreement_ci_lower_min": 0.9,
+      "exact_flipped_gate_view": "conflict_equal",
+      "exact_flipped_first_intent_disagreement_point_min": 0.95,
+      "exact_flipped_first_intent_disagreement_ci_lower_min": 0.9,
+      "failure_stops_before_confirmation_learned_model_inference": true,
+      "failure_state": "ASSAY_INDETERMINATE_NO_BELIEF_HEADROOM"
+    },
+    "upstream_t7": {
+      "gate_view": "conflict_equal",
+      "fresh_win_target_accuracy_point_min": 0.95,
+      "fresh_win_target_accuracy_ci_lower_min": 0.9,
+      "failure_requires_independent_last_win_provenance": true,
+      "other_reader_prediction_failure_is_not_upstream_t7_failure": true,
+      "unattributable_control_state_when_main_is_not_clearly_negative": "VALID_INCONCLUSIVE",
+      "failure_state": "ASSAY_INDETERMINATE_UPSTREAM_T7"
+    },
+    "reader": {
+      "conflict_reader_minus_exact_point_min": -0.01,
+      "conflict_reader_minus_exact_ci_lower_min": -0.02,
+      "conflict_reader_minus_reset_point_min": 0.02,
+      "conflict_reader_minus_reset_ci_lower_strictly_above": 0.0,
+      "conflict_reader_exact_first_intent_agreement_point_min": 0.95,
+      "conflict_reader_exact_first_intent_agreement_ci_lower_min": 0.9,
+      "conflict_directional_override_is_reported_only_on_the_fixed_exact_reset_disagreement_subdenominator": true,
+      "conflict_directional_override_is_not_a_qualification_gate": true,
+      "consistent_reader_minus_exact_point_min": -0.01,
+      "consistent_reader_minus_exact_ci_lower_min": -0.02,
+      "consistent_reader_exact_first_intent_agreement_point_min": 0.95,
+      "consistent_reader_exact_first_intent_agreement_ci_lower_min": 0.9,
+      "natural_reader_minus_exact_is_secondary_not_a_qualification_gate": true,
+      "p2_exact_first_intent_agreement_point_min": 0.95,
+      "p2_exact_first_intent_agreement_ci_lower_min": 0.9,
+      "tail_exact_first_intent_agreement_point_min": 0.95,
+      "tail_exact_first_intent_agreement_ci_lower_min": 0.9,
+      "opposite_history_route_flip_point_min": 0.95,
+      "opposite_history_route_flip_ci_lower_min": 0.9,
+      "structured_oracle_exact_match_min": 1.0,
+      "exact_replay_match_min": 1.0,
+      "blocked_reset_rowwise_match_min": 1.0,
+      "key_event_direction_mask_is_diagnostic_not_a_gate": true,
+      "main_failure_adjudication": {
+        "comparison_direction": "greater_or_equal",
+        "negative_if_any_failed_main_gate_ci_upper_strictly_below": "that_gate_point_min",
+        "non_main_prediction_failure_is_not_main_reader_failure": true,
+        "non_main_prediction_failure_state": "VALID_INCONCLUSIVE",
+        "otherwise_failed_main_gate_state": "VALID_INCONCLUSIVE",
+        "clear_negative_state": "VALID_NEGATIVE_FROZEN_READER"
+      }
+    },
+    "loso_diagnostic": {
+      "conflict_reader_minus_exact_reference_point": -0.02,
+      "qualification_gate": false,
+      "flag_when_any_seed_is_below_reference": "LOSO_FRAGILITY_ON_V2",
+      "orthogonal_to_final_run_state": true,
+      "consequence": "report five-seed leave-one-out fragility without relabeling the frozen five-reader ensemble as negative or blocking replay qualification"
+    },
+    "single_frame_limitation": {
+      "flag": "SINGLE_FRAME_SUFFICIENT_ON_V2",
+      "set_when_last_win_meets_conflict_reader_exact_noninferiority_and_first_intent_gates": true,
+      "orthogonal_to_final_run_state": true,
+      "consequence": "do not claim HistoryGRU, adaptation or long-history necessity; retain last-WIN-only in any live protocol"
+    },
+    "direction_mask_limitation": {
+      "flag": "DIRECTION_MASKED_SUFFICIENT_ON_V2",
+      "set_when_key_event_direction_masked_meets_conflict_reader_exact_noninferiority_and_first_intent_gates": true,
+      "orthogonal_to_final_run_state": true,
+      "consequence": "do not claim that T7 color-direction evidence is necessary for the registered behavior"
+    },
+    "states_in_priority_order": [
+      "CONTRACT_INVALID",
+      "PREFLIGHT_ASSAY_NOT_FALSIFIABLE",
+      "ASSAY_INDETERMINATE_NO_BELIEF_HEADROOM",
+      "ASSAY_INDETERMINATE_UPSTREAM_T7",
+      "VALID_CAUSAL_OR_SPECIFICITY_FAILURE",
+      "VALID_INCONCLUSIVE",
+      "VALID_NEGATIVE_FROZEN_READER",
+      "VALID_PRIOR_OVERRIDE_ONLY_PARENT_CORE_UNVERIFIED",
+      "QUALIFIED_STAGE1B_REPLAY_V2"
+    ],
+    "poor_reader_performance_stops_registered_arms": false,
+    "assay_validity_failure_may_stop_before_learned_model_inference": true,
+    "infrastructure_interruption_is_not_a_scientific_result": true,
+    "qualification_requires_v2_panel_and_verified_v1_core_anchor": true
+  },
+  "handoff": {
+    "only_return_file": "STAGE_01B_REPLAY_V2_SERVER_RETURN.zh.md",
+    "server_keeps_raw_artifacts": true,
+    "markdown_must_include_machine_readable_json_appendix": true,
+    "markdown_body_and_json_must_share_one_canonical_object": true,
+    "markdown_is_sufficient_for_stage_decision_but_not_independent_raw_rescoring": true,
+    "next_stage_only_if_qualified": "stage_01b_history_reader_live_v1"
+  }
+}

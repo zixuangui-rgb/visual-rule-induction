@@ -1,0 +1,20 @@
+{
+  "example_only": true,
+  "reader_input": {
+    "events": [
+      {
+        "frame_id": "1111111111111111111111111111111111111111111111111111111111111111",
+        "action_index": 2,
+        "status_index": 0,
+        "event_order": 0
+      },
+      {
+        "frame_id": "2222222222222222222222222222222222222222222222222222222222222222",
+        "action_index": 4,
+        "status_index": 1,
+        "event_order": 1
+      }
+    ],
+    "length": 2
+  }
+}
