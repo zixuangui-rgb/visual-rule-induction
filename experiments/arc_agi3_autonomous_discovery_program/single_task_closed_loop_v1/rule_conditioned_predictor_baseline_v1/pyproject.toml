@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "switchdoor-predictor-baselines"
-version = "2.0.0"
-description = "Source-matched J2b and J2h baseline replay"
+version = "3.0.0"
+description = "Fresh, source-bound measurement of the J2b and J2h predictor baselines"
 requires-python = ">=3.10"
 dependencies = []
 

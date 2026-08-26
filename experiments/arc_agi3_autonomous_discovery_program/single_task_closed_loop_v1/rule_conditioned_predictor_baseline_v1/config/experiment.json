@@ -1,44 +1,55 @@
 {
-  "schema_version": 2,
-  "protocol_id": "switchdoor-j2b-j2h-standard-baseline-replay-v2",
-  "protocol_status": "SOURCE_EVALUATION_REPLAY_ONLY",
-  "claim_boundary": "The two results are source-matched ablation baselines for J2b and J2h respectively; they are not mutually comparable and do not include the superseded same/cross endpoint reference.",
+  "schema_version": 3,
+  "protocol_id": "switchdoor-j2b-j2h-standard-baseline-measurement-v3",
+  "protocol_status": "FRESH_FORWARD_MEASUREMENT",
+  "claim_boundary": "Two source-matched ablation accuracies measured from frozen checkpoint inference or equivalently bound raw prediction tensors; historical evaluation JSON, summaries, and published scores are forbidden as measurement inputs.",
+  "sources": {
+    "j2b": {
+      "protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+      "config_sha256": "fa33103d33eb8e8d8cbfaec80e2d0ec6ed716a54bb3a9d4e6b32573b84ea0569",
+      "scientific_freeze_sha256": "dc7248f132259f3f154768dba975798be50fadeb48884177e3df03aa942e9121",
+      "confirmation_roots_sha256": "ae6473d66172ace6c5fe388ca3524f104fad95e08dadcbf5a1befc96230572c9",
+      "confirmation_frames_sha256": "beeefa88a84543999023cf4c0883d7d10655bb67da3f714c38730598aee255a9",
+      "confirmation_episodes_sha256": "1e7ffc796c5212025cd8cbd41d6c7e3f32af3a8fbad807c4bcd8989e2720911c",
+      "feature_index_sha256": "65a006e225185db7c9f670cd1d7528469435a91c5eec6c57f2d3771ebcae117b"
+    },
+    "j2h": {
+      "protocol_id": "switchdoor-j2h-unified-mediated-composition-v1",
+      "config_sha256": "f4c6619d45f1fd016f19a92bf2ca55699bcc358e8e134330107f15eedafaaf3c",
+      "scientific_freeze_sha256": "e64f9859d7fd8584f02ca9426137e38da230b7d7bdd29075a0a8dbbf003bc637",
+      "confirmation_roots_sha256": "adcd4eecaf0b2e9d8a0ceb6af37b0245653aad7ba7ed8d68ba7b660d6f61f7b9",
+      "confirmation_frames_sha256": "2f70ad308dad6c553dfc661c5c725fd1fcf4a69e58cf5a4bdbb4654fc974fa29",
+      "confirmation_episodes_sha256": "16face568e363103898692260b9ddca44a482b15c1ff62cbb50aebbbf5bc21dc",
+      "feature_index_sha256": "b5d7c83fe5ee552208789fa20c2388cd0f0f8decdbcf072f0bdc5e61a7f09300",
+      "repair_protocol_id": "switchdoor-j2f-replay-balanced-retention-v1"
+    }
+  },
   "baselines": {
     "single_step": {
-      "source_protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
-      "source_schema_version": 1,
+      "source": "j2b",
       "split": "confirmation",
       "condition": "query_only",
-      "condition_role": "primary",
-      "summary_sha256": "9bc518bcb93320b1bac79ce743a7dbcc0bbf6717d7936e4da86c0ca052bc0cf4",
-      "seeds": [
-        2026072971,
-        2026072972,
-        2026072973
-      ],
-      "root_count_per_seed": 128,
-      "action_quartets_per_seed": 128,
-      "control_path": "controls.collapsed",
-      "root_values_field": "strict_nearest_target_root_values",
-      "source_scalar_field": "strict_nearest_target_root_macro",
-      "collapsed_centered_r2_abs_tolerance": 1e-8,
-      "metric_id": "seed_balanced_root_macro_collapsed_strict_nearest_target_accuracy",
+      "history": false,
+      "seeds": [2026072971, 2026072972, 2026072973],
+      "checkpoint_sha256_by_seed": {
+        "2026072971": "842e67a509fe3baa1c437de0704f6a498e88681a54992f918909fefe7d245481",
+        "2026072972": "1756b518d4177058773f066de7bb7686775a6bce0c3280ebba8cb2abac2fe082",
+        "2026072973": "7b1b0499b1fea69b0432611f83fb1064786f2a3fdda3ad0e93485ed1fbd161e9"
+      },
+      "root_count": 128,
+      "action_quartet_count": 128,
+      "move_order": ["move_up", "move_down", "move_left", "move_right"],
+      "ablation": "all_four_named_branches_receive_source_config_collapsed_action_token",
+      "metric": "strict_nearest_target_accuracy",
+      "tie_policy": "incorrect",
+      "aggregation": "mean_three_fixed_seeds_within_root_then_mean_128_roots",
       "output_field": "single_step_baseline_accuracy"
     },
     "two_step": {
-      "source_protocol_id": "switchdoor-j2h-unified-mediated-composition-v1",
-      "source_schema_version": 1,
+      "source": "j2h",
       "split": "confirmation",
-      "pipeline_code": "RR",
-      "summary_sha256": "c72ca5db01f24031bf7838558a297018430958193b27d6f3bf4e4bc8740e135d",
-      "lineages": [
-        1,
-        2,
-        3
-      ],
-      "root_count_per_lineage": 128,
-      "trajectories_per_lineage": 1024,
-      "contrast_pairs_per_lineage": 512,
+      "pipeline": "RR",
+      "lineages": [1, 2, 3],
       "repair_seed_by_lineage": {
         "1": 2026073101,
         "2": 2026073102,
@@ -49,20 +60,35 @@
         "2": 2026072972,
         "3": 2026072973
       },
-      "control_path": "controls.history_masked_open_loop",
-      "control_metric": "second_step_increment_pass_block_contrast",
-      "root_order_field": "root_order",
-      "root_values_field": "root_assignment_values",
-      "source_scalar_field": "strict_pass_block_assignment_rate",
-      "metric_id": "lineage_balanced_root_macro_history_masked_strict_pass_block_assignment_accuracy",
+      "checkpoint_sha256_by_lineage": {
+        "1": "b0ca88f8e1f735291c59c22c6864e6d231f31ed164321a5a4c738c4a80177081",
+        "2": "5d5f737c1d1d5295691821590860642c026ebfcb190fe276e3e95f63f8aa2cc5",
+        "3": "2a5e2df9dad876c37f33fc77884b0b83984c6543ef66ab7950e988d2d5b66244"
+      },
+      "root_count": 128,
+      "trajectory_count_per_lineage": 1024,
+      "contrast_pair_count_per_lineage": 512,
+      "contrast_pairs_per_root": 4,
+      "step1_action": "interact",
+      "step1_history": false,
+      "step2_action": "assigned_move",
+      "step2_history": false,
+      "step2_current_input": "actual_masked_step1_prediction_tensor",
+      "ground_truth_q1_enters_step2": false,
+      "metric": "strict_pass_block_assignment_accuracy",
+      "tie_policy": "incorrect",
+      "aggregation": "mean_three_fixed_lineages_within_root_then_mean_128_roots",
       "output_field": "two_step_baseline_accuracy"
     }
   },
-  "scoring": {
-    "rate_minimum": 0.0,
-    "rate_maximum": 1.0,
-    "source_scalar_absolute_tolerance": 1e-12,
-    "missing_or_duplicate_source_policy": "fail_closed"
+  "execution": {
+    "parameter_updates": 0,
+    "checkpoint_or_seed_selection": false,
+    "historical_evaluation_json_allowed": false,
+    "historical_summary_allowed": false,
+    "historical_reported_score_allowed": false,
+    "existing_raw_prediction_tensor_allowed_if_provenance_matches": true,
+    "missing_or_nonfinite_prediction_policy": "fail_closed_without_formal_output"
   },
   "return": {
     "filename": "PREDICTOR_STANDARD_BASELINES.md",

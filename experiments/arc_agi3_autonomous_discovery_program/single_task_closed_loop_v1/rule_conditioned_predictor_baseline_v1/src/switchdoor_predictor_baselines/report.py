@@ -5,16 +5,20 @@ import math
 from pathlib import Path
 from typing import Any, Mapping
 
-from .contracts import OUTPUT_FIELDS, PROTOCOL_ID, ContractError, is_number
+from .contracts import OUTPUT_FIELDS, PROTOCOL_ID, ContractError
 
 
 def render_markdown(result: Mapping[str, Any]) -> str:
     if result.get("protocol_id") != PROTOCOL_ID or result.get("status") != "VALID":
-        raise ContractError("cannot render an invalid replay result")
+        raise ContractError("cannot render an invalid measurement result")
     lines: list[str] = []
     for field in OUTPUT_FIELDS:
         value = result.get(field)
-        if not is_number(value) or not math.isfinite(float(value)):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+        ):
             raise ContractError(f"result field {field} is invalid")
         rate = float(value)
         if not 0.0 <= rate <= 1.0:

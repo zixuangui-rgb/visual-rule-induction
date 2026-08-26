@@ -1,6 +1,12 @@
-"""Replay the source-matched J2b and J2h baseline controls."""
+"""Measure the source-matched J2b and J2h baseline controls."""
 
 from .contracts import ContractError, load_config, validate_config
-from .replay import replay_baselines
+from .measurement import aggregate_measurements, measure_baselines
 
-__all__ = ["ContractError", "load_config", "replay_baselines", "validate_config"]
+__all__ = [
+    "ContractError",
+    "aggregate_measurements",
+    "load_config",
+    "measure_baselines",
+    "validate_config",
+]

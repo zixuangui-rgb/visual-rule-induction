@@ -1,79 +1,65 @@
-# J2b/J2h 标准 baseline replay v2
+# J2b/J2h 标准 baseline 现场测量协议 v3
 
-## 1. 问题与边界
+## 1. 研究问题
 
-> 在原 J2b 单步实验和原 J2h 两步实验各自的 confirmation 数据、checkpoint、对照和指标
-> 下，移除关键输入后得到的标准 baseline accuracy 分别是多少？
+在各自冻结的 confirmation 数据和 checkpoint 上，现场测量 J2b action-collapsed 单步对照与
+J2h history-masked 两步对照的标准 accuracy。本包不训练、选择或修改 checkpoint，也不支持
+规划、规则发现或通关能力结论。
 
-本包只重放两个既有对照，不训练新模型，不比较新环境，也不证明规划、规则发现或通关能力。
-上一版另设的 `same/cross` endpoint 50% 与这两个原实验不同口径，禁止回传。
+## 2. 固定测量定义
 
-## 2. 两个固定 baseline
+### 2.1 J2b 单步
 
-### 2.1 单步 J2b
-
-- 源协议：`switchdoor-j2b-four-move-counterfactual-v1`；
-- split/condition：`confirmation / query_only`；
-- 三个固定 seed：`2026072971/2026072972/2026072973`；
-- 每个 seed：128 roots，每 root 同一 current state 下查询四个 MOVE；
-- 对照：`controls.collapsed`，四个分支输入同一个 action token；
-- 指标：`strict_nearest_target_root_values`；tie 按原协议计错；
-- 聚合：三个 seed 的完整 128-root 数组等权平均；
+- 条件：`confirmation / query_only`；固定 seed 为
+  `2026072971/2026072972/2026072973`，每个 seed 恰好 128 roots；
+- 干预：四个 MOVE 查询均使用同一个 collapsed action token，其他输入保持源协议不变；
+- 推理：真实加载匹配的冻结 checkpoint，对四个分支产生预测；
+- 评分：按源协议的 strict nearest-target 规则逐 root 评分，tie 计错；
+- 聚合：先对每个 root 的三个 seed 等权平均，再对 128 roots 等权平均；
 - 回传字段：`single_step_baseline_accuracy`。
 
-该 baseline 检验模型不区分 action 时的四方向分配能力。J2b 本身没有显式规则输入，不能把
-它写成“去除规则文本”的实验。
+### 2.2 J2h 两步
 
-### 2.2 两步 J2h
-
-- 源协议：`switchdoor-j2h-unified-mediated-composition-v1`；
-- split/pipeline：`confirmation / RR`；
-- 三个固定 lineage：`1/2/3`；
-- 每个 lineage：128 roots、512 pass/block contrast pairs；
-- 对照：`controls.history_masked_open_loop`，第一步屏蔽 history；
-- 指标：`root_assignment_values` 对应的 strict pass/block assignment；
-- 聚合：先在每个 root 内平均三个 lineage，再对 128 roots 等权平均；
+- 条件：`confirmation / RR`；固定 lineage 为 `1/2/3`，每个 lineage 恰好 128 roots；
+- checkpoint：每个 lineage 使用自己注册的冻结 RR repair checkpoint；同一 lineage 的两步共用
+  该 checkpoint，三个 lineage 之间不共享 checkpoint；
+- 干预：两步都设 `history=False`；第二步必须输入第一步在该 masked 条件下真实预测出的
+  `Q1hat`，禁止用 ground-truth Q1、未屏蔽预测或预存评分替代；
+- 评分：按源协议逐 root 计算 strict pass/block assignment，输出失败不得从分母删除；
+- 聚合：先对每个 root 的三个 lineage 等权平均，再对 128 roots 等权平均；
 - 回传字段：`two_step_baseline_accuracy`。
 
-该 baseline 检验两步链拿不到历史机制证据时的严格成对分配能力。
+两项分别聚合，禁止跨实验平均。
 
-## 3. 输入合同
+## 3. 原始证据与来源绑定
 
-`replay` 必须接收两份源 `experiment.json`、两份源 `confirmation_summary.json`、恰好三份
-J2b 结果和三份 J2h RR 结果。结果 JSON 必须保留原协议写出的逐 root 数组和源标量。
-评分器会核对：
+`measure` 接收 J2b、J2h 两个源实验根目录。实现须从根目录定位并校验冻结配置、confirmation
+样本、root 顺序和 checkpoint 身份，然后加载数据与 checkpoint 做前向。
 
-- schema、protocol、split、condition/pipeline、seed/lineage；
-- root、quartet/pair 数和完整 seed/lineage 集；
-- J2b 的 collapsed control 与 J2h 的 history-masked control 身份；
-- 逐 root 数组有限、位于 `[0,1]`，且重算均值等于源标量；
-- J2h 三个 lineage 的 root 顺序完全相同；
-- J2b checkpoint SHA 与 J2h 同一 RR checkpoint 身份字段合法；
-- 两份 summary 的冻结 SHA-256，以及 J2b 完整嵌入记录/J2h 原始文件 SHA 与六份结果一致；
-- 输入文件互不重复，文件 SHA 写入服务器内部结果。
+历史 `results`/evaluation JSON、`confirmation_summary`、报告及其中分数均不得被读取为测量
+输入或事实源。允许复用底层 raw prediction tensor，但仅限其 manifest/hash 能严格绑定到本协议
+要求的同一数据内容、样本及 root 顺序、checkpoint、模型输入和干预条件；本包仍须从 raw
+prediction 重新评分和聚合。任一绑定无法验证时，必须重新前向。
 
-若服务器只有 prediction tensor，应先运行原协议 evaluator。不得用新写的近似评分器、文档
-汇总值、理论机会率或手工 JSON 代替原 evaluation JSON。
+缺少固定 seed/lineage、root 不完整、checkpoint 不一致、两步数据流错误或预测非有限时 fail
+closed，不生成正式回传。低 accuracy 本身不是失败条件。
 
-## 4. 唯一回传
+## 4. 输出合同
 
-最终文件 `PREDICTOR_STANDARD_BASELINES.md` 只能包含：
+`--result-json` 保存服务器内部 provenance、计数、逐 root 测量和聚合凭据。
+`--output` 只能包含：
 
 ```text
-single_step_baseline_accuracy: NN.NNNN%
-two_step_baseline_accuracy: NN.NNNN%
+single_step_baseline_accuracy: <percentage>
+two_step_baseline_accuracy: <percentage>
 ```
 
-模板中的 `NN.NNNN%` 只表示格式，不是合法结果。两个值均由逐 root 数组重算并保留四位小数。
-内部 JSON、哈希、路径、解释、区间和其他指标不得进入回传文件。
+不得加入第三个字段、历史值、预期值、解释、路径或内部凭据。
 
-## 5. 无效与结论边界
+## 5. 服务器适配边界
 
-缺少固定 seed/lineage、逐 root 数组不完整、源标量不一致、协议身份错误或重复文件时 fail
-closed，不生成正式 Markdown。低分或零分是合法结果。
+可适配：源根目录内的实际文件位置、Python/CUDA 依赖、缓存、设备、GPU 拓扑、batch size 和
+启动方式，并在内部凭据中记录。
 
-`replay` 启动时清理两个显式输出路径中的旧文件，且禁止输出路径与任何输入重合；因此失败
-运行不会遗留一个可被误传为本次结果的旧 Markdown。
-
-两个数只分别解释 J2b 的 action-collapsed 对照值和 J2h 的 history-masked 对照值；二者环境、
-任务与指标不同，不能相互平均，也不能与上一版 50% endpoint 结构参照混用。
+不可改变：冻结数据与 checkpoint、固定 seed/lineage、128-root 分母、collapsed action、两步
+`history=False` 与真实 `Q1hat` 链、strict 评分、root-first 聚合及最终两字段格式。

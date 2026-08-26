@@ -1,34 +1,42 @@
 # 服务器 Claude Code 交接
 
-先读 `EXPERIMENT_PROTOCOL.zh.md` 和 `config/experiment.json`。上一版产生的
-`baseline_accuracy: 50.00%` 已作废，不得复用。
+先完整阅读 `EXPERIMENT_PROTOCOL.zh.md`。本任务是从冻结数据/checkpoint 做现场测量，不是重放
+既有分数。
 
 ## 执行
 
-1. 在服务器已有原始实验目录中找到两份源 `experiment.json`、两份
-   `confirmation_summary.json`、三份 J2b `confirmation/query_only` 结果和三份 J2h
-   `confirmation/RR` 结果；以 JSON 身份字段和 summary 绑定为准，不只按文件名猜测。
-2. 若 evaluation JSON 或 summary 不存在、但原 prediction tensor 存在，调用原 J2b/J2h
-   evaluator 重新生成；不要训练或重新选择 checkpoint，不要手工改写 JSON。
-3. 将两份配置、两份 summary 和六份结果传给本包 `replay`。本包从逐 root 数组重算两个值
-   并生成内部 receipt。
-4. 只传回 `PREDICTOR_STANDARD_BASELINES.md`。
+1. 定位 J2b 与 J2h 的源实验根目录，核对冻结配置、confirmation 数据、固定 seed/lineage、
+   root 集与 checkpoint 身份。
+2. 不读取历史 `results`/evaluation JSON、`confirmation_summary`、报告或其中的分数。若有严格
+   来源绑定的底层 raw prediction tensor，可按协议把它作为缓存；否则真实加载 checkpoint 前向。
+3. 运行：
+
+```bash
+python3 -m switchdoor_predictor_baselines measure \
+  --j2b-root <J2b源实验根目录> \
+  --j2h-root <J2h源实验根目录> \
+  --device <服务器设备> \
+  --batch-size <批大小> \
+  --result-json artifacts/fresh_measurement.json \
+  --output PREDICTOR_STANDARD_BASELINES.md
+```
+
+4. 检查内部 JSON 状态与计数；最终只传回 `PREDICTOR_STANDARD_BASELINES.md`。
 
 ## 不可改变
 
-- J2b 的三个 seed、collapsed action control、128 roots 和 strict nearest-target 指标；
-- J2h 的三个 RR lineage、history-masked open-loop control、128 roots、512 pairs/lineage 和
-  strict pass/block assignment 指标；
-- 原 source evaluator 的 tie、缺失和失败处理；
-- 两份冻结 confirmation summary 的 SHA-256 及其对六份结果的来源绑定；
-- 两项分别聚合，不跨实验平均；
-- 最终两行字段与四位百分比格式；
-- 禁止硬编码预期数值，禁止回传上一版 50%。
-- `--result-json` 与 `--output` 必须是彼此不同、且不与任何输入重合的专用输出路径。
+- J2b：三个固定 seed、128 roots、collapsed action、strict nearest、root-first 聚合；
+- J2h：三个固定 RR lineage、128 roots；每个 lineage 使用自己注册的 repair checkpoint，且该
+  lineage 的两步共用它；两步 `history=False`，masked 第一步真实 `Q1hat` 输入第二步、strict
+  pass/block、root-first 聚合；
+- 固定分母包含模型输出失败；禁止用 ground-truth Q1 修复第二步输入；
+- 禁止硬编码、抄录、读取或校准到任何历史/预期分数；
+- `--result-json` 与 `--output` 必须是不同的新输出路径，且不得覆盖源数据或 checkpoint；
+- 最终 Markdown 只能有协议规定的两个字段。
 
 ## 可以适配
 
-服务器可调整路径、环境、依赖、缓存和调用原 evaluator 的方式。原始结果目录结构不同可以
-手动定位这些 JSON；不得改写其科学字段来通过校验。
+可根据服务器现实调整源根目录内的路径解析、依赖、缓存、device、GPU 拓扑、batch size 和启动
+方式，并把适配记录在内部 JSON。不得为适配环境而改变数据、checkpoint、模型输入、评分或聚合。
 
-若任何固定源文件无法恢复，明确报告缺失项，不生成看似正式的数字。
+无法验证任一科学身份或完成固定分母时，报告具体缺失项，不生成正式 Markdown。

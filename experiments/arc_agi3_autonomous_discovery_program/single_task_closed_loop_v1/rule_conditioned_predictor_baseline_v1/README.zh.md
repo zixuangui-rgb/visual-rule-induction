@@ -1,46 +1,37 @@
-# J2b/J2h 标准 baseline replay v2
+# J2b/J2h 标准 baseline 现场测量 v3
 
-状态：**修正版实验包；上一版 `same/cross = 50%` 结果作废。**
+本包在服务器上从冻结数据和冻结 checkpoint 产生原始预测，并现场计算两个标准 baseline：
 
-本包从服务器已有的逐 root confirmation evaluation JSON 重新计算两个数：
+- `single_step_baseline_accuracy`：J2b 单步 action-collapsed、strict-nearest accuracy；
+- `two_step_baseline_accuracy`：J2h 两步 history-masked、strict pass/block accuracy。
 
-| 原实验 | baseline | 唯一结果 |
-|---|---|---|
-| 动作条件单步预测器 J2b | 四个 MOVE 分支折叠为同一个 action token | strict nearest-target accuracy |
-| 历史中介两步预测器 J2h | RR 第一步屏蔽 history | strict pass/block assignment accuracy |
-
-它不训练、不重新推理，也不返回 50% 结构参照。若服务器只有更底层 prediction tensor，
-先用原 J2b/J2h evaluator 生成对应 evaluation JSON，再运行本包。
+这不是历史结果重放。测量过程不得读取或采用既有 `results`/evaluation JSON、
+`confirmation_summary`、Markdown 报告或其中的分数。严格绑定到同一冻结数据、样本顺序、
+checkpoint 和干预条件的底层 raw prediction tensor 可以作为推理缓存；绑定不能验证时必须重新前向。
 
 ## 运行
 
 ```bash
 python3 -m pip install -e '.[test]'
 python3 -m pytest
-python3 -m switchdoor_predictor_baselines validate-config
 
-python3 -m switchdoor_predictor_baselines replay \
-  --j2b-config <j2b_experiment.json> \
-  --j2h-config <j2h_experiment.json> \
-  --j2b-summary <j2b_confirmation_summary.json> \
-  --j2h-summary <j2h_confirmation_summary.json> \
-  --j2b-result <query_only_seed_1.json> \
-  --j2b-result <query_only_seed_2.json> \
-  --j2b-result <query_only_seed_3.json> \
-  --j2h-result <rr_lineage_1.json> \
-  --j2h-result <rr_lineage_2.json> \
-  --j2h-result <rr_lineage_3.json> \
-  --result-json artifacts/baseline_replay.json \
+python3 -m switchdoor_predictor_baselines measure \
+  --j2b-root <J2b源实验根目录> \
+  --j2h-root <J2h源实验根目录> \
+  --device <服务器设备> \
+  --batch-size <批大小> \
+  --result-json artifacts/fresh_measurement.json \
   --output PREDICTOR_STANDARD_BASELINES.md
 ```
 
-服务器最终只传回 `PREDICTOR_STANDARD_BASELINES.md`。该文件严格为两行：
+服务器可以适配根目录下的实际路径、依赖、设备和 batch size，但不能改变 checkpoint、数据、
+固定 seed/lineage、干预、评分规则或聚合顺序。
+
+最终只回传 `PREDICTOR_STANDARD_BASELINES.md`，其内容严格为：
 
 ```text
 single_step_baseline_accuracy: <percentage>
 two_step_baseline_accuracy: <percentage>
 ```
 
-数值必须由逐 root 数组重算，不能从文档抄写或在 adapter 中硬编码。两份源 summary 的
-冻结 SHA-256 会把六份结果绑定到上游正式汇总；源文件哈希与内部重放结果留在服务器，
-不进入回传 Markdown。
+`--result-json` 是服务器内部测量凭据，不进入最终回传。
