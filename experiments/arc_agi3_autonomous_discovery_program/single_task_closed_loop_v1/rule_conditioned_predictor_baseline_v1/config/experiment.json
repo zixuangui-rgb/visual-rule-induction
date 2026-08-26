@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-rule-blind-latent-predictor-baseline-v1",
+  "protocol_status": "DESIGN_SPECIFIED_NO_FORMAL_RESULT",
+  "research_question": "What is the no-explicit-rule prediction floor on rule-sensitive same-color versus cross-color paired endpoints?",
+  "claim_boundary": "The sole result is a structural no-explicit-rule endpoint reference, primarily auditing blind-pair leakage, ties and model failures; it is not a general predictor-quality score and does not establish rule use, planning, JEPA superiority, open discovery, or ARC-AGI-3 performance.",
+  "arm": {
+    "arm_id": "rule_blind_action_conditioned",
+    "allowed_inputs": [
+      "frozen_public_visual_latent",
+      "candidate_action",
+      "constant_zero_typed_rule_channel"
+    ],
+    "forbidden_inputs": [
+      "typed_rule_value",
+      "history",
+      "private_state",
+      "future_observation",
+      "target_latent",
+      "root_pair_seed_split_identity",
+      "oracle_action_or_distance"
+    ],
+    "reference_contract": "one frozen blind inference and status are copied to both endpoints of each pair; this is a structural chance reference, not a matched-model quality claim"
+  },
+  "data": {
+    "environment_protocol": "switchdoor-three-level-canonical-topology-v2",
+    "mechanism_values": [
+      "same_color",
+      "cross_color"
+    ],
+    "door_response": "open_only",
+    "split": "confirmation",
+    "independent_unit": "canonical_root",
+    "confirmation_root_count": 128,
+    "rule_sensitive_pairs_per_root": 6,
+    "endpoints_per_pair": 2,
+    "model_seeds": [
+      0,
+      1,
+      2
+    ],
+    "pair_current_max_abs_tolerance": 1e-06,
+    "pair_prediction_max_abs_tolerance": 1e-06,
+    "target_cross_match_max_abs_tolerance": 1e-06,
+    "target_minimum_mse_separation": 1e-10,
+    "reuse_policy": "reuse compatible raw prediction tensors before any new compute; incompatible prior protocols may supply infrastructure or caches but not formal score rows"
+  },
+  "metric": {
+    "metric_id": "root_macro_rule_blind_counterfactual_endpoint_assignment_accuracy",
+    "distance": "mean_squared_error_in_the_registered_frozen_public_latent_space",
+    "correct_rule": "distance_to_own_target_strictly_less_than_distance_to_counterfactual_target",
+    "tie_policy": "incorrect",
+    "model_failure_policy": "incorrect_and_retained_in_fixed_denominator",
+    "aggregation_order": [
+      "endpoint",
+      "mean_over_pair_endpoint_and_model_seed_within_root",
+      "mean_over_canonical_roots"
+    ],
+    "bootstrap_resamples": 10000,
+    "bootstrap_seed": 2026082606
+  },
+  "return": {
+    "filename": "RULE_BLIND_PREDICTOR_BASELINE.md",
+    "field": "baseline_accuracy",
+    "format": "percentage_with_four_decimal_places",
+    "additional_returned_information": false
+  }
+}
