@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-single-task-ab"
+version = "0.1.0"
+description = "Minimal A/B experiment contracts for the SwitchDoor single-task loop"
+requires-python = ">=3.11"
+dependencies = ["switchdoor-three-level==0.1.0"]
+
+[project.optional-dependencies]
+experiment-a = [
+  "torch>=2.2",
+  "transformers>=5.2",
+  "peft>=0.18",
+]
+experiment-b = ["torch>=2.2"]
+test = ["pytest>=8", "torch>=2.2"]
+
+[project.scripts]
+switchdoor-ab = "switchdoor_ab.cli:main"
+
+[tool.uv.sources]
+switchdoor-three-level = { path = "environment/three_level_switchdoor_generator_v1", editable = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+
+[tool.setuptools.data-files]
+"share/switchdoor-single-task-ab/config" = ["config/experiment.json"]
+"share/switchdoor-single-task-ab/prompts" = ["prompts/rule_reader_system.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = [
+  "src",
+  "environment/three_level_switchdoor_generator_v1/src",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "experiment_config": "config/experiment.json",
+  "runtime_status": "EXAMPLE_NOT_A_FORMAL_BINDING",
+  "reader": {
+    "base_model_path": null,
+    "base_model_immutable_identity": null,
+    "device": "auto",
+    "dtype": "auto",
+    "attention_backend": "auto"
+  },
+  "predictor": {
+    "device": "cpu"
+  },
+  "execution": {
+    "output_directory": "outputs",
+    "cache_directory": ".cache",
+    "worker_count": 1,
+    "registered_reader_timeout_seconds": 120,
+    "hard_timeout_enforcement": "SERVER_PROCESS_WRAPPER_REQUIRED",
+    "reference_cli_streaming_resume": false,
+    "server_wrapper_may_resume_only_missing_identical_registered_cells": true
+  },
+  "record_in_server_return": [
+    "actual_model_and_checkpoint_paths",
+    "software_and_hardware_environment",
+    "request_timeout_seconds",
+    "engineering_adaptations",
+    "incidents_and_identical_request_retries"
+  ]
+}

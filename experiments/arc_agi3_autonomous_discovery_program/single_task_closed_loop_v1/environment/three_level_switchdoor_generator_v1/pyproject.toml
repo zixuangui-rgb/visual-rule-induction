@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-three-level"
+version = "0.1.0"
+description = "Deterministic three-level SwitchDoor environment and data generator"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+switchdoor-three-level = "switchdoor_three_level.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.data-files]
+"share/switchdoor-three-level/config" = ["config/experiment.json"]
+"share/switchdoor-three-level/web" = [
+  "web/index.html",
+  "web/styles.css",
+  "web/app.js",
+  "web/favicon.svg",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

@@ -1,0 +1,369 @@
+{
+  "schema_version": 1,
+  "protocol_family_id": "switchdoor-single-task-closed-loop-v1",
+  "protocol_status": "DESIGN_SPECIFIED_NO_FORMAL_RESULT",
+  "machine_fact_source": "config/experiment.json",
+  "research_question": "Can verified rule information obtained only from real L1 RGB-action feedback causally improve later behavior, and can a separately trained tiny predictor consume the same typed rule to predict rule-dependent effects?",
+  "claim_boundary": "Controlled three-level SwitchDoor canonical-topology-v2 distribution only; no claim of joint end-to-end training, JEPA necessity, open mechanism discovery, multitask transfer, ARC-AGI-3 completion, or general intelligence.",
+  "protocol_separation": {
+    "protocol_a": "reader_with_exact_dynamics_and_planner",
+    "protocol_b": "oracle_typed_rule_with_tiny_effect_predictor",
+    "joint_training": false,
+    "protocol_c_in_this_package": false,
+    "cross_protocol_checkpoint_dependency": false
+  },
+  "shared_scientific_contract": {
+    "environment_protocol_id": "switchdoor-three-level-canonical-topology-v2",
+    "levels_per_episode": 3,
+    "level_grid_sizes": [
+      7,
+      7,
+      11
+    ],
+    "door_response": "open_only",
+    "actions": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "level_roles": [
+      "L1_rule_evidence",
+      "L2_rule_reuse",
+      "L3_larger_layout_rule_reuse"
+    ],
+    "hidden_rule_values": [
+      "SAME_COLOR",
+      "CROSS_COLOR"
+    ],
+    "model_visible_observation_fields": [
+      "rgb_frame",
+      "available_actions",
+      "status",
+      "previous_action"
+    ],
+    "independent_unit": "canonical_base_root",
+    "canonical_root_requirement": "A base root must contain structural topology variation before D4 transformation; a repeated D4 transform triple of the same canonical topology is not a new independent unit.",
+    "canonical_topology_validity": [
+      "canonical_topology_signature_is_unique_before_D4",
+      "all_three_levels_are_solvable_under_both_rules",
+      "same_cross_twins_have_byte_identical_initial_RGB_per_level",
+      "same_cross_oracle_shortest_lengths_match_within_root_and_level",
+      "L1_contains_a_real_interaction_whose_public_effect_distinguishes_the_rules",
+      "L2_and_L3_required_first_functional_switch_flips_between_rules",
+      "paired_twins_have_model_free_full_carry_vs_unknown_reset_action_cost_headroom"
+    ],
+    "split_roots": {
+      "train": 128,
+      "development": 32,
+      "confirmation": 128
+    },
+    "split_grouping": [
+      "canonical_base_root",
+      "all_same_cross_twins",
+      "all_D4_orbit_members",
+      "all_history_instances_derived_from_each_canonical_base_root",
+      "all_transition_query_instances_derived_from_each_canonical_base_root"
+    ],
+    "split_grouping_scope_note": "Root-derived instances never cross splits, but identical model-visible Reader prompt values intentionally recur across splits and are not held-out statistical units.",
+    "d4_transforms_per_level": 8,
+    "confirmation_d4_policy": "one_preassigned_seeded_balanced_transform_triple_per_base_root",
+    "mapping_pairing": "both_rule_twins_per_base_root",
+    "model_seeds": [
+      0,
+      1,
+      2
+    ],
+    "statistical_n": "number_of_confirmation_canonical_base_roots",
+    "confirmation_runs": 1,
+    "randomization": {
+      "topology_generation_seed": 2026082601,
+      "split_assignment_seed": 2026082602,
+      "confirmation_d4_seed": 2026082603,
+      "arm_run_order_seed": 2026082604,
+      "bootstrap_seed": 2026082605,
+      "run_order_block": "canonical_base_root_by_model_seed"
+    },
+    "action_cap": {
+      "policy": "per_root_level_three_times_private_oracle_shortest_length",
+      "multiplier": 3,
+      "private_oracle_used_for_scoring_only": true
+    },
+    "fixed_denominator": {
+      "include_model_format_errors": true,
+      "include_illegal_or_missing_actions": true,
+      "include_timeouts": true,
+      "include_episode_failures": true,
+      "semantic_retries": 0,
+      "infrastructure_retry_policy": "repeat_only_the_identical_registered_request_and_record_the_incident"
+    },
+    "confirmation_policy": {
+      "expose_after_all_bindings_frozen": true,
+      "retune_after_exposure": false,
+      "selective_rerun": false,
+      "performance_based_early_stop": false
+    }
+  },
+  "typed_rule_schema": {
+    "mapping_values": [
+      "SAME_COLOR",
+      "CROSS_COLOR",
+      "UNKNOWN"
+    ],
+    "required_fields": [
+      "mapping",
+      "supporting_event_ids",
+      "contradicting_event_ids"
+    ],
+    "belief_evidence_source": "real_observation_events_verified_from_the_fact_ledger_only",
+    "predicted_successor_can_update_belief": false
+  },
+  "protocols": {
+    "A": {
+      "protocol_id": "switchdoor-reader-exact-control-v1",
+      "question": "Does retaining a rule belief read from real L1 history reduce L2/L3 action cost relative to clearing cross-level history, when downstream dynamics and planning are exact and fixed?",
+      "trained_module": "typed_rule_reader_lora",
+      "reader_model_family": "Qwen3.5-9B",
+      "reader_input": "registered_fact_ledger_derived_only_from_the_public_RGB_action_status_history_prefix",
+      "reader_output": "typed_rule_schema",
+      "l1_discovery_policy": "all_arms_must_reach_and_interact_with_the_red_switch_before_any_direct_goal_plan",
+      "reader_query_schedule": {
+        "levels": [
+          "L1"
+        ],
+        "points": [
+          "L1_initial",
+          "after_each_L1_INTERACT"
+        ],
+        "downstream_reader_calls": false,
+        "formal_episode_unique_prompt_signatures_per_split": 9,
+        "formal_episode_calls_per_learned_arm_cell": 2,
+        "formal_episode_signatures_must_be_subset_of_registered_train_signatures": true
+      },
+      "reader_evaluation_scope": "finite_registered_public_event_prompt_functional_fit_not_held_out_history_or_root_generalization",
+      "reader_prompt_signature_census": {
+        "unique_prompt_signatures_per_split": 10,
+        "unique_prompt_signatures_by_view": {
+          "pre_evidence_unknown": 1,
+          "noop_unknown": 1,
+          "same_color_informative": 4,
+          "cross_color_informative": 4
+        },
+        "unique_history_swap_pairs": 4,
+        "train_development_overlap": 10,
+        "train_confirmation_overlap": 10,
+        "development_confirmation_overlap": 10,
+        "analysis_unit": "unique_model_visible_prompt_signature_nested_within_model_seed",
+        "sampling_interval": "none_finite_functional_census"
+      },
+      "nontrained_modules": [
+        "public_RGB_event_extractor",
+        "fact_ledger",
+        "event_verifier",
+        "belief_updater",
+        "typed_rule_compiler",
+        "exact_rule_branch_dynamics",
+        "fixed_receding_horizon_planner"
+      ],
+      "reader_training_examples_per_train_root": {
+        "pre_evidence_unknown": 1,
+        "noop_unknown": 1,
+        "same_color_informative": 1,
+        "cross_color_informative": 1
+      },
+      "reader_decoding": {
+        "temperature": 0,
+        "max_new_tokens": 128,
+        "wall_clock_timeout_seconds": 120,
+        "semantic_retries": 0
+      },
+      "training_recipe": {
+        "base_model_id": "Qwen/Qwen3.5-9B",
+        "epochs": 3,
+        "micro_batch_size": 1,
+        "gradient_accumulation_steps": 16,
+        "learning_rate": 0.0002,
+        "optimizer": "AdamW",
+        "weight_decay": 0.0,
+        "lr_scheduler": "constant",
+        "gradient_clip": 1.0,
+        "max_sequence_length": 1024,
+        "lora_rank": 16,
+        "lora_alpha": 32,
+        "lora_dropout": 0.05,
+        "lora_target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "checkpoint": "fixed_final_epoch"
+      },
+      "full_episode_arms": [
+        {
+          "arm_id": "full_carry",
+          "definition": "Retain the real L1 ledger and verified belief across L2 and L3; the downstream planner consumes the carried belief without another Reader call."
+        },
+        {
+          "arm_id": "level_reset",
+          "definition": "At each level transition clear cross-level ledger context and reset typed belief to UNKNOWN; make no L2/L3 Reader calls while the fixed public-state fallback may react to within-level factual effects and attempted probes."
+        },
+        {
+          "arm_id": "oracle_rule",
+          "definition": "Supply the correct typed rule to the same exact dynamics and planner; do not use reader output for control."
+        }
+      ],
+      "paired_assays": [
+        {
+          "assay_id": "history_swap",
+          "definition": "Hold the L2 start RGB and request fixed while swapping the real L1 history between same/cross twins."
+        },
+        {
+          "assay_id": "typed_rule_flip",
+          "definition": "Hold state and candidate actions fixed while replacing SAME_COLOR with CROSS_COLOR in the shared compiler and exact rule-branch dynamics."
+        }
+      ],
+      "primary_metric": {
+        "metric_id": "l2_l3_oracle_normalized_penalized_action_cost",
+        "per_level": "actual_actions_divided_by_oracle_actions_if_completed_else_action_cap_divided_by_oracle_actions",
+        "per_episode": "mean_of_L2_and_L3_per_level_costs",
+        "primary_contrast": "level_reset_minus_full_carry",
+        "beneficial_direction": "greater_than_zero"
+      },
+      "mechanism_metrics": [
+        "informative_prefix_rule_exact",
+        "pre_evidence_unknown_exact",
+        "noop_unknown_exact",
+        "history_swap_aligned_belief_flip",
+        "typed_rule_flip_aligned_door_effect_flip",
+        "typed_rule_flip_aligned_first_functional_switch_flip",
+        "three_level_completion",
+        "invalid_output_rate",
+        "timeout_rate",
+        "recovery_after_rejected_reader_proposal"
+      ]
+    },
+    "B": {
+      "protocol_id": "switchdoor-oracle-rule-tiny-effect-predictor-v1",
+      "question": "With the correct typed rule supplied, does a tiny rule-conditioned predictor recover rule-dependent public effects better than an otherwise matched rule-blind predictor?",
+      "trained_module": "tiny_effect_predictor",
+      "reader_present": false,
+      "rule_source": "oracle_typed_rule",
+      "joint_training_with_protocol_a": false,
+      "predictor_input": [
+        "agent_on_switch_color_from_frozen_public_RGB_parser",
+        "red_and_blue_door_open_bits_from_frozen_public_RGB_parser",
+        "candidate_action",
+        "oracle_typed_rule_channel"
+      ],
+      "rule_blind_input": "identical_width_input_with_the_typed_rule_channel_replaced_by_the_registered_all_zero_mask",
+      "effect_output_schema": [
+        "NO_CHANGE",
+        "OPEN_RED",
+        "OPEN_BLUE"
+      ],
+      "capacity_matching": "rule_conditioned_and_rule_blind_use_the_same_architecture_parameter_count_training_rows_optimizer_budget_and_seeded_initialization",
+      "finite_semantic_factors": {
+        "switch_color": 3,
+        "door_open_state": 4,
+        "candidate_action": 5,
+        "typed_rule": 2
+      },
+      "finite_semantic_cells": 120,
+      "rule_sensitive_paired_cells": 6,
+      "evaluation_scope": "complete_registered_finite_semantic_table_functional_fit_not_held_out_visual_or_topology_generalization",
+      "training_recipe": {
+        "architecture": "two_hidden_layer_relu_mlp",
+        "hidden_width": 32,
+        "epochs": 600,
+        "batching": "full_120_cell_table",
+        "optimizer": "Adam",
+        "learning_rate": 0.03,
+        "weight_decay": 0.0,
+        "class_balanced_cross_entropy": true,
+        "checkpoint": "fixed_final_epoch"
+      },
+      "arms": [
+        {
+          "arm_id": "rule_conditioned",
+          "definition": "Train and evaluate with the correct oracle typed-rule channel."
+        },
+        {
+          "arm_id": "rule_blind",
+          "definition": "Use the matched predictor with the typed-rule channel fixed to the registered zero mask."
+        },
+        {
+          "arm_id": "exact_next",
+          "definition": "Replace learned effects with exact public successor effects while keeping the same query and scoring contract."
+        }
+      ],
+      "primary_metric": {
+        "metric_id": "complete_finite_table_door_effect_exact",
+        "primary_contrast": "rule_conditioned_minus_rule_blind",
+        "beneficial_direction": "greater_than_zero"
+      },
+      "mechanism_metrics": [
+        "typed_rule_flip_aligned_effect_flip",
+        "rule_insensitive_cell_consistency",
+        "same_parameter_count",
+        "exact_next_full_table_exact"
+      ]
+    }
+  },
+  "training_and_selection": {
+    "one_registered_recipe_per_trained_module": true,
+    "large_hyperparameter_sweep": false,
+    "development_use": "interface_and_recipe_qualification_only",
+    "checkpoint_policy": "fixed_final_registered_epoch_for_every_seed_no_best_epoch_or_seed_selection",
+    "protocol_a_same_seed_reader_checkpoint_shared_by_full_and_reset": true,
+    "protocol_b_arm_specific_checkpoints_use_the_same_seed_and_initialization_recipe": true,
+    "freeze_before_confirmation": [
+      "data_and_split",
+      "model_and_checkpoint_bindings",
+      "prompt_and_output_schema",
+      "planner_and_action_cap",
+      "arm_schedule",
+      "scorer_and_analysis_code"
+    ]
+  },
+  "analysis": {
+    "protocol_a_aggregation_order": [
+      "score_each_registered_request",
+      "aggregate_technical_queries_within_episode",
+      "average_same_cross_twins_and_model_seeds_within_canonical_base_root",
+      "compute_paired_arm_contrast_within_root",
+      "resample_canonical_base_roots"
+    ],
+    "protocol_a_primary_interval": "two_sided_95_percent_root_first_paired_percentile_bootstrap",
+    "protocol_b_analysis": "exact_census_of_the_complete_120_cell_finite_semantic_table_reported_per_seed_without_a_sampling_interval",
+    "bootstrap_resamples": 10000,
+    "protocol_a_episode_binary_interval": "root_first_two_sided_95_percent_percentile_bootstrap_on_within_root_rates_after_equal_weight_episode_aggregation",
+    "protocol_a_reader_assay_analysis": "exact_census_over_unique_model_visible_prompt_signatures_per_seed_without_a_sampling_interval",
+    "protocol_a_deterministic_assay_analysis": "exact_census_over_unique_registered_queries_without_a_sampling_interval",
+    "protocol_a_primary_claim_rule": "After every registered condition finishes, the primary contrast CI must lie above zero, every registered unique History Swap prompt pair must pass for every model seed, and every deterministic Typed Rule Flip door-effect and first-switch query must pass; this is an interpretation rule, not a run-stopping gate, and the Reader assays support only finite train-seen prompt functional fit.",
+    "protocol_b_primary_claim_rule": "For every seed, rule-conditioned complete-table exact must exceed matched rule-blind exact and all 6 of 6 registered rule-sensitive pairs must flip in the exact direction; parameter counts must match and exact-next must be 120 of 120. This is finite-domain functional qualification, not held-out generalization.",
+    "training_seed_claim": "Results describe the mean over the three registered seeds; seeds do not enlarge statistical n.",
+    "multiple_testing": "One primary contrast per protocol; all other metrics are prespecified mechanism diagnostics and reported without significance fishing."
+  },
+  "validity_fail_closed": [
+    "canonical_topology_or_D4_orbit_crosses_splits",
+    "repeated_transform_triple_is_counted_as_a_new_independent_root",
+    "identical_reader_prompt_signatures_are_counted_as_independent_or_claimed_as_held_out_generalization",
+    "same_cross_twins_differ_before_first_factual_rule_feedback",
+    "private_rule_symbolic_state_future_frame_or_oracle_action_enters_model_input",
+    "predicted_successor_enters_fact_ledger_or_updates_belief",
+    "arms_use_different_nonregistered_checkpoints_budgets_prompts_or_scorers",
+    "confirmation_is_used_for_selection_or_selective_rerun",
+    "registered_failures_are_removed_from_the_denominator",
+    "result_rows_cannot_be_bound_to_root_arm_seed_input_checkpoint_and_trace"
+  ],
+  "not_validity_failures": [
+    "low_accuracy",
+    "constant_guessing",
+    "many_format_errors",
+    "full_carry_not_better_than_level_reset",
+    "rule_conditioned_not_better_than_rule_blind",
+    "negative_or_ambiguous_result"
+  ]
+}
