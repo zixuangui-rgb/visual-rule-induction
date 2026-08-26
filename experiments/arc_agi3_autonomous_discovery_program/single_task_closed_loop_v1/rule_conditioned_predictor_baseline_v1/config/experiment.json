@@ -1,67 +1,75 @@
 {
-  "schema_version": 1,
-  "protocol_id": "switchdoor-rule-blind-latent-predictor-baseline-v1",
-  "protocol_status": "DESIGN_SPECIFIED_NO_FORMAL_RESULT",
-  "research_question": "What is the no-explicit-rule prediction floor on rule-sensitive same-color versus cross-color paired endpoints?",
-  "claim_boundary": "The sole result is a structural no-explicit-rule endpoint reference, primarily auditing blind-pair leakage, ties and model failures; it is not a general predictor-quality score and does not establish rule use, planning, JEPA superiority, open discovery, or ARC-AGI-3 performance.",
-  "arm": {
-    "arm_id": "rule_blind_action_conditioned",
-    "allowed_inputs": [
-      "frozen_public_visual_latent",
-      "candidate_action",
-      "constant_zero_typed_rule_channel"
-    ],
-    "forbidden_inputs": [
-      "typed_rule_value",
-      "history",
-      "private_state",
-      "future_observation",
-      "target_latent",
-      "root_pair_seed_split_identity",
-      "oracle_action_or_distance"
-    ],
-    "reference_contract": "one frozen blind inference and status are copied to both endpoints of each pair; this is a structural chance reference, not a matched-model quality claim"
+  "schema_version": 2,
+  "protocol_id": "switchdoor-j2b-j2h-standard-baseline-replay-v2",
+  "protocol_status": "SOURCE_EVALUATION_REPLAY_ONLY",
+  "claim_boundary": "The two results are source-matched ablation baselines for J2b and J2h respectively; they are not mutually comparable and do not include the superseded same/cross endpoint reference.",
+  "baselines": {
+    "single_step": {
+      "source_protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+      "source_schema_version": 1,
+      "split": "confirmation",
+      "condition": "query_only",
+      "condition_role": "primary",
+      "summary_sha256": "9bc518bcb93320b1bac79ce743a7dbcc0bbf6717d7936e4da86c0ca052bc0cf4",
+      "seeds": [
+        2026072971,
+        2026072972,
+        2026072973
+      ],
+      "root_count_per_seed": 128,
+      "action_quartets_per_seed": 128,
+      "control_path": "controls.collapsed",
+      "root_values_field": "strict_nearest_target_root_values",
+      "source_scalar_field": "strict_nearest_target_root_macro",
+      "collapsed_centered_r2_abs_tolerance": 1e-8,
+      "metric_id": "seed_balanced_root_macro_collapsed_strict_nearest_target_accuracy",
+      "output_field": "single_step_baseline_accuracy"
+    },
+    "two_step": {
+      "source_protocol_id": "switchdoor-j2h-unified-mediated-composition-v1",
+      "source_schema_version": 1,
+      "split": "confirmation",
+      "pipeline_code": "RR",
+      "summary_sha256": "c72ca5db01f24031bf7838558a297018430958193b27d6f3bf4e4bc8740e135d",
+      "lineages": [
+        1,
+        2,
+        3
+      ],
+      "root_count_per_lineage": 128,
+      "trajectories_per_lineage": 1024,
+      "contrast_pairs_per_lineage": 512,
+      "repair_seed_by_lineage": {
+        "1": 2026073101,
+        "2": 2026073102,
+        "3": 2026073103
+      },
+      "parent_seed_by_lineage": {
+        "1": 2026072971,
+        "2": 2026072972,
+        "3": 2026072973
+      },
+      "control_path": "controls.history_masked_open_loop",
+      "control_metric": "second_step_increment_pass_block_contrast",
+      "root_order_field": "root_order",
+      "root_values_field": "root_assignment_values",
+      "source_scalar_field": "strict_pass_block_assignment_rate",
+      "metric_id": "lineage_balanced_root_macro_history_masked_strict_pass_block_assignment_accuracy",
+      "output_field": "two_step_baseline_accuracy"
+    }
   },
-  "data": {
-    "environment_protocol": "switchdoor-three-level-canonical-topology-v2",
-    "mechanism_values": [
-      "same_color",
-      "cross_color"
-    ],
-    "door_response": "open_only",
-    "split": "confirmation",
-    "independent_unit": "canonical_root",
-    "confirmation_root_count": 128,
-    "rule_sensitive_pairs_per_root": 6,
-    "endpoints_per_pair": 2,
-    "model_seeds": [
-      0,
-      1,
-      2
-    ],
-    "pair_current_max_abs_tolerance": 1e-06,
-    "pair_prediction_max_abs_tolerance": 1e-06,
-    "target_cross_match_max_abs_tolerance": 1e-06,
-    "target_minimum_mse_separation": 1e-10,
-    "reuse_policy": "reuse compatible raw prediction tensors before any new compute; incompatible prior protocols may supply infrastructure or caches but not formal score rows"
-  },
-  "metric": {
-    "metric_id": "root_macro_rule_blind_counterfactual_endpoint_assignment_accuracy",
-    "distance": "mean_squared_error_in_the_registered_frozen_public_latent_space",
-    "correct_rule": "distance_to_own_target_strictly_less_than_distance_to_counterfactual_target",
-    "tie_policy": "incorrect",
-    "model_failure_policy": "incorrect_and_retained_in_fixed_denominator",
-    "aggregation_order": [
-      "endpoint",
-      "mean_over_pair_endpoint_and_model_seed_within_root",
-      "mean_over_canonical_roots"
-    ],
-    "bootstrap_resamples": 10000,
-    "bootstrap_seed": 2026082606
+  "scoring": {
+    "rate_minimum": 0.0,
+    "rate_maximum": 1.0,
+    "source_scalar_absolute_tolerance": 1e-12,
+    "missing_or_duplicate_source_policy": "fail_closed"
   },
   "return": {
-    "filename": "RULE_BLIND_PREDICTOR_BASELINE.md",
-    "field": "baseline_accuracy",
+    "filename": "PREDICTOR_STANDARD_BASELINES.md",
+    "fields_in_order": [
+      "single_step_baseline_accuracy",
+      "two_step_baseline_accuracy"
+    ],
     "format": "percentage_with_four_decimal_places",
     "additional_returned_information": false
   }

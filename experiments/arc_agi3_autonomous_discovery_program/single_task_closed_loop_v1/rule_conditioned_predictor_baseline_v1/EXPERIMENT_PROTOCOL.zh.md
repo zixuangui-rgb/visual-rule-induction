@@ -1,148 +1,79 @@
-# 机制盲动作条件 Predictor baseline v1
+# J2b/J2h 标准 baseline replay v2
 
-## 1. 唯一问题
+## 1. 问题与边界
 
-> 在固定的 SwitchDoor `same_color / cross_color + open_only` 机制敏感配对上，只看当前
-> public visual latent 和 action、看不到规则且在 pair 两端复用同一输出的 predictor，其下一 latent 的
-> counterfactual endpoint assignment accuracy 是多少？
+> 在原 J2b 单步实验和原 J2h 两步实验各自的 confirmation 数据、checkpoint、对照和指标
+> 下，移除关键输入后得到的标准 baseline accuracy 分别是多少？
 
-本实验只估计无显式规则信息时的结构 chance reference。单独这个数不能证明 predictor 质量、
-matched-model 增益、规则被读取、规则改善预测、JEPA 优于其他表征、系统会规划或能完成
-ARC-AGI-3。
+本包只重放两个既有对照，不训练新模型，不比较新环境，也不证明规划、规则发现或通关能力。
+上一版另设的 `same/cross` endpoint 50% 与这两个原实验不同口径，禁止回传。
 
-## 2. 唯一结构 reference
+## 2. 两个固定 baseline
 
-`rule_blind_action_conditioned`：
+### 2.1 单步 J2b
 
-- 输入仅为 frozen public visual latent、candidate action 和恒为零的 typed-rule channel；
-- 输出下一 public visual latent；
-- 不得输入规则、历史、private state、root/pair/seed/split 身份、目标 latent、未来帧或标签；
-- 同一个 blind inference 的 prediction 与 status 必须复制到 pair 两个 endpoint；不允许分别
-  调用后保留不同输出或非对称失败。
+- 源协议：`switchdoor-j2b-four-move-counterfactual-v1`；
+- split/condition：`confirmation / query_only`；
+- 三个固定 seed：`2026072971/2026072972/2026072973`；
+- 每个 seed：128 roots，每 root 同一 current state 下查询四个 MOVE；
+- 对照：`controls.collapsed`，四个分支输入同一个 action token；
+- 指标：`strict_nearest_target_root_values`；tie 按原协议计错；
+- 聚合：三个 seed 的完整 128-root 数组等权平均；
+- 回传字段：`single_step_baseline_accuracy`。
 
-若服务器已有完全兼容且已冻结身份的 blind prediction tensor，直接复算，不重训。若没有，
-本包不得临时选择一个 predictor 或 recipe。应先在独立的完整 predictor 协议中冻结实际模型；
-copy、均值 latent、小模型或旧 parent 都不能冒充实测 blind output。
+该 baseline 检验模型不区分 action 时的四方向分配能力。J2b 本身没有显式规则输入，不能把
+它写成“去除规则文本”的实验。
 
-## 3. 数据与配对
+### 2.2 两步 J2h
 
-正式 confirmation 固定为 128 个独立 canonical roots、每 root 6 个机制敏感 pairs、
-3 个模型 seed。每个 pair 恰有两个 endpoint：`same_color` 和 `cross_color`。
+- 源协议：`switchdoor-j2h-unified-mediated-composition-v1`；
+- split/pipeline：`confirmation / RR`；
+- 三个固定 lineage：`1/2/3`；
+- 每个 lineage：128 roots、512 pass/block contrast pairs；
+- 对照：`controls.history_masked_open_loop`，第一步屏蔽 history；
+- 指标：`root_assignment_values` 对应的 strict pass/block assignment；
+- 聚合：先在每个 root 内平均三个 lineage，再对 128 roots 等权平均；
+- 回传字段：`two_step_baseline_accuracy`。
 
-pair 内必须满足：
+该 baseline 检验两步链拿不到历史机制证据时的严格成对分配能力。
 
-1. 当前 public RGB 对应的 latent 相同；
-2. candidate action 相同；
-3. 两个真实下一 latent 不同；
-4. 除隐藏 mapping 外，生成条件相同；
-5. 该 current/action 确实是 rule-sensitive query。
+## 3. 输入合同
 
-root 是独立统计单位。两个 endpoint、pair 和 seed 都是 root 内的配对重复。train、development、
-confirmation 的 root/orbit 不得交叉；confirmation 不得用于训练、checkpoint 选择、阈值选择或
-adapter 调试。
+`replay` 必须接收两份源 `experiment.json`、两份源 `confirmation_summary.json`、恰好三份
+J2b 结果和三份 J2h RR 结果。结果 JSON 必须保留原协议写出的逐 root 数组和源标量。
+评分器会核对：
 
-三关环境 v1 的单一固定模板加 D4 变换不能冒充上述独立 root 集。服务器可复用已有的详细
-原始数据、图像和 latent cache，但必须先证明其协议、split、encoder、preprocess、pair 与分母
-一致。旧协议的汇总结果不能转换成这里的正式结果。
+- schema、protocol、split、condition/pipeline、seed/lineage；
+- root、quartet/pair 数和完整 seed/lineage 集；
+- J2b 的 collapsed control 与 J2h 的 history-masked control 身份；
+- 逐 root 数组有限、位于 `[0,1]`，且重算均值等于源标量；
+- J2h 三个 lineage 的 root 顺序完全相同；
+- J2b checkpoint SHA 与 J2h 同一 RR checkpoint 身份字段合法；
+- 两份 summary 的冻结 SHA-256，以及 J2b 完整嵌入记录/J2h 原始文件 SHA 与六份结果一致；
+- 输入文件互不重复，文件 SHA 写入服务器内部结果。
 
-## 4. 原始数组合同
+若服务器只有 prediction tensor，应先运行原协议 evaluator。不得用新写的近似评分器、文档
+汇总值、理论机会率或手工 JSON 代替原 evaluation JSON。
 
-`canonicalize --input` 接收一个 NPZ，至少包含：
+## 4. 唯一回传
 
-| 数组 | 形状 | 含义 |
-|---|---:|---|
-| `root_id` | `[N]` | canonical root |
-| `pair_id` | `[N]` | root 内 pair |
-| `model_seed` | `[N]` | `0/1/2` |
-| `endpoint` | `[N]` | `same_color/cross_color` |
-| `action` | `[N]` | 两 endpoint 相同的 action 标识 |
-| `status` | `[N]` | `OK` 或 `MODEL_FAILURE` |
-| `current` | `[N, ...]` | 当前 frozen public latent |
-| `prediction` | `[N, ...]` | blind 预测；失败行允许非有限占位 |
-| `own_target` | `[N, ...]` | 本 endpoint 的真实下一 latent |
-| `counterfactual_target` | `[N, ...]` | 另一 endpoint 的真实下一 latent |
-
-`current/prediction/own_target/counterfactual_target` 的单行形状必须完全相同。所有 target 和
-current 必须有限。`MODEL_FAILURE` 行保留在固定分母，不能删除、补样或选择性重跑。
-
-`source_receipt.json` 使用以下字段；SHA-256 均为 64 位小写十六进制：
-
-```json
-{
-  "schema_version": 1,
-  "adopted_protocol_id": "switchdoor-rule-blind-latent-predictor-baseline-v1",
-  "source_protocol_id": "<actual-source-protocol>",
-  "environment_protocol": "switchdoor-three-level-canonical-topology-v2",
-  "split": "confirmation",
-  "arm_id": "rule_blind_action_conditioned",
-  "raw_npz_sha256": "<sha256>",
-  "artifacts": {
-    "data_manifest": {"path": "<path>", "sha256": "<sha256>"},
-    "encoder_checkpoint": {"path": "<path>", "sha256": "<sha256>"},
-    "preprocess_contract": {"path": "<path>", "sha256": "<sha256>"},
-    "predictor_architecture_contract": {"path": "<path>", "sha256": "<sha256>"},
-    "training_recipe": {"path": "<path>", "sha256": "<sha256>"}
-  },
-  "checkpoints_by_seed": {
-    "0": {"path": "<path>", "sha256": "<sha256>"},
-    "1": {"path": "<path>", "sha256": "<sha256>"},
-    "2": {"path": "<path>", "sha256": "<sha256>"}
-  },
-  "model_visible_inputs": [
-    "frozen_public_visual_latent",
-    "candidate_action",
-    "constant_zero_typed_rule_channel"
-  ],
-  "typed_rule_channel": "constant_zero",
-  "pair_inference_policy": "one_blind_inference_copied_to_both_endpoints",
-  "forbidden_inputs_absent": true,
-  "confirmation_used_for_fit_or_selection": false
-}
-```
-
-服务器的薄 adapter 只能完成字段映射、tensor 排序、格式转换和等价 dtype/device 迁移；
-它必须把 source protocol、数据 manifest、encoder/checkpoint、预处理、arm 和原始 tensor
-identity 写入 `source_receipt.json`。canonicalizer 会实际读取并核对 data manifest、frozen
-encoder、preprocess、architecture、training recipe 和三个 blind checkpoint 的文件 SHA；
-路径可迁移，device、batch、缓存和调度可适配。
-
-## 5. 唯一指标
-
-对每个 endpoint 计算 frozen latent 空间中的逐元素均方距离：
+最终文件 `PREDICTOR_STANDARD_BASELINES.md` 只能包含：
 
 ```text
-d_own     = MSE(prediction, own_target)
-d_counter = MSE(prediction, counterfactual_target)
-correct   = 1[d_own < d_counter]
+single_step_baseline_accuracy: NN.NNNN%
+two_step_baseline_accuracy: NN.NNNN%
 ```
 
-tie、`MODEL_FAILURE`、显式记录的缺失或非有限 prediction 一律记 0；若整行缺失则无法证明
-固定分母完整，必须 fail closed。先对同一 root 内全部
-`pair × endpoint × model_seed` 等权平均，再对 128 个 roots 等权平均：
+模板中的 `NN.NNNN%` 只表示格式，不是合法结果。两个值均由逐 root 数组重算并保留四位小数。
+内部 JSON、哈希、路径、解释、区间和其他指标不得进入回传文件。
 
-```text
-root_macro_rule_blind_counterfactual_endpoint_assignment_accuracy
-```
+## 5. 无效与结论边界
 
-这是唯一回传数，显示为百分比并保留四位小数。root-first bootstrap 区间和逐 root 值只写入
-服务器内部 `canonical_score.json`，不进入回传 Markdown。
+缺少固定 seed/lineage、逐 root 数组不完整、源标量不一致、协议身份错误或重复文件时 fail
+closed，不生成正式 Markdown。低分或零分是合法结果。
 
-在完全相同 current/action 的确定性 blind pair 中，两个 endpoint 的 prediction 应相同；
-无 tie 时该 endpoint 指标必为 50%，有 tie 或模型失败时可更低。因此该数主要审计 blind
-pair 是否发生泄漏、tie 或失败，不衡量一般 next-latent 拟合质量。50% 是结构性参照，不得在未
-核验实际 tensor、固定分母和失败行时冒充服务器实测结果。joint-pair accuracy 的结构性 0%
-也不是本协议的 headline。
+`replay` 启动时清理两个显式输出路径中的旧文件，且禁止输出路径与任何输入重合；因此失败
+运行不会遗留一个可被误传为本次结果的旧 Markdown。
 
-## 6. 有效性与结果边界
-
-以下情况 fail closed，不生成正式 Markdown：
-
-- row 网格不是 `128 roots × 6 pairs × 2 endpoints × 3 seeds`；
-- pair 的 current/action 不同，target 没有互为 own/counterfactual，或 target 不可区分；
-- OK 的 blind pair 预测不满足注册数值容差内的一致；
-- rule、历史、private/identity/target 信息进入模型输入；
-- raw tensor 无法绑定到实际数据、encoder、checkpoint、arm 和 source receipt；
-- confirmation 参与训练/选择，或失败行被移出分母；
-- scorer、metric、aggregation 或回传数被手工改写。
-
-低分、0%、50%、大量模型失败或 blind 不具备有用预测能力都是合法结果。性能不是停止门。
+两个数只分别解释 J2b 的 action-collapsed 对照值和 J2h 的 history-masked 对照值；二者环境、
+任务与指标不同，不能相互平均，也不能与上一版 50% endpoint 结构参照混用。

@@ -1,60 +1,34 @@
 # 服务器 Claude Code 交接
 
-先完整阅读 `EXPERIMENT_PROTOCOL.zh.md` 与 `config/experiment.json`。本任务只交付一个
-rule-blind predictor 结构参照数，不扩展成完整 rule-conditioned 实验。
+先读 `EXPERIMENT_PROTOCOL.zh.md` 和 `config/experiment.json`。上一版产生的
+`baseline_accuracy: 50.00%` 已作废，不得复用。
 
-## 执行顺序
+## 执行
 
-1. 在服务器已有实验目录中寻找 raw data、latent cache、checkpoint、prediction tensor 和
-   receipts；先按协议 compatibility key 分类，不按文件名或汇总表猜身份。
-2. 若存在完全兼容的 `rule_blind` confirmation prediction tensor，写一个最薄 adapter 生成
-   本包 NPZ 和 `source_receipt.json`，随后只运行 canonicalize、score、render，不重新训练
-   或推理。
-3. 若没有已冻结、可绑定的 blind predictor，不要临时选择模型或 recipe；先在独立完整协议中
-   冻结实际 predictor，再回到本包。理论 50% 不能冒充服务器实测结果。
-4. 不要把旧 J2h、R1、简化 `Consequence` 或固定模板 D4 的分数混入。
-5. 保留内部 source/data/model receipt、runtime ledger、raw tensor、canonical rows、root values、
-   bootstrap 和 canonical score。最后只传回 `RULE_BLIND_PREDICTOR_BASELINE.md`。
+1. 在服务器已有原始实验目录中找到两份源 `experiment.json`、两份
+   `confirmation_summary.json`、三份 J2b `confirmation/query_only` 结果和三份 J2h
+   `confirmation/RR` 结果；以 JSON 身份字段和 summary 绑定为准，不只按文件名猜测。
+2. 若 evaluation JSON 或 summary 不存在、但原 prediction tensor 存在，调用原 J2b/J2h
+   evaluator 重新生成；不要训练或重新选择 checkpoint，不要手工改写 JSON。
+3. 将两份配置、两份 summary 和六份结果传给本包 `replay`。本包从逐 root 数组重算两个值
+   并生成内部 receipt。
+4. 只传回 `PREDICTOR_STANDARD_BASELINES.md`。
 
-## compatibility key
+## 不可改变
 
-至少逐项核对：
+- J2b 的三个 seed、collapsed action control、128 roots 和 strict nearest-target 指标；
+- J2h 的三个 RR lineage、history-masked open-loop control、128 roots、512 pairs/lineage 和
+  strict pass/block assignment 指标；
+- 原 source evaluator 的 tie、缺失和失败处理；
+- 两份冻结 confirmation summary 的 SHA-256 及其对六份结果的来源绑定；
+- 两项分别聚合，不跨实验平均；
+- 最终两行字段与四位百分比格式；
+- 禁止硬编码预期数值，禁止回传上一版 50%。
+- `--result-json` 与 `--output` 必须是彼此不同、且不与任何输入重合的专用输出路径。
 
-```text
-protocol/schema
-mechanism family and door response
-split and exact root/pair grid
-public observation and action horizon
-encoder/checkpoint/preprocess/latent shape/dtype
-predictor architecture/training recipe/model seeds and actual file identities
-arm identity and zero rule channel
-target definition/distance/metric/root aggregation
-fixed denominator and confirmation exposure status
-```
+## 可以适配
 
-任一科学项不同就不能直接复用分数。可以复用兼容的底层图像或 latent cache，也可以编写
-adapter 后重新复算；不得 pool 不同协议的 rows。
+服务器可调整路径、环境、依赖、缓存和调用原 evaluator 的方式。原始结果目录结构不同可以
+手动定位这些 JSON；不得改写其科学字段来通过校验。
 
-## 科学固定项
-
-- 唯一 arm、allowed/forbidden inputs 和零 rule channel；
-- 128 roots、每 root 6 pairs、两个 endpoints、3 seeds 的完整网格；
-- pair identity、target 互换、模型失败留在分母；
-- pair 两端复用一次 blind inference 的 prediction 与 status；
-- 逐元素 latent MSE、严格 `<`、tie 记错和 root-first 聚合；
-- 唯一回传字段及四位百分比格式；
-- 不使用 confirmation 做训练、选择或调参。
-
-## 工程自由度
-
-服务器可适配 Python/CUDA/PyTorch、路径、缓存、GPU 拓扑、batch 实现、混合精度、容器、
-调度、分片和断点恢复。适配不得改变有效 batch/更新 recipe、模型输入输出、tensor identity、
-row 网格或评分。若数值后端导致 paired blind prediction 超过注册容差，统一 pair batching 或
-确定性 eval 后重跑同一请求；不能放宽指标以接受结果。
-
-## 回传纪律
-
-`render` 会重读原始 NPZ 与 receipt、重算 canonical score，再生成一行 Markdown。不要手填、
-添加解释、表格、路径、
-区间或第二个指标。若有效性检查未通过，不得生成一个看似正式的数字，应先修复同一协议下
-的工程问题；无法修复则明确报告阻塞，而不是伪造 baseline。
+若任何固定源文件无法恢复，明确报告缺失项，不生成看似正式的数字。

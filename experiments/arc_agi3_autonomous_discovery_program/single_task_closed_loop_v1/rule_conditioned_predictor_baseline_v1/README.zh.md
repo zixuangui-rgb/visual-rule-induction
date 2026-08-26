@@ -1,78 +1,46 @@
-# Rule-conditioned Predictor：机制盲结构 baseline v1
+# J2b/J2h 标准 baseline replay v2
 
-状态：**实验包；尚无服务器正式结果。**
+状态：**修正版实验包；上一版 `same/cross = 50%` 结果作废。**
 
-本包只补一个结构参照数：在机制敏感的 `same_color / cross_color` 配对上，一个看不到
-规则、对 pair 两端复用同一输出的动作条件预测器，有多少 endpoint 被分到正确的下一视觉
-latent。它不重复完整的 rule-conditioned 实验，也不返回第二个性能指标。
+本包从服务器已有的逐 root confirmation evaluation JSON 重新计算两个数：
 
-因为 blind pair 两端的实际输入和确定性预测相同，这个数在无 tie、无模型失败时必为 50%。
-因此它只是一条 chance reference，同时检查真实 blind 运行是否发生泄漏、tie 或失败；它
-不是 matched-model 增益，也不是一项独立的 predictor 质量证明。
+| 原实验 | baseline | 唯一结果 |
+|---|---|---|
+| 动作条件单步预测器 J2b | 四个 MOVE 分支折叠为同一个 action token | strict nearest-target accuracy |
+| 历史中介两步预测器 J2h | RR 第一步屏蔽 history | strict pass/block assignment accuracy |
 
-```text
-输入：当前 public visual latent + candidate action + 恒为零的 rule channel
-输出：下一 public visual latent
-唯一结果：rule-blind counterfactual endpoint assignment accuracy
-```
+它不训练、不重新推理，也不返回 50% 结构参照。若服务器只有更底层 prediction tensor，
+先用原 J2b/J2h evaluator 生成对应 evaluation JSON，再运行本包。
 
-科学合同见 `EXPERIMENT_PROTOCOL.zh.md`，机器事实源是 `config/experiment.json`，服务器交接见
-`CLAUDE.md`。最终只返回：
-
-```text
-RULE_BLIND_PREDICTOR_BASELINE.md
-```
-
-该文件只有一行：
-
-```text
-baseline_accuracy: <percentage>
-```
-
-逐样本预测、root 聚合、置信区间、数据与模型身份、运行记录和审计结果全部留在服务器。
-
-## 原始数据优先
-
-服务器先寻找与本协议完全兼容的原始 prediction tensor。只有同时满足以下条件才可直接复算：
-
-- `same_color / cross_color + open_only` 机制敏感 twins；
-- pair 内当前 public latent 和 action 相同，两个真实下一 latent 不同；
-- arm 确为相同 predictor backbone 的 `rule_blind`，规则通道恒为零；
-- frozen encoder、预处理、latent 形状、距离定义、split、root、pair、seed 和固定分母一致；
-- confirmation 没有参与训练或选择，模型失败仍在分母中。
-
-旧 J2h、R1 或简化三分类 `Consequence` 的汇总数不能直接填入本结果。若其原始张量能被
-严格转换为本协议的同一数据和模型合同，可以写薄 adapter；否则只可复用图像、latent cache
-或训练基础设施，不能复用其分数。
-
-若服务器只有数据、没有已经冻结且有 receipt 的 blind predictor，不得临时挑一个模型或训练
-recipe 来制造“matched”结果。应先在独立的完整 predictor 协议中冻结该模型；本包不替它
-定义模型。若本次只需要理论 chance 值，可说明理论值为 50%，但不能冒充服务器实测回传。
-
-## 最短执行
-
-从本目录运行：
+## 运行
 
 ```bash
 python3 -m pip install -e '.[test]'
 python3 -m pytest
-python3 -m switchdoor_rule_blind_baseline validate-config
+python3 -m switchdoor_predictor_baselines validate-config
 
-python3 -m switchdoor_rule_blind_baseline canonicalize \
-  --input <compatible_raw_arrays.npz> \
-  --receipt <source_receipt.json> \
-  --output artifacts/canonical_rows.jsonl
-
-python3 -m switchdoor_rule_blind_baseline score \
-  --rows artifacts/canonical_rows.jsonl \
-  --output artifacts/canonical_score.json
-
-python3 -m switchdoor_rule_blind_baseline render \
-  --input <compatible_raw_arrays.npz> \
-  --receipt <source_receipt.json> \
-  --score artifacts/canonical_score.json \
-  --output RULE_BLIND_PREDICTOR_BASELINE.md
+python3 -m switchdoor_predictor_baselines replay \
+  --j2b-config <j2b_experiment.json> \
+  --j2h-config <j2h_experiment.json> \
+  --j2b-summary <j2b_confirmation_summary.json> \
+  --j2h-summary <j2h_confirmation_summary.json> \
+  --j2b-result <query_only_seed_1.json> \
+  --j2b-result <query_only_seed_2.json> \
+  --j2b-result <query_only_seed_3.json> \
+  --j2h-result <rr_lineage_1.json> \
+  --j2h-result <rr_lineage_2.json> \
+  --j2h-result <rr_lineage_3.json> \
+  --result-json artifacts/baseline_replay.json \
+  --output PREDICTOR_STANDARD_BASELINES.md
 ```
 
-`canonicalize` 的 NPZ 合同见协议。服务器原始格式不同可以增加薄 adapter；不得改变
-canonical rows、唯一 metric 或 root-first 评分器。
+服务器最终只传回 `PREDICTOR_STANDARD_BASELINES.md`。该文件严格为两行：
+
+```text
+single_step_baseline_accuracy: <percentage>
+two_step_baseline_accuracy: <percentage>
+```
+
+数值必须由逐 root 数组重算，不能从文档抄写或在 adapter 中硬编码。两份源 summary 的
+冻结 SHA-256 会把六份结果绑定到上游正式汇总；源文件哈希与内部重放结果留在服务器，
+不进入回传 Markdown。

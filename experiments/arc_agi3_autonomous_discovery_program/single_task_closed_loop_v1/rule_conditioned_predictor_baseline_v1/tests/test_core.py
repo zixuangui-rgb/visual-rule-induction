@@ -1,307 +1,516 @@
+from __future__ import annotations
+
 import hashlib
 import json
-import sys
-from copy import deepcopy
 from pathlib import Path
+from statistics import fmean
 
-import numpy as np
 import pytest
 
-PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PACKAGE_ROOT / "src"))
-
-from switchdoor_rule_blind_baseline.canonicalize import canonicalize_npz, read_rows
-from switchdoor_rule_blind_baseline.contracts import (
-    ContractError,
-    load_config,
+import switchdoor_predictor_baselines.contracts as contracts
+from switchdoor_predictor_baselines import ContractError, load_config, replay_baselines
+from switchdoor_predictor_baselines.contracts import (
+    OUTPUT_FIELDS,
+    file_sha256,
     validate_config,
 )
-from switchdoor_rule_blind_baseline.report import render_scalar_report
-from switchdoor_rule_blind_baseline.scoring import score_rows
+from switchdoor_predictor_baselines.cli import main
+from switchdoor_predictor_baselines.report import render_markdown
 
 
-@pytest.fixture()
-def config() -> dict:
-    return load_config(PACKAGE_ROOT / "config" / "experiment.json")
+J2B_SEEDS = (2026072971, 2026072972, 2026072973)
+J2H_REPAIR_SEEDS = (2026073101, 2026073102, 2026073103)
+ROOTS = [f"root-{index:03d}" for index in range(128)]
 
 
-def _bundle(
-    path: Path,
-    config: dict,
-    *,
-    different_predictions: bool = False,
-    different_seed_data: bool = False,
-) -> None:
-    roots: list[str] = []
-    pairs: list[str] = []
-    seeds: list[int] = []
-    endpoints: list[str] = []
-    actions: list[str] = []
-    statuses: list[str] = []
-    current: list[np.ndarray] = []
-    prediction: list[np.ndarray] = []
-    own: list[np.ndarray] = []
-    counter: list[np.ndarray] = []
-    for root_index in range(config["data"]["confirmation_root_count"]):
-        for pair_index in range(config["data"]["rule_sensitive_pairs_per_root"]):
-            base = float(root_index + pair_index + 1)
-            same_target = np.asarray([base + 1.0, base], dtype=np.float32)
-            cross_target = np.asarray([base, base + 1.0], dtype=np.float32)
-            blind_prediction = np.asarray([base + 0.8, base + 0.2], dtype=np.float32)
-            for seed in config["data"]["model_seeds"]:
-                for endpoint in ("same_color", "cross_color"):
-                    roots.append(f"root-{root_index}")
-                    pairs.append(f"pair-{pair_index}")
-                    seeds.append(seed)
-                    endpoints.append(endpoint)
-                    actions.append("INTERACT")
-                    statuses.append("OK")
-                    active_current = np.asarray([base, base], dtype=np.float32)
-                    if (
-                        different_seed_data
-                        and root_index == pair_index == 0
-                        and seed == 1
-                    ):
-                        active_current = active_current + 1e-3
-                    current.append(active_current)
-                    active_prediction = blind_prediction.copy()
-                    if (
-                        different_predictions
-                        and root_index == pair_index == seed == 0
-                        and endpoint == "cross_color"
-                    ):
-                        active_prediction = cross_target.copy()
-                    prediction.append(active_prediction)
-                    if endpoint == "same_color":
-                        own.append(same_target)
-                        counter.append(cross_target)
-                    else:
-                        own.append(cross_target)
-                        counter.append(same_target)
-    np.savez(
-        path,
-        root_id=np.asarray(roots),
-        pair_id=np.asarray(pairs),
-        model_seed=np.asarray(seeds, dtype=np.int64),
-        endpoint=np.asarray(endpoints),
-        action=np.asarray(actions),
-        status=np.asarray(statuses),
-        current=np.stack(current),
-        prediction=np.stack(prediction),
-        own_target=np.stack(own),
-        counterfactual_target=np.stack(counter),
-    )
+def _sha(value: object) -> str:
+    return hashlib.sha256(repr(value).encode("utf-8")).hexdigest()
 
 
-def _receipt(path: Path, source: Path, config: dict) -> None:
-    raw_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
-    manifest = {
+def _write(path: Path, value: dict[str, object]) -> Path:
+    path.write_text(json.dumps(value, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def _j2b_config() -> dict[str, object]:
+    return {
         "schema_version": 1,
-        "environment_protocol": "switchdoor-three-level-canonical-topology-v2",
-        "split": "confirmation",
-        "roots": [
-            {
-                "root_id": f"root-{root_index}",
-                "orbit_id": f"orbit-{root_index}",
-                "canonical_topology_sha256": hashlib.sha256(
-                    f"topology-{root_index}".encode("utf-8")
-                ).hexdigest(),
-                "pair_ids": [
-                    f"pair-{pair_index}"
-                    for pair_index in range(config["data"]["rule_sensitive_pairs_per_root"])
-                ],
-            }
-            for root_index in range(config["data"]["confirmation_root_count"])
-        ],
-    }
-    manifest_path = path.parent / "data_manifest.json"
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-
-    artifact_paths = {
-        "data_manifest": manifest_path,
-        "encoder_checkpoint": path.parent / "encoder.bin",
-        "preprocess_contract": path.parent / "preprocess.json",
-        "predictor_architecture_contract": path.parent / "architecture.json",
-        "training_recipe": path.parent / "training_recipe.json",
-    }
-    for name, artifact_path in artifact_paths.items():
-        if name != "data_manifest":
-            artifact_path.write_bytes(f"fixture-{name}".encode("utf-8"))
-    checkpoint_paths = {
-        str(seed): path.parent / f"checkpoint-{seed}.bin"
-        for seed in config["data"]["model_seeds"]
-    }
-    for seed, checkpoint_path in checkpoint_paths.items():
-        checkpoint_path.write_bytes(f"fixture-checkpoint-{seed}".encode("utf-8"))
-
-    def artifact(path_value: Path) -> dict[str, str]:
-        return {
-            "path": path_value.name,
-            "sha256": hashlib.sha256(path_value.read_bytes()).hexdigest(),
-        }
-
-    value = {
-        "schema_version": 1,
-        "adopted_protocol_id": "switchdoor-rule-blind-latent-predictor-baseline-v1",
-        "source_protocol_id": "server-source-protocol",
-        "environment_protocol": "switchdoor-three-level-canonical-topology-v2",
-        "split": "confirmation",
-        "arm_id": "rule_blind_action_conditioned",
-        "raw_npz_sha256": raw_sha256,
-        "artifacts": {name: artifact(value) for name, value in artifact_paths.items()},
-        "checkpoints_by_seed": {
-            seed: artifact(checkpoint_path)
-            for seed, checkpoint_path in checkpoint_paths.items()
+        "protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+        "conditions": ["query_only", "history"],
+        "data": {"split": "confirmation", "root_count": 128, "moves_per_root": 4},
+        "evaluation": {
+            "primary_condition": "query_only",
+            "strict_nearest_target_ties_are_invalid": True,
+            "missing_rows_remain_in_denominator": True,
         },
-        "model_visible_inputs": [
-            "frozen_public_visual_latent",
-            "candidate_action",
-            "constant_zero_typed_rule_channel",
-        ],
-        "typed_rule_channel": "constant_zero",
-        "pair_inference_policy": "one_blind_inference_copied_to_both_endpoints",
-        "forbidden_inputs_absent": True,
-        "confirmation_used_for_fit_or_selection": False,
     }
-    path.write_text(json.dumps(value), encoding="utf-8")
 
 
-def test_config_has_exactly_one_blind_arm_metric_and_scalar_return() -> None:
-    config = load_config(PACKAGE_ROOT / "config" / "experiment.json")
-    assert config["arm"]["arm_id"] == "rule_blind_action_conditioned"
-    assert (
-        config["metric"]["metric_id"]
-        == "root_macro_rule_blind_counterfactual_endpoint_assignment_accuracy"
+def _j2h_config() -> dict[str, object]:
+    return {
+        "schema_version": 1,
+        "protocol_id": "switchdoor-j2h-unified-mediated-composition-v1",
+        "data": {
+            "splits": ["confirmation"],
+            "root_counts": {"confirmation": 128},
+            "trajectories_per_root": 8,
+            "contrast_pairs_per_root": 4,
+        },
+        "evaluation": {
+            "primary_unified_pipeline": "RR",
+            "missing_rows_remain_in_denominator": True,
+            "secondary_metrics": ["strict_pass_block_assignment_rate"],
+            "controls": ["history_masked_at_step1"],
+        },
+    }
+
+
+def _j2b_result(seed: int, root_values: list[float]) -> dict[str, object]:
+    point = fmean(root_values)
+    return {
+        "schema_version": 1,
+        "protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+        "split": "confirmation",
+        "condition": "query_only",
+        "condition_role": "primary",
+        "history": False,
+        "seed": seed,
+        "root_count": 128,
+        "action_quartet_count": 128,
+        "no_j2b_training": True,
+        "all_outputs_finite": True,
+        "checkpoint_sha256": _sha(("j2b", seed)),
+        "controls": {
+            "collapsed": {
+                "root_count": 128,
+                "action_quartet_count": 128,
+                "root_macro_centered_four_move_r2": 0.0,
+                "strict_nearest_target_tie_invalid_count": 0,
+                "strict_nearest_target_root_values": root_values,
+                "strict_nearest_target_root_macro": point,
+                "strict_nearest_target_accuracy": point,
+            }
+        },
+    }
+
+
+def _j2h_result(lineage: int, root_values: list[float]) -> dict[str, object]:
+    repair_seed = J2H_REPAIR_SEEDS[lineage - 1]
+    parent_seed = J2B_SEEDS[lineage - 1]
+    record_key = (
+        f"lineage_{lineage}__repair_{repair_seed}__parent_{parent_seed}__RR"
     )
-    assert config["return"]["additional_returned_information"] is False
-    broken = deepcopy(config)
-    broken["arm"]["allowed_inputs"].append("typed_rule_value")
-    with pytest.raises(ContractError, match="allowed inputs"):
-        validate_config(broken)
-    changed_denominator = deepcopy(config)
-    changed_denominator["data"]["confirmation_root_count"] = 1
-    with pytest.raises(ContractError, match="confirmation_root_count"):
-        validate_config(changed_denominator)
+    checkpoint = {
+        "seed": repair_seed,
+        "parent_j2a_seed": parent_seed,
+        "sha256": _sha(("j2h", lineage)),
+    }
+    return {
+        "schema_version": 1,
+        "protocol_id": "switchdoor-j2h-unified-mediated-composition-v1",
+        "split": "confirmation",
+        "pipeline_code": "RR",
+        "record_key": record_key,
+        "lineage_index": lineage,
+        "root_count": 128,
+        "trajectory_count": 1024,
+        "contrast_pair_count": 512,
+        "unified_same_checkpoint": True,
+        "full_controls_run": True,
+        "primary_unified_repair_pipeline": True,
+        "real_open_loop": {
+            "step1_action": "interact",
+            "step2_action": "assigned_move",
+            "step2_current_input": "actual_step1_predicted_q1_tensor",
+            "step2_history": False,
+            "ground_truth_q1_enters_open_loop_step2": False,
+        },
+        "step1_role": "j2f_repair_history",
+        "step2_role": "j2f_repair_checkpoint_history_masked",
+        "step1_checkpoint": checkpoint,
+        "step2_checkpoint": dict(checkpoint),
+        "controls": {
+            "history_masked_open_loop": {
+                "metric": "second_step_increment_pass_block_contrast",
+                "root_count": 128,
+                "pair_count": 512,
+                "root_order": ROOTS,
+                "root_assignment_values": root_values,
+                "strict_pass_block_assignment_rate": fmean(root_values),
+            }
+        },
+    }
 
 
-def test_canonicalize_validates_blind_pairs_and_scores_root_first(
-    tmp_path: Path, config: dict
+def _j2b_summary(records: list[dict[str, object]]) -> dict[str, object]:
+    embedded: dict[str, object] = {}
+    for seed, record in zip(J2B_SEEDS, records, strict=True):
+        embedded[f"query_only__{seed}"] = record
+        history = json.loads(json.dumps(record))
+        history["condition"] = "history"
+        history["condition_role"] = "secondary"
+        history["history"] = True
+        embedded[f"history__{seed}"] = history
+    return {
+        "schema_version": 1,
+        "protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+        "split": "confirmation",
+        "root_count": 128,
+        "action_quartet_count": 128,
+        "primary_condition": "query_only",
+        "six_frozen_j2a_checkpoints_scored": True,
+        "no_j2b_training": True,
+        "j2b_parameter_updates": 0,
+        "checkpoint_or_seed_selection": False,
+        "performance_gate": None,
+        "records": embedded,
+    }
+
+
+def _j2h_record_key(lineage: int, pipeline: str) -> str:
+    return (
+        f"lineage_{lineage}__repair_{J2H_REPAIR_SEEDS[lineage - 1]}"
+        f"__parent_{J2B_SEEDS[lineage - 1]}__{pipeline}"
+    )
+
+
+def _j2h_summary(j2h_files: list[Path]) -> dict[str, object]:
+    hashes: dict[str, str] = {}
+    for lineage, rr_file in zip((1, 2, 3), j2h_files, strict=True):
+        for pipeline in ("RR", "RP", "PR", "PP"):
+            relative = (
+                "results/evaluation/confirmation/"
+                f"{_j2h_record_key(lineage, pipeline)}.json"
+            )
+            hashes[relative] = (
+                file_sha256(rr_file) if pipeline == "RR" else _sha((lineage, pipeline))
+            )
+    return {
+        "schema_version": 1,
+        "protocol_id": "switchdoor-j2h-unified-mediated-composition-v1",
+        "split": "confirmation",
+        "root_count": 128,
+        "record_count": 12,
+        "pipeline_codes": ["RR", "RP", "PR", "PP"],
+        "selection": {
+            "best_pipeline_selected": False,
+            "best_seed_selected": False,
+            "confirmation_adaptation": False,
+        },
+        "root_order": ROOTS,
+        "raw_record_sha256": hashes,
+        "all_step1_history_true": True,
+        "all_step2_history_false": True,
+        "actual_predicted_q1_fed_to_step2": True,
+        "teacher_forced_prediction_exact_within_shared_step2_checkpoint": True,
+        "performance_gate": None,
+    }
+
+
+def _sources(
+    tmp_path: Path,
+    j2b_values: list[list[float]] | None = None,
+    j2h_values: list[list[float]] | None = None,
+) -> tuple[Path, Path, Path, Path, list[Path], list[Path]]:
+    j2b_values = j2b_values or [[0.125] * 128 for _ in range(3)]
+    j2h_values = j2h_values or [[0.375] * 128 for _ in range(3)]
+    j2b_config = _write(tmp_path / "j2b_config.json", _j2b_config())
+    j2h_config = _write(tmp_path / "j2h_config.json", _j2h_config())
+    j2b_records = [
+        _j2b_result(seed, values)
+        for seed, values in zip(J2B_SEEDS, j2b_values, strict=True)
+    ]
+    j2b_files = [
+        _write(tmp_path / f"j2b_{seed}.json", record)
+        for seed, record in zip(J2B_SEEDS, j2b_records, strict=True)
+    ]
+    j2h_files = [
+        _write(tmp_path / f"j2h_{lineage}.json", _j2h_result(lineage, values))
+        for lineage, values in zip((1, 2, 3), j2h_values, strict=True)
+    ]
+    j2b_summary = _write(tmp_path / "j2b_summary.json", _j2b_summary(j2b_records))
+    j2h_summary = _write(tmp_path / "j2h_summary.json", _j2h_summary(j2h_files))
+    return (
+        j2b_config,
+        j2h_config,
+        j2b_summary,
+        j2h_summary,
+        j2b_files,
+        j2h_files,
+    )
+
+
+def _test_config(
+    j2b_summary: Path,
+    j2h_summary: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> dict[str, object]:
+    config = load_config()
+    j2b_digest = file_sha256(j2b_summary)
+    j2h_digest = file_sha256(j2h_summary)
+    monkeypatch.setattr(contracts, "J2B_SUMMARY_SHA256", j2b_digest)
+    monkeypatch.setattr(contracts, "J2H_SUMMARY_SHA256", j2h_digest)
+    config["baselines"]["single_step"]["summary_sha256"] = j2b_digest
+    config["baselines"]["two_step"]["summary_sha256"] = j2h_digest
+    return config
+
+
+def _run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    **kwargs: object,
+) -> dict[str, object]:
+    (
+        j2b_config,
+        j2h_config,
+        j2b_summary,
+        j2h_summary,
+        j2b_files,
+        j2h_files,
+    ) = _sources(tmp_path, **kwargs)
+    config = _test_config(j2b_summary, j2h_summary, monkeypatch)
+    return replay_baselines(
+        j2b_config,
+        j2h_config,
+        j2b_summary,
+        j2h_summary,
+        j2b_files,
+        j2h_files,
+        config,
+    )
+
+
+def test_config_registers_exactly_two_results_and_no_old_field() -> None:
+    config = load_config()
+    validate_config(config)
+    assert tuple(config["return"]["fields_in_order"]) == OUTPUT_FIELDS
+    payload = json.dumps(config)
+    assert '"baseline_accuracy"' not in payload
+    assert "same_color" not in payload
+
+
+def test_replay_uses_root_values_instead_of_hardcoded_expected_numbers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    source = tmp_path / "raw.npz"
-    rows_path = tmp_path / "rows.jsonl"
-    _bundle(source, config)
-    receipt = tmp_path / "receipt.json"
-    _receipt(receipt, source, config)
-    rows = canonicalize_npz(source, receipt, rows_path, config)
-    assert rows == read_rows(rows_path)
-    score = score_rows(rows, config)
-    assert score["point_estimate"] == pytest.approx(0.5)
-    assert score["root_count"] == 128
-    assert score["row_count"] == 4608
-    assert score["model_failure_count"] == 0
+    single = [[0.25] * 128, [0.25] * 64 + [0.0] * 64, [0.0] * 128]
+    two = [[0.25] * 128, [0.625] * 128, [1.0] * 128]
+    result = _run(tmp_path, monkeypatch, j2b_values=single, j2h_values=two)
+    assert result["single_step_baseline_accuracy"] == pytest.approx(0.125)
+    assert result["two_step_baseline_accuracy"] == pytest.approx(0.625)
+    assert render_markdown(result) == (
+        "single_step_baseline_accuracy: 12.5000%\n"
+        "two_step_baseline_accuracy: 62.5000%\n"
+    )
+    assert all(
+        not line.startswith("baseline_accuracy:")
+        for line in render_markdown(result).splitlines()
+    )
 
 
-def test_canonicalize_rejects_endpoint_specific_prediction_leakage(
-    tmp_path: Path, config: dict
+def test_source_scalar_must_match_per_root_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    source = tmp_path / "leaked.npz"
-    _bundle(source, config, different_predictions=True)
-    receipt = tmp_path / "receipt.json"
-    _receipt(receipt, source, config)
-    with pytest.raises(ContractError, match="blind paired predictions differ"):
-        canonicalize_npz(source, receipt, tmp_path / "rows.jsonl", config)
+    j2b_config, j2h_config, j2b_summary, j2h_summary, j2b_files, j2h_files = (
+        _sources(tmp_path)
+    )
+    config = _test_config(j2b_summary, j2h_summary, monkeypatch)
+    value = json.loads(j2b_files[0].read_text(encoding="utf-8"))
+    value["controls"]["collapsed"]["strict_nearest_target_root_macro"] = 0.5
+    _write(j2b_files[0], value)
+    with pytest.raises(ContractError, match="does not match"):
+        replay_baselines(
+            j2b_config,
+            j2h_config,
+            j2b_summary,
+            j2h_summary,
+            j2b_files,
+            j2h_files,
+            config,
+        )
 
 
-def test_canonicalize_rejects_unbound_source_receipt(tmp_path: Path, config: dict) -> None:
-    source = tmp_path / "raw.npz"
-    receipt = tmp_path / "receipt.json"
-    _bundle(source, config)
-    _receipt(receipt, source, config)
-    value = json.loads(receipt.read_text(encoding="utf-8"))
-    value["raw_npz_sha256"] = "b" * 64
-    receipt.write_text(json.dumps(value), encoding="utf-8")
-    with pytest.raises(ContractError, match="does not bind"):
-        canonicalize_npz(source, receipt, tmp_path / "rows.jsonl", config)
-
-
-def test_model_failure_and_tie_stay_in_fixed_denominator(config: dict) -> None:
-    rows = _canonical_rows(config)
-    for row in rows:
-        if row["root_id"] == "root-0":
-            row["status"] = "MODEL_FAILURE"
-            row["prediction_sha256"] = None
-            row["distance_to_own_target"] = None
-            row["distance_to_counterfactual_target"] = None
-        else:
-            row["distance_to_own_target"] = 1.0
-            row["distance_to_counterfactual_target"] = 1.0
-    score = score_rows(rows, config)
-    assert score["point_estimate"] == 0.0
-    assert score["model_failure_count"] == 36
-    assert score["tie_count"] == 127 * 36
-
-
-def test_asymmetric_pair_failure_and_cross_seed_data_change_fail_closed(
-    tmp_path: Path, config: dict
+def test_self_consistent_j2b_raw_edit_cannot_bypass_frozen_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    rows = _canonical_rows(config)
-    rows[0]["status"] = "MODEL_FAILURE"
-    rows[0]["prediction_sha256"] = None
-    rows[0]["distance_to_own_target"] = None
-    rows[0]["distance_to_counterfactual_target"] = None
-    with pytest.raises(ContractError, match="paired statuses differ"):
-        score_rows(rows, config)
+    j2b_config, j2h_config, j2b_summary, j2h_summary, j2b_files, j2h_files = (
+        _sources(tmp_path)
+    )
+    config = _test_config(j2b_summary, j2h_summary, monkeypatch)
+    value = json.loads(j2b_files[0].read_text(encoding="utf-8"))
+    control = value["controls"]["collapsed"]
+    control["strict_nearest_target_root_values"] = [1.0] * 128
+    control["strict_nearest_target_root_macro"] = 1.0
+    control["strict_nearest_target_accuracy"] = 1.0
+    _write(j2b_files[0], value)
+    with pytest.raises(ContractError, match="frozen summary record"):
+        replay_baselines(
+            j2b_config,
+            j2h_config,
+            j2b_summary,
+            j2h_summary,
+            j2b_files,
+            j2h_files,
+            config,
+        )
 
-    source = tmp_path / "seed-changed.npz"
-    receipt = tmp_path / "receipt.json"
-    _bundle(source, config, different_seed_data=True)
-    _receipt(receipt, source, config)
-    with pytest.raises(ContractError, match="differs across model seeds"):
-        canonicalize_npz(source, receipt, tmp_path / "rows.jsonl", config)
+
+def test_self_consistent_j2h_raw_edit_cannot_bypass_frozen_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    j2b_config, j2h_config, j2b_summary, j2h_summary, j2b_files, j2h_files = (
+        _sources(tmp_path)
+    )
+    config = _test_config(j2b_summary, j2h_summary, monkeypatch)
+    value = json.loads(j2h_files[0].read_text(encoding="utf-8"))
+    control = value["controls"]["history_masked_open_loop"]
+    control["root_assignment_values"] = [1.0] * 128
+    control["strict_pass_block_assignment_rate"] = 1.0
+    _write(j2h_files[0], value)
+    with pytest.raises(ContractError, match="does not match frozen summary lineage"):
+        replay_baselines(
+            j2b_config,
+            j2h_config,
+            j2b_summary,
+            j2h_summary,
+            j2b_files,
+            j2h_files,
+            config,
+        )
 
 
-def test_missing_or_duplicate_rows_fail_closed(config: dict) -> None:
-    rows = _canonical_rows(config)
-    with pytest.raises(ContractError, match="fixed denominator"):
-        score_rows(rows[:-1], config)
-    duplicate_grid = [dict(row) for row in rows]
-    duplicate_grid[-1] = dict(duplicate_grid[0])
+def test_missing_or_duplicate_seed_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    j2b_config, j2h_config, j2b_summary, j2h_summary, j2b_files, j2h_files = (
+        _sources(tmp_path)
+    )
+    config = _test_config(j2b_summary, j2h_summary, monkeypatch)
     with pytest.raises(ContractError, match="duplicate"):
-        score_rows(duplicate_grid, config)
+        replay_baselines(
+            j2b_config,
+            j2h_config,
+            j2b_summary,
+            j2h_summary,
+            [j2b_files[0], j2b_files[0], j2b_files[2]],
+            j2h_files,
+            config,
+        )
 
 
-def test_report_contains_exactly_one_raw_replayed_scalar_line(
-    tmp_path: Path, config: dict
+def test_wrong_pipeline_cannot_enter_two_step_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    source = tmp_path / "raw.npz"
-    receipt = tmp_path / "receipt.json"
-    _bundle(source, config)
-    _receipt(receipt, source, config)
-    rows = canonicalize_npz(source, receipt, tmp_path / "rows.jsonl", config)
-    score = score_rows(rows, config)
-    report = render_scalar_report(score, source, receipt, config)
-    assert report == "baseline_accuracy: 50.0000%\n"
-    assert len(report.splitlines()) == 1
-    assert json.loads(json.dumps(score, allow_nan=False)) == score
-    changed = dict(score)
-    changed["point_estimate"] = 0.75
-    with pytest.raises(ContractError, match="row replay"):
-        render_scalar_report(changed, source, receipt, config)
-    tampered_rows = [dict(row) for row in rows]
-    tampered_rows[0]["distance_to_own_target"] = 2.0
-    tampered_rows[0]["distance_to_counterfactual_target"] = 1.0
-    tampered_score = score_rows(tampered_rows, config)
-    with pytest.raises(ContractError, match="row replay"):
-        render_scalar_report(tampered_score, source, receipt, config)
+    j2b_config, j2h_config, j2b_summary, j2h_summary, j2b_files, j2h_files = (
+        _sources(tmp_path)
+    )
+    config = _test_config(j2b_summary, j2h_summary, monkeypatch)
+    value = json.loads(j2h_files[0].read_text(encoding="utf-8"))
+    value["pipeline_code"] = "PP"
+    _write(j2h_files[0], value)
+    with pytest.raises(ContractError, match="pipeline_code"):
+        replay_baselines(
+            j2b_config,
+            j2h_config,
+            j2b_summary,
+            j2h_summary,
+            j2b_files,
+            j2h_files,
+            config,
+        )
 
 
-def _canonical_rows(config: dict) -> list[dict]:
-    import tempfile
+def test_j2h_root_order_must_match_across_lineages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    j2b_config, j2h_config, j2b_summary, j2h_summary, j2b_files, j2h_files = (
+        _sources(tmp_path)
+    )
+    config = _test_config(j2b_summary, j2h_summary, monkeypatch)
+    value = json.loads(j2h_files[1].read_text(encoding="utf-8"))
+    value["controls"]["history_masked_open_loop"]["root_order"] = list(reversed(ROOTS))
+    _write(j2h_files[1], value)
+    with pytest.raises(ContractError, match="root order differs"):
+        replay_baselines(
+            j2b_config,
+            j2h_config,
+            j2b_summary,
+            j2h_summary,
+            j2b_files,
+            j2h_files,
+            config,
+        )
 
-    with tempfile.TemporaryDirectory() as directory:
-        base = Path(directory)
-        source = base / "raw.npz"
-        _bundle(source, config)
-        receipt = base / "receipt.json"
-        _receipt(receipt, source, config)
-        return canonicalize_npz(source, receipt, base / "rows.jsonl", config)
+
+def test_source_configs_are_part_of_the_contract(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    j2b_config, j2h_config, j2b_summary, j2h_summary, j2b_files, j2h_files = (
+        _sources(tmp_path)
+    )
+    config = _test_config(j2b_summary, j2h_summary, monkeypatch)
+    value = json.loads(j2b_config.read_text(encoding="utf-8"))
+    value["evaluation"]["strict_nearest_target_ties_are_invalid"] = False
+    _write(j2b_config, value)
+    with pytest.raises(ContractError, match="ties_are_invalid"):
+        replay_baselines(
+            j2b_config,
+            j2h_config,
+            j2b_summary,
+            j2h_summary,
+            j2b_files,
+            j2h_files,
+            config,
+        )
+
+
+def test_report_has_exactly_two_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = _run(tmp_path, monkeypatch)
+    assert render_markdown(result) == (
+        "single_step_baseline_accuracy: 12.5000%\n"
+        "two_step_baseline_accuracy: 37.5000%\n"
+    )
+    assert len(render_markdown(result).splitlines()) == 2
+
+
+def test_failed_cli_run_removes_explicit_stale_outputs(tmp_path: Path) -> None:
+    result_json = tmp_path / "stale.json"
+    output = tmp_path / "stale.md"
+    result_json.write_text("old receipt\n", encoding="utf-8")
+    output.write_text("old result\n", encoding="utf-8")
+    missing = tmp_path / "missing.json"
+    argv = [
+        "replay",
+        "--j2b-config", str(missing),
+        "--j2h-config", str(missing),
+        "--j2b-summary", str(missing),
+        "--j2h-summary", str(missing),
+        "--j2b-result", str(missing),
+        "--j2h-result", str(missing),
+        "--result-json", str(result_json),
+        "--output", str(output),
+    ]
+    with pytest.raises(SystemExit, match="CONTRACT_INVALID"):
+        main(argv)
+    assert not result_json.exists()
+    assert not output.exists()
+
+
+def test_cli_refuses_output_that_overlaps_source(tmp_path: Path) -> None:
+    source = _write(tmp_path / "source.json", {"preserve": True})
+    argv = [
+        "replay",
+        "--j2b-config", str(source),
+        "--j2h-config", str(tmp_path / "j2h.json"),
+        "--j2b-summary", str(tmp_path / "j2b-summary.json"),
+        "--j2h-summary", str(tmp_path / "j2h-summary.json"),
+        "--j2b-result", str(tmp_path / "j2b-result.json"),
+        "--j2h-result", str(tmp_path / "j2h-result.json"),
+        "--result-json", str(tmp_path / "receipt.json"),
+        "--output", str(source),
+    ]
+    with pytest.raises(SystemExit, match="overlaps a source input"):
+        main(argv)
+    assert json.loads(source.read_text(encoding="utf-8")) == {"preserve": True}

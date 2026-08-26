@@ -3,26 +3,21 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "switchdoor-rule-blind-baseline"
-version = "0.1.0"
-description = "Single-scalar structural rule-blind latent-predictor reference"
-requires-python = ">=3.11"
-dependencies = ["numpy>=1.26"]
+name = "switchdoor-predictor-baselines"
+version = "2.0.0"
+description = "Source-matched J2b and J2h baseline replay"
+requires-python = ">=3.10"
+dependencies = []
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
 
 [project.scripts]
-switchdoor-rule-blind-baseline = "switchdoor_rule_blind_baseline.cli:main"
+switchdoor-predictor-baselines = "switchdoor_predictor_baselines.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
 addopts = "-q"
-pythonpath = ["src"]
-
-[tool.ruff]
-line-length = 100
-target-version = "py311"
+testpaths = ["tests"]
