@@ -1,0 +1,93 @@
+{
+  "schema": "switchdoor-protocol-c-runtime-v1",
+  "base_model_identity": "Qwen/Qwen3.5-9B@<fill-40-or-64-hex-commit>",
+  "base_model_path": "Qwen/Qwen3.5-9B",
+  "confirmation_lease_path": "/server/shared/protocol_c_leases/switchdoor-single-task-protocol-c-v1.json",
+  "artifacts": {
+    "c0_runtime_bindings": {
+      "path": "/server/path/to/c0/runtime_bindings.json",
+      "sha256": "<fill-sha256>"
+    },
+    "c0_traces": {
+      "path": "/server/path/to/c0/c0_composition_traces.jsonl",
+      "sha256": "<fill-sha256>"
+    },
+    "c0_summary": {
+      "path": "/server/path/to/c0/c0_summary.json",
+      "sha256": "<fill-sha256>"
+    },
+    "c0_server_return": {
+      "path": "/server/path/to/c0/C0_SERVER_RETURN.zh.md",
+      "sha256": "<fill-sha256>"
+    },
+    "a_freeze_manifest": {
+      "path": "/server/path/to/a_confirmation_freeze.json",
+      "sha256": "<fill-sha256>"
+    },
+    "a_confirmation_receipt": {
+      "path": "/server/path/to/a_confirmation_freeze.confirmation_receipt.json",
+      "sha256": "<fill-sha256>"
+    },
+    "a_score": {
+      "path": "/server/path/to/a_confirmation_score.json",
+      "sha256": "<fill-sha256>"
+    },
+    "a_rows": {
+      "path": "/server/path/to/a_confirmation.jsonl",
+      "sha256": "<fill-sha256>"
+    },
+    "a_assays": {
+      "path": "/server/path/to/a_confirmation.assays.json",
+      "sha256": "<fill-sha256>"
+    },
+    "a_training_manifest": {
+      "path": "/server/path/to/a_reader/training_manifest.json",
+      "sha256": "<fill-sha256>"
+    },
+    "b_manifest": {
+      "path": "/server/path/to/b_effect_predictor/experiment_b_manifest.json",
+      "sha256": "<fill-sha256>"
+    },
+    "b_raw_predictions": {
+      "path": "/server/path/to/b_effect_predictor/finite_table_predictions.jsonl",
+      "sha256": "<fill-sha256>"
+    }
+  },
+  "reader_adapters": {
+    "0": {
+      "path": "/server/path/to/a_reader/seed_0",
+      "tree_sha256": "<fill-tree-sha256>"
+    },
+    "1": {
+      "path": "/server/path/to/a_reader/seed_1",
+      "tree_sha256": "<fill-tree-sha256>"
+    },
+    "2": {
+      "path": "/server/path/to/a_reader/seed_2",
+      "tree_sha256": "<fill-tree-sha256>"
+    }
+  },
+  "conditioned_predictors": {
+    "0": {
+      "path": "/server/path/to/b_effect_predictor/seed_0/rule_conditioned.pt",
+      "sha256": "<fill-sha256>"
+    },
+    "1": {
+      "path": "/server/path/to/b_effect_predictor/seed_1/rule_conditioned.pt",
+      "sha256": "<fill-sha256>"
+    },
+    "2": {
+      "path": "/server/path/to/b_effect_predictor/seed_2/rule_conditioned.pt",
+      "sha256": "<fill-sha256>"
+    }
+  },
+  "environment": {
+    "device": "auto",
+    "cache_dir": "/server/path/to/model_cache",
+    "reader_startup_timeout_seconds": 1800,
+    "log_paths": [
+      "/server/path/to/scheduler.log"
+    ],
+    "runtime_notes": "Record compatible loader, scheduler, parallelism, and infrastructure adaptations in the final receipt."
+  }
+}

@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-single-task-protocol-c-v1",
+  "protocol_status": "FROZEN_DESIGN_NO_CONFIRMATION_RESULT",
+  "machine_fact_source": "config/experiment.json",
+  "research_question": "When the frozen Experiment A Reader and frozen Experiment B rule-conditioned predictor are composed, does carrying the verified L1 rule belief reduce L2/L3 action cost relative to resetting that belief to UNKNOWN on fresh canonical roots?",
+  "prior_evidence": {
+    "experiment_a_role": "Reader plus exact downstream already established rule-reading and cross-level behavior value.",
+    "experiment_b_role": "The conditioned tiny predictor already passed the complete 120-cell finite semantic census against its matched blind control.",
+    "c0_role": "C0 must have status C0_GO_TO_PROTOCOL_C_FREEZE and binds the actual Reader-to-belief-to-predictor-to-planner route before this confirmation.",
+    "c0_protocol_id": "switchdoor-c0-composition-acceptance-v1",
+    "c0_contract_sha256": "6822e18c00a8178db64c0a6bd5f6af68618188ca80d63bbe7a05aaa776258d82",
+    "no_prior_result_is_rescored_as_protocol_c": true
+  },
+  "population": {
+    "environment_protocol_id": "switchdoor-three-level-canonical-topology-v2",
+    "source_registry_roots": 288,
+    "candidate_stream_start_position_inclusive": 288,
+    "candidate_stream_stop_position_exclusive": 352,
+    "confirmation_canonical_roots": 64,
+    "split_label": "protocol_c_confirmation",
+    "independent_unit": "canonical_base_root",
+    "freshness_scope": [
+      "canonical_root_id",
+      "complete_three_level_D4_orbit"
+    ],
+    "required_disjoint_from": [
+      "experiment_a_train",
+      "experiment_a_development",
+      "experiment_a_confirmation",
+      "c0_development_root"
+    ],
+    "mapping_twins": [
+      "same_color",
+      "cross_color"
+    ],
+    "model_seeds": [
+      0,
+      1,
+      2
+    ],
+    "d4_transforms_per_level": 8,
+    "d4_policy": "one_preassigned_exactly_balanced_transform_triple_per_root",
+    "model_free_qualification": [
+      "all_three_levels_solvable_under_both_mappings",
+      "same_cross_twins_have_identical_initial_RGB",
+      "same_cross_oracle_lengths_match_within_root_and_level",
+      "L1_red_probe_has_rule_distinguishing_public_effect",
+      "L2_and_L3_first_functional_switch_flips_with_mapping",
+      "paired_full_vs_unknown_reset_action_cost_headroom_is_positive"
+    ]
+  },
+  "design": {
+    "trained_modules": [],
+    "frozen_modules": [
+      "experiment_a_reader_lora_seed_0_1_2",
+      "experiment_b_rule_conditioned_predictor_seed_0_1_2",
+      "public_RGB_parser",
+      "fact_ledger_and_event_verifier",
+      "typed_rule_belief",
+      "predictor_backed_receding_horizon_BFS",
+      "UNKNOWN_public_fallback",
+      "scorer"
+    ],
+    "checkpoint_pairing": "Reader seed s is paired only with conditioned predictor seed s.",
+    "shared_l1_acquisition_across_arms": true,
+    "l1_reader_calls_per_root_mapping_seed": 1,
+    "l1_reader_call_point": "after_the_first_real_informative_red_switch_INTERACT",
+    "l2_l3_reader_calls": 0,
+    "arms": [
+      {
+        "arm_id": "full_carry",
+        "definition": "Carry the verified L1 typed belief into L2/L3. Known belief uses the paired frozen conditioned predictor inside BFS; UNKNOWN uses the registered public fallback."
+      },
+      {
+        "arm_id": "level_reset",
+        "definition": "Replay the identical L1 acquisition, then reset the verified belief to UNKNOWN at entry to L2 and L3. UNKNOWN uses the registered public fallback and may not call the predictor."
+      }
+    ],
+    "only_registered_arm_difference": "retain_or_reset_the_verified_cross_level_belief",
+    "run_block": "canonical_root_by_mapping_twin_by_paired_model_seed",
+    "block_order": "fixed_model_seed_batches_0_1_2_with_seeded_random_order_inside_each_seed_batch",
+    "arm_order": "seeded_exactly_balanced_first_arm_within_each_model_seed_batch",
+    "prediction_can_update_factual_ledger_or_belief": false,
+    "actual_execution": "execute_one_real_action_then_parse_new_RGB_and_replan",
+    "known_belief_no_plan": "explicit_PREDICTOR_NO_PLAN_FALLBACK",
+    "unknown_route": "explicit_UNKNOWN_FALLBACK_without_predictor_call",
+    "action_cap": {
+      "policy": "per_root_level_three_times_private_oracle_shortest_length",
+      "multiplier": 3,
+      "private_oracle_used_only_for_action_budget_and_scoring": true
+    }
+  },
+  "fixed_denominator": {
+    "registered_acquisition_receipts": 384,
+    "registered_trajectory_rows": 768,
+    "registered_l2_l3_level_rows": 1536,
+    "calculation": "64 roots x 2 mappings x 3 paired seeds x 2 arms",
+    "include_reader_unknown_rejected_format_error_timeout": true,
+    "include_predictor_invalid_or_no_plan": true,
+    "include_no_action_action_cap_and_episode_failure": true,
+    "semantic_retries": 0,
+    "infrastructure_retry_policy": "resume_only_the_identical_missing_acquisition_or_arm_phase_under_the_same_c_binding_id_and_record_the_incident",
+    "missing_infrastructure_block_is_not_a_placeholder_model_result": true
+  },
+  "randomization": {
+    "source_topology_generation_seed": 2026082601,
+    "source_split_assignment_seed": 2026082602,
+    "protocol_c_d4_seed": 2026082701,
+    "protocol_c_arm_order_seed": 2026082702,
+    "protocol_c_block_order_seed": 2026082703,
+    "bootstrap_seed": 2026082704
+  },
+  "reader_decoding": {
+    "temperature": 0,
+    "max_new_tokens": 128,
+    "wall_clock_timeout_seconds": 120,
+    "semantic_retries": 0,
+    "server_requires_independent_hard_timeout_wrapper": true
+  },
+  "analysis": {
+    "primary_metric_id": "l2_l3_oracle_normalized_penalized_action_cost",
+    "per_level": "actual_actions_divided_by_oracle_actions_if_completed_else_action_cap_divided_by_oracle_actions",
+    "per_trajectory": "mean_of_L2_and_L3_per_level_costs",
+    "primary_contrast": "level_reset_cost_minus_full_carry_cost",
+    "beneficial_direction": "greater_than_zero",
+    "aggregation_order": [
+      "score_each_registered_L2_L3_level",
+      "average_L2_and_L3_within_trajectory",
+      "average_two_mapping_twins_and_three_seed_pairs_within_root_and_arm",
+      "compute_level_reset_minus_full_carry_within_root",
+      "resample_canonical_roots_only"
+    ],
+    "bootstrap": {
+      "method": "two_sided_root_first_paired_percentile_bootstrap",
+      "draws": 10000,
+      "confidence_level": 0.95
+    },
+    "primary_support_rule": "After every registered condition is complete, the primary contrast CI lower bound must exceed zero and each mapping and model seed must contain at least one full-carry trajectory that actually issued a predictor-backed planner request.",
+    "performance_rule_is_not_a_run_stopping_gate": true,
+    "diagnostics": [
+      "three_level_completion",
+      "L2_L3_completion",
+      "first_effective_switch_alignment",
+      "reader_outcome_counts_per_acquisition",
+      "predictor_request_count",
+      "encountered_predictor_effect_exact",
+      "predictor_no_plan_fallback_rate",
+      "UNKNOWN_fallback_rate",
+      "invalid_predictor_output_reader_timeout_and_action_cap_counts"
+    ]
+  },
+  "confirmation_policy": {
+    "freeze_before_first_model_call": true,
+    "confirmation_runs": 1,
+    "retune_after_exposure": false,
+    "selective_rerun": false,
+    "performance_based_early_stop": false
+  },
+  "validity_fail_closed": [
+    "A_B_or_C0_artifact_identity_cannot_be_uniquely_bound",
+    "source_A_B_scientific_config_or_implementation_identity_mismatch",
+    "reader_or_predictor_seed_checkpoint_mismatch",
+    "fresh_root_or_D4_orbit_overlap_with_prior_splits",
+    "registered_root_fails_model_free_qualification",
+    "mapping_twins_differ_before_the_first_real_rule_effect",
+    "oracle_private_future_or_symbolic_fields_enter_a_model_input",
+    "known_full_carry_planning_bypasses_the_conditioned_predictor",
+    "level_reset_calls_the_predictor_while_belief_is_UNKNOWN",
+    "predicted_successor_updates_the_factual_ledger_or_belief",
+    "paired_arms_do_not_share_the_identical_L1_acquisition_receipt",
+    "registered_rows_are_missing_deleted_duplicated_or_selectively_rerun",
+    "confirmation_changes_checkpoint_prompt_budget_planner_scorer_or_analysis"
+  ],
+  "not_validity_failures": [
+    "low_or_zero_completion",
+    "reader_UNKNOWN_rejection_format_error_or_timeout",
+    "predictor_invalid_output_or_no_plan",
+    "full_carry_not_better_than_level_reset",
+    "negative_or_inconclusive_primary_effect",
+    "different_CUDA_dependency_path_cache_GPU_topology_or_compatible_loading_API"
+  ],
+  "claim_boundary": "A positive result supports only that frozen A Reader beliefs and frozen B finite-domain effect predictors compose to improve closed-loop L2/L3 behavior on fresh, D4-balanced canonical-topology-v2 roots satisfying the registered model-free positive-headroom qualification, under the registered public parser, BFS, and fallback. It does not estimate an unconditional effect over all canonical-topology-v2 roots and does not establish unseen Reader input generalization, unseen predictor semantics, joint training, visual JEPA necessity, open mechanism discovery, ARC-AGI-3 completion, or a general world model."
+}

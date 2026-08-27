@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-single-task-protocol-c"
+version = "0.1.0"
+description = "Frozen Reader-to-predictor closed-loop Protocol C for SwitchDoor"
+readme = { file = "README.zh.md", content-type = "text/markdown" }
+requires-python = ">=3.11"
+dependencies = [
+  "switchdoor-single-task-ab==0.1.0",
+  "switchdoor-three-level==0.1.0",
+  "torch>=2.2",
+]
+
+[project.optional-dependencies]
+reader = ["transformers>=5.2", "peft>=0.18"]
+test = ["pytest>=8", "ruff>=0.9"]
+
+[project.scripts]
+switchdoor-c = "switchdoor_c.cli:main"
+
+[tool.uv.sources]
+switchdoor-single-task-ab = { path = "../single_task_closed_loop_v1", editable = true }
+switchdoor-three-level = { path = "../single_task_closed_loop_v1/environment/three_level_switchdoor_generator_v1", editable = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+
+[tool.setuptools.data-files]
+"share/switchdoor-single-task-protocol-c/config" = ["config/experiment.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = [
+  "src",
+  "../single_task_closed_loop_v1/src",
+  "../single_task_closed_loop_v1/environment/three_level_switchdoor_generator_v1/src",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
