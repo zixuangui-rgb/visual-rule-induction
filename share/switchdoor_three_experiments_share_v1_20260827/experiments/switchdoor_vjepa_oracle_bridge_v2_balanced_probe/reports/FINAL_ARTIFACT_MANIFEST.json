@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-vjepa-oracle-bridge-v2-balanced-probe",
+  "role": "post_completion_archival_identity_only",
+  "generated_after_confirmation": true,
+  "changes_scientific_artifacts": false,
+  "feature_arrays": {
+    "probe_train": {
+      "path": "artifacts/probe_features/probe_train.npy",
+      "shape": [3072, 49, 768],
+      "dtype": "float16",
+      "sha256": "8e40aeefd868512047e5769e4b4e528c5e148ff0acda2175f66789b6704c4e2a"
+    },
+    "probe_selection": {
+      "path": "artifacts/probe_features/probe_selection.npy",
+      "shape": [768, 49, 768],
+      "dtype": "float16",
+      "sha256": "8179a7f594537e7d65cbc0e5d3cc15dd00ef1167ebf4d9bafd3df8df3a67759d"
+    },
+    "probe_confirmation": {
+      "path": "artifacts/probe_features/probe_confirmation.npy",
+      "shape": [1024, 49, 768],
+      "dtype": "float16",
+      "sha256": "9423c46079890d2a1c8306063b42a228befbe14df1456848ebaf36e582961548"
+    }
+  },
+  "feature_indexes": {
+    "probe_train": {
+      "path": "artifacts/probe_features/probe_train.index.json",
+      "sha256": "f6807c1bbe9a8378a23ca980f2dfae5357021540182bfe8878303c0b9296082b"
+    },
+    "probe_selection": {
+      "path": "artifacts/probe_features/probe_selection.index.json",
+      "sha256": "f94c44e1f07f1de0bb872d4c99d41f5437d3a6ffa4c6ad6041a9eb6677874755"
+    },
+    "probe_confirmation": {
+      "path": "artifacts/probe_features/probe_confirmation.index.json",
+      "sha256": "1bfb7d55f8de1439b7b9146a9ff856bdb92d3efc5b88984851d1171a569c3418"
+    }
+  },
+  "static_confirmation_bundle": {
+    "root": "results/probe_training/probe_confirmation",
+    "file_count": 19,
+    "summary_path": "results/probe_training/probe_confirmation/summary.json",
+    "summary_sha256": "4af2c832ac86147caec479570730c7cb9aad4235f1b8c08feed7b4455d3520ca",
+    "ordered_file_hash_list_sha256": "c6925e156e72497bf9469d1a4592750ffe0457dcaad31d8f56f50f59010e1f5a",
+    "bundle_hash_recipe": "From experiment root: find results/probe_training/probe_confirmation -type f -print0 | sort -z | xargs -0 shasum -a 256 | shasum -a 256"
+  }
+}

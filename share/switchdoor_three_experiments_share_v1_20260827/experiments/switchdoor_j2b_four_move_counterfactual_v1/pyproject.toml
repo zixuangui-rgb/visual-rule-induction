@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-j2b"
+version = "0.1.0"
+description = "Frozen J2a same-state four-MOVE counterfactual evaluation"
+requires-python = ">=3.11"
+dependencies = ["numpy", "torch", "Pillow"]
+
+[project.scripts]
+switchdoor-j2b = "switchdoor_j2b.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+

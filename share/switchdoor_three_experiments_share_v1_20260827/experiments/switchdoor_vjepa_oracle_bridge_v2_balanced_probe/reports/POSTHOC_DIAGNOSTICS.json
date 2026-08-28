@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-vjepa-oracle-bridge-v2-balanced-probe",
+  "analysis_role": "posthoc_failure_localization_only",
+  "must_not_be_used_for": [
+    "probe_selection",
+    "seed_selection",
+    "score_conditioned_rerun",
+    "changing_the_completed_confirmation_claim"
+  ],
+  "visible_orbit_recheck": {
+    "identity": "D4_x_global_color_exchange_ignoring_unrendered_agent_start",
+    "probe_confirmation_roots": 128,
+    "bridge_dev_roots": 32,
+    "bridge_confirmation_roots": 128,
+    "probe_confirmation_x_bridge_dev_overlap": 0,
+    "probe_confirmation_x_bridge_confirmation_overlap": 0,
+    "bridge_dev_x_bridge_confirmation_overlap": 0
+  },
+  "static_paired_shortcut_localization": {
+    "ordinary_cell_agent_exact": {
+      "new_balanced": {
+        "2026072901": 1.0,
+        "2026072902": 1.0,
+        "2026072903": 1.0
+      },
+      "legacy_v1": {
+        "2026072901": 0.13671875,
+        "2026072902": 0.09765625,
+        "2026072903": 0.14453125
+      }
+    },
+    "interpretation": "The legacy heads reproduce the all-agent-on-switch failure on the same frozen features; the balanced-state-sampling heads remove it."
+  },
+  "causal_attribution_limitation": {
+    "status": "non_invalidating",
+    "intended_component_change": "probe_state_sampler",
+    "correlated_changes_within_component": [
+      "agent_context: all_switch_cells -> four_ordinary_plus_two_switch_cells_per_root",
+      "door_state_pair_marginal: 1:2:2:1 -> 1:1:1:1"
+    ],
+    "supported_claim": "Balanced synthetic state sampling restores the frozen-feature readout and J0.5 closed loop.",
+    "unsupported_narrow_claim": "The gain is caused only by agent-position coverage and door-state rebalancing contributed nothing.",
+    "optional_future_control": "Retain the v1 1:2:2:1 door schedule and vary only agent context, using a fresh confirmation split."
+  },
+  "bridge_confirmation_failures": {
+    "failed_condition_rows": 20,
+    "by_condition_and_seed": {
+      "visual_full_rule": {
+        "2026072901": 2,
+        "2026072902": 0,
+        "2026072903": 2
+      },
+      "visual_state_only": {
+        "2026072901": 9,
+        "2026072902": 1,
+        "2026072903": 6
+      }
+    },
+    "failure_reasons": {
+      "max_actions_exceeded": 4,
+      "inconsistent_observation": 16
+    },
+    "agent_position_errors_in_failed_rows": 0,
+    "remaining_dynamic_error_fields": [
+      "red_door_state",
+      "blue_door_state"
+    ],
+    "dominant_error_context": "after_door_change",
+    "formal_root_failures": {
+      "visual_full_rule": {
+        "2026072901": 1,
+        "2026072902": 0,
+        "2026072903": 1
+      },
+      "visual_state_only": {
+        "2026072901": 5,
+        "2026072902": 1,
+        "2026072903": 3
+      }
+    },
+    "shared_failure_note": "Several failed rule episodes share the same rare root and visual state; rows and frames are therefore not treated as independent observations."
+  },
+  "non_invalidating_implementation_note": {
+    "observation": "Bridge forbidden manifests are keyed by the full WorldSpec orbit including agent_start, while static-probe split identity ignores the unrendered agent_start.",
+    "actual_run_check": "The stronger visible-orbit recheck above found zero overlap in the realized data.",
+    "future_improvement": "A future rerun may enforce the same visible-orbit identity during generation, but the completed frozen run must not be modified or rerun on the already opened confirmation."
+  },
+  "non_invalidating_archival_note": {
+    "observation": "artifacts/probe_features/extraction_summary.json records the final confirmation extraction and no longer summarizes the earlier train/selection extraction.",
+    "actual_run_check": "The train and selection arrays, indexes, content-addressed cache entries, feature contract, and preselection manifest were independently reverified.",
+    "archival_fix": "reports/FINAL_ARTIFACT_MANIFEST.json records final feature-array and static-confirmation bundle identities without changing scientific artifacts."
+  }
+}

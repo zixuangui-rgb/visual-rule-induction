@@ -1,0 +1,46 @@
+{
+  "all_reported_numbers_finite": true,
+  "collapsed_action_control": "pass_all_six",
+  "confirmation": {
+    "action_quartets": 128,
+    "direction_x_rule_counts": {
+      "blue_to_red__C0": 16,
+      "blue_to_red__C1": 16,
+      "blue_to_red__C2": 16,
+      "blue_to_red__C3": 16,
+      "red_to_blue__C0": 16,
+      "red_to_blue__C1": 16,
+      "red_to_blue__C2": 16,
+      "red_to_blue__C3": 16
+    },
+    "episodes": 128,
+    "independent_oracle_replay": {
+      "move_transitions_replayed": 512,
+      "roots_replayed": 128,
+      "support_transitions_replayed": 256,
+      "unique_frames_referenced": 896
+    },
+    "prior_orbit_isolation": {
+      "exact_png_overlap": 0,
+      "j2b_roots": 128,
+      "j2b_unique_frames": 896,
+      "overlap": 0,
+      "prior_exact_frame_ids": 8757,
+      "prior_unique_orbits": 2112
+    },
+    "real_move_rows": 512,
+    "roots": 128,
+    "unique_frames": 896
+  },
+  "confirmation_evidence": "pass",
+  "dependency_identity": "pass",
+  "evidence_validity_audit": "pass",
+  "frozen_source_file_count": 14,
+  "no_performance_gate": true,
+  "performance_gate": null,
+  "protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+  "schema_version": 1,
+  "scientific_freeze": "pass",
+  "six_frozen_j2a_models_scored": true,
+  "zero_j2b_training": true
+}

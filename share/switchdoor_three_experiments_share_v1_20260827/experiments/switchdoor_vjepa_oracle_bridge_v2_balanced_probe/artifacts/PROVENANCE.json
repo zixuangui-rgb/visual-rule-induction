@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-vjepa-oracle-bridge-v2-balanced-probe",
+  "local_runtime": {
+    "python": "/private/tmp/jepa-probe-smoke.e47gsI/venv/bin/python",
+    "vjepa_source_root": "/private/tmp/jepa-probe-smoke.e47gsI/vjepa2",
+    "vjepa_checkpoint_path": "/private/tmp/jepa-probe-smoke.e47gsI/vjepa2_1_vitb_dist_vitG_384.pt",
+    "observed_python_version": "3.12.13",
+    "observed_torch_version": "2.13.0",
+    "observed_torchvision_version": "0.28.0",
+    "observed_pillow_version": "12.3.0",
+    "observed_numpy_version": "2.5.1",
+    "intended_accelerator": "mps"
+  },
+  "upstream_probe_run": {
+    "protocol_id": "switchdoor-frozen-visual-state-probe-v1",
+    "run_root": "/private/tmp/jepa-state-probe-v1-run1",
+    "scorer_only_root": "/private/tmp/jepa-state-probe-v1-run1/data/scorer_only",
+    "train_source_split": "train",
+    "selection_source_split": "dev"
+  },
+  "j05_v1": {
+    "experiment_root": "../switchdoor_vjepa_oracle_bridge_v1",
+    "role": "preserved_negative_result_and_forbidden_layout_source",
+    "scientific_freeze_bundle_sha256": "20318f07aa8060d024fa61d248804187ed986de811ecd37fdb6b9491ecdb660b",
+    "confirmation_results_sha256": "6d8e2b2db0baab6efcc56a6ac6fce905ddd887a94ef26c84171a4661db0f1cee"
+  },
+  "source_components": {
+    "v2_initial_source_copy": "../switchdoor_vjepa_oracle_bridge_v1/src",
+    "copy_role": "audited bridge, environment, renderer, analysis and scoring baseline; v2 changes are tracked in the v2 source tree"
+  }
+}

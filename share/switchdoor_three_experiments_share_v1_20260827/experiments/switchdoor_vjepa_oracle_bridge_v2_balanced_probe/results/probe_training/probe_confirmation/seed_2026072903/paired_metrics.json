@@ -1,0 +1,146 @@
+{
+  "agent_position": {
+    "new_group_macro": 1.0,
+    "legacy_group_macro": 0.5498046875,
+    "new_minus_legacy": 0.4501953125,
+    "root_wins": 127,
+    "root_losses": 0,
+    "root_ties": 1,
+    "roots": 128,
+    "root_bootstrap_95ci": {
+      "observed": 0.4501953125,
+      "lower": 0.427734375,
+      "upper": 0.47265625,
+      "confidence_level": 0.95,
+      "iterations": 10000,
+      "unit": "root_id",
+      "roots": 128
+    }
+  },
+  "red_switch_position": {
+    "new_group_macro": 0.990234375,
+    "legacy_group_macro": 0.9873046875,
+    "new_minus_legacy": 0.0029296875,
+    "root_wins": 2,
+    "root_losses": 0,
+    "root_ties": 126,
+    "roots": 128,
+    "root_bootstrap_95ci": {
+      "observed": 0.0029296875,
+      "lower": 0.0,
+      "upper": 0.0078125,
+      "confidence_level": 0.95,
+      "iterations": 10000,
+      "unit": "root_id",
+      "roots": 128
+    }
+  },
+  "blue_switch_position": {
+    "new_group_macro": 0.9912109375,
+    "legacy_group_macro": 0.9794921875,
+    "new_minus_legacy": 0.01171875,
+    "root_wins": 6,
+    "root_losses": 0,
+    "root_ties": 122,
+    "roots": 128,
+    "root_bootstrap_95ci": {
+      "observed": 0.01171875,
+      "lower": 0.0029296875,
+      "upper": 0.0244140625,
+      "confidence_level": 0.95,
+      "iterations": 10000,
+      "unit": "root_id",
+      "roots": 128
+    }
+  },
+  "red_door_position": {
+    "new_group_macro": 0.998046875,
+    "legacy_group_macro": 0.9990234375,
+    "new_minus_legacy": -0.0009765625,
+    "root_wins": 0,
+    "root_losses": 1,
+    "root_ties": 127,
+    "roots": 128,
+    "root_bootstrap_95ci": {
+      "observed": -0.0009765625,
+      "lower": -0.0029296875,
+      "upper": 0.0,
+      "confidence_level": 0.95,
+      "iterations": 10000,
+      "unit": "root_id",
+      "roots": 128
+    }
+  },
+  "red_door_state": {
+    "new_group_macro": 1.0,
+    "legacy_group_macro": 1.0,
+    "new_minus_legacy": 0.0,
+    "root_wins": 0,
+    "root_losses": 0,
+    "root_ties": 128,
+    "roots": 128,
+    "root_bootstrap_95ci": {
+      "observed": 0.0,
+      "lower": 0.0,
+      "upper": 0.0,
+      "confidence_level": 0.95,
+      "iterations": 10000,
+      "unit": "root_id",
+      "roots": 128
+    }
+  },
+  "blue_door_position": {
+    "new_group_macro": 0.9951171875,
+    "legacy_group_macro": 0.9951171875,
+    "new_minus_legacy": 0.0,
+    "root_wins": 0,
+    "root_losses": 0,
+    "root_ties": 128,
+    "roots": 128,
+    "root_bootstrap_95ci": {
+      "observed": 0.0,
+      "lower": 0.0,
+      "upper": 0.0,
+      "confidence_level": 0.95,
+      "iterations": 10000,
+      "unit": "root_id",
+      "roots": 128
+    }
+  },
+  "blue_door_state": {
+    "new_group_macro": 0.99609375,
+    "legacy_group_macro": 0.99609375,
+    "new_minus_legacy": 0.0,
+    "root_wins": 0,
+    "root_losses": 0,
+    "root_ties": 128,
+    "roots": 128,
+    "root_bootstrap_95ci": {
+      "observed": 0.0,
+      "lower": 0.0,
+      "upper": 0.0,
+      "confidence_level": 0.95,
+      "iterations": 10000,
+      "unit": "root_id",
+      "roots": 128
+    }
+  },
+  "state_exact": {
+    "new_group_macro": 0.974609375,
+    "legacy_group_macro": 0.5361328125,
+    "new_minus_legacy": 0.4384765625,
+    "root_wins": 126,
+    "root_losses": 0,
+    "root_ties": 2,
+    "roots": 128,
+    "root_bootstrap_95ci": {
+      "observed": 0.4384765625,
+      "lower": 0.4150390625,
+      "upper": 0.4619140625,
+      "confidence_level": 0.95,
+      "iterations": 10000,
+      "unit": "root_id",
+      "roots": 128
+    }
+  }
+}

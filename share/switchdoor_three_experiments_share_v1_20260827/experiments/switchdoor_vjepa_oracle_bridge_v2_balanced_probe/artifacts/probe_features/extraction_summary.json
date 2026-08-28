@@ -1,0 +1,16 @@
+{
+  "feature_contract_sha256": "a149ef9f15366c529077b38a6723cc07b0eda475bb9ebf01ba0ca2a1b2169925",
+  "splits": {
+    "probe_confirmation": {
+      "samples": 1024,
+      "shape": [
+        1024,
+        49,
+        768
+      ],
+      "seconds_to_assemble": 0.34281654190272093
+    }
+  },
+  "device": "mps",
+  "batch_size": 8
+}

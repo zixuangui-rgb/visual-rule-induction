@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-vjepa-oracle-bridge-v2-balanced-probe",
+  "stage_id": "canonical_smoke",
+  "valid": true,
+  "performance_gate_applied": false,
+  "root_count": 4,
+  "raw_row_count": 128,
+  "expected_raw_row_count": 128,
+  "unique_episode_condition_seed_keys": 128,
+  "root_manifest_sha256": "be1b6675a99cc13c764b56ad8a5e32b05ea3c86b97b6aa155fcc88238ac774b5",
+  "scientific_freeze_bundle_sha256": null,
+  "checks": [
+    "protocol_stage_and_condition_identity",
+    "root_and_orbit_identity",
+    "fixed_condition_rule_seed_denominator",
+    "condition_specific_success_definition",
+    "true_environment_success_scoring",
+    "action_and_frame_step_alignment",
+    "one_visual_observation_per_environment_step",
+    "no_seed_ensemble_or_selection",
+    "no_performance_threshold"
+  ],
+  "results_sha256": "4d8141e9da1e839f8444081b13d2bb70668fed2ae5d1268161389e43bc78a0dc"
+}

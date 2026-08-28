@@ -1,0 +1,22 @@
+{
+  "cache_dtype": "float16",
+  "checkpoint_key": "ema_encoder",
+  "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+  "fixed_pool_grid": [
+    7,
+    7
+  ],
+  "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+  "model_input_size": 384,
+  "native_patch_grid": [
+    24,
+    24
+  ],
+  "output_shape": [
+    49,
+    768
+  ],
+  "pooling": "cpu_adaptive_average_pool_24x24_to_7x7",
+  "schema_version": 1,
+  "source_commit": "204698b45b3712590f06245fbfba32d3be539812"
+}

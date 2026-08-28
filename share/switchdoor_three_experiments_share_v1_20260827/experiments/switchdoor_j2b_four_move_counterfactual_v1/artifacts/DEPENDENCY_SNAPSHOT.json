@@ -1,0 +1,17 @@
+{
+  "j2a_checkpoints": {
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/history/seed_2026072971.pt": "a563d0499385d0a5abfe874f71c3c231e127f8e6cc0870a95a36e7c21854fb36",
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/history/seed_2026072972.pt": "8e12b4ffbd514ffe64572a03e653aec5cd64faf59f3cfa86194a8ff29927facf",
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/history/seed_2026072973.pt": "bda651cf9b3b3764ba8724698d987664d7c292b74c39aeac1382aa91b437de9a",
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/query_only/seed_2026072971.pt": "842e67a509fe3baa1c437de0704f6a498e88681a54992f918909fefe7d245481",
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/query_only/seed_2026072972.pt": "1756b518d4177058773f066de7bb7686775a6bce0c3280ebba8cb2abac2fe082",
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/query_only/seed_2026072973.pt": "7b1b0499b1fea69b0432611f83fb1064786f2a3fdda3ad0e93485ed1fbd161e9"
+  },
+  "j2a_files_are_read_only_dependencies": true,
+  "j2a_final_audit_sha256": "12f2d18816818fe5e823e14180ab636a24c037f4348a353ea4512e2f5f634c9f",
+  "j2a_freeze_sha256": "1025a8a5de7845c87fbc5358cf649df057673b3711af69a1b22fa4eb43f85138",
+  "j2a_protocol_id": "switchdoor-j2a-real-action-v1",
+  "j2a_train_stats_sha256": "a7e24415b5b73084c0ea6b3932a0006df46d86c681c71a6c34681e4293ee6c91",
+  "protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+  "schema_version": 1
+}

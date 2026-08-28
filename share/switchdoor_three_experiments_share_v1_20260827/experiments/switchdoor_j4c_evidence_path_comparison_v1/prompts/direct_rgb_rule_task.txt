@@ -1,0 +1,9 @@
+The first three images are an ordered support history from one deterministic
+7x7 SwitchDoor world: H0, H1, H2. INTERACT occurs between H0 and H1 and again
+between H1 and H2. The fourth image, Q0, is a separate rule-neutral current
+state from the same world. Its future is not shown; the registered query action
+would also be INTERACT twice. Do not treat Q0 as H3.
+
+INTERACT affects only the switch under the agent. Exactly one hidden rule is
+fixed throughout this sample. Infer both rule fields from the support state
+changes and aligned actions. Q0 is context only and contains no answer outcome.

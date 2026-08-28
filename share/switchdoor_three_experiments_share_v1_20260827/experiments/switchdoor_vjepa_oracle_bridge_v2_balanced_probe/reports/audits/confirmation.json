@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-vjepa-oracle-bridge-v2-balanced-probe",
+  "stage_id": "confirmation",
+  "valid": true,
+  "performance_gate_applied": false,
+  "root_count": 128,
+  "raw_row_count": 4096,
+  "expected_raw_row_count": 4096,
+  "unique_episode_condition_seed_keys": 4096,
+  "root_manifest_sha256": "6c53f1a5888e68742ecc9a466964c55946ef7916819d34b955c688bd064758cf",
+  "scientific_freeze_bundle_sha256": "508b3b1f5b766ba33b8ee3693e6f809067a11d25012cb7c7fce63679e02c66e1",
+  "checks": [
+    "protocol_stage_and_condition_identity",
+    "root_and_orbit_identity",
+    "fixed_condition_rule_seed_denominator",
+    "condition_specific_success_definition",
+    "true_environment_success_scoring",
+    "action_and_frame_step_alignment",
+    "one_visual_observation_per_environment_step",
+    "no_seed_ensemble_or_selection",
+    "no_performance_threshold"
+  ],
+  "results_sha256": "b05df6d0c602848a839be240c5212488d5dc83822085f08a2521abb58d15482d",
+  "forbidden_orbit_count": 1187,
+  "forbidden_root_files": [
+    "/Users/hell/Documents/jepa-cdx/jepa_latent_program/experiments/switchdoor_vjepa_oracle_bridge_v1/data/layouts/dev.jsonl",
+    "/Users/hell/Documents/jepa-cdx/jepa_latent_program/experiments/switchdoor_vjepa_oracle_bridge_v1/data/layouts/confirmation.jsonl",
+    "/Users/hell/Documents/jepa-cdx/jepa_latent_program/experiments/switchdoor_vjepa_oracle_bridge_v2_balanced_probe/data/roots/probe_confirmation.jsonl"
+  ]
+}

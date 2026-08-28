@@ -1,0 +1,33 @@
+{
+  "confirmation_absent_at_freeze": true,
+  "dependency_snapshot_sha256": "684e5b5907608a44f74c0ed882c32e99fc84b938a0b8fea29655575a84085bd9",
+  "evaluation_absent_at_freeze": true,
+  "j2a_checkpoints": {
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/history/seed_2026072971.pt": "a563d0499385d0a5abfe874f71c3c231e127f8e6cc0870a95a36e7c21854fb36",
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/history/seed_2026072972.pt": "8e12b4ffbd514ffe64572a03e653aec5cd64faf59f3cfa86194a8ff29927facf",
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/history/seed_2026072973.pt": "bda651cf9b3b3764ba8724698d987664d7c292b74c39aeac1382aa91b437de9a",
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/query_only/seed_2026072971.pt": "842e67a509fe3baa1c437de0704f6a498e88681a54992f918909fefe7d245481",
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/query_only/seed_2026072972.pt": "1756b518d4177058773f066de7bb7686775a6bce0c3280ebba8cb2abac2fe082",
+    "switchdoor_j2a_real_action_v1/artifacts/checkpoints/query_only/seed_2026072973.pt": "7b1b0499b1fea69b0432611f83fb1064786f2a3fdda3ad0e93485ed1fbd161e9"
+  },
+  "performance_gate": null,
+  "protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+  "purpose": "freeze the J2b protocol, all Python source, dependency snapshot, and six frozen J2a checkpoint identities before confirmation",
+  "schema_version": 1,
+  "scientific_file_sha256": {
+    "EXPERIMENT_PROTOCOL.zh.md": "b6955b39706b8310db24b61d7830ee998f45865de83d114411ffd10f769143f5",
+    "artifacts/DEPENDENCY_SNAPSHOT.json": "684e5b5907608a44f74c0ed882c32e99fc84b938a0b8fea29655575a84085bd9",
+    "config/experiment.json": "fa33103d33eb8e8d8cbfaec80e2d0ec6ed716a54bb3a9d4e6b32573b84ea0569",
+    "src/switchdoor_j2b/__init__.py": "eb4a89344501f0068d1a88db2c5d07c96075c6ff78e73804445e85fc43638a65",
+    "src/switchdoor_j2b/__main__.py": "76fa916e93e0ae1a6c1bb51dcc0bcf289c014e9f760a47165f8a84401ccf41d7",
+    "src/switchdoor_j2b/audit.py": "004e17bd262074cbd9268e74a16ad6f648fcb43cd637b479e7eb4d44dcd95c37",
+    "src/switchdoor_j2b/cli.py": "14d40338d50393c8d2730976fbae8cacc18e845b3d5c99c2da4a875fa4345814",
+    "src/switchdoor_j2b/common.py": "667b2843617371d90ad49a831e14360345dfd2dc06fc2455a8f6441f2557d460",
+    "src/switchdoor_j2b/data.py": "8b4005ff9f30afa22728634bf3244a97845e0c9f6f09dcfc32dbe6fa3b953376",
+    "src/switchdoor_j2b/dataset.py": "cd4f76dabacb6f132a059f9d596f8b79e6cba3ecb97352f0924e6116927695b3",
+    "src/switchdoor_j2b/dependency.py": "4554d1f31e37306b8a670f8ae02f96d92bd647cc6b26a8f2bce94ed9381fd0b8",
+    "src/switchdoor_j2b/evaluation.py": "0702b33b35958bfd957ffcd7f3b5cc59be862bffca9adfa497c20fcd26510003",
+    "src/switchdoor_j2b/freeze.py": "b0230b65b77978f11fcaaef07450a8ef0277afe8f5742e3675ce848e55384029",
+    "src/switchdoor_j2b/metrics.py": "63f6bf1c6e8395bf99563773bf77865d2ecf005cec76821829669a49348db4b7"
+  }
+}

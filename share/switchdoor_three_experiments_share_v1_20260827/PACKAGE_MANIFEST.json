@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "package_id": "switchdoor-three-experiments-share-v1-20260827",
+  "created_date": "2026-08-27",
+  "purpose": "Share source, protocols, tests, and available evidence for three SwitchDoor experiments without bundling large external model weights or regenerable caches.",
+  "experiments": [
+    {
+      "role": "rgb_state_representation",
+      "protocol_id": "switchdoor-vjepa-oracle-bridge-v2-balanced-probe",
+      "directory": "experiments/switchdoor_vjepa_oracle_bridge_v2_balanced_probe",
+      "evidence_level": "local_final_report_audit_and_confirmation_rows_included"
+    },
+    {
+      "role": "structured_rule_reader_llm",
+      "protocol_id": "switchdoor-j4c-evidence-path-comparison-v1",
+      "directory": "experiments/switchdoor_j4c_evidence_path_comparison_v1",
+      "source_repository_commit": "0bfaac209512a130b0e3bc6e76e6ac8e62d3c732",
+      "evidence_level": "server_report_transcription_raw_responses_and_report_not_included"
+    },
+    {
+      "role": "action_conditioned_one_step_predictor",
+      "protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+      "directory": "experiments/switchdoor_j2b_four_move_counterfactual_v1",
+      "evidence_level": "local_final_report_per_checkpoint_summaries_and_final_audit_included"
+    }
+  ],
+  "excluded_by_design": [
+    "external_vjepa_source_and_encoder_checkpoint",
+    "external_qwen_weights",
+    "rgb_experiment_full_image_library_and_feature_caches",
+    "j2b_per_frame_npy_feature_cache",
+    "j2b_recursive_upstream_training_lineage",
+    "j4c_server_responses_run_meta_and_report"
+  ]
+}
+

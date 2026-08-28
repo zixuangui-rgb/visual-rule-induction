@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+*.egg-info/
+
+# Regenerable, potentially large local intermediates.
+cache/
+artifacts/frame_cache/
+results/runtime_cache/
+results/*.tmp
+

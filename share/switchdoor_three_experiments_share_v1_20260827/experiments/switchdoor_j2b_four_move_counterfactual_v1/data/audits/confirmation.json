@@ -1,0 +1,26 @@
+{
+  "action_quartets": 128,
+  "all_four_branches_share_support_and_current": true,
+  "all_moves_succeeded_and_targets_are_distinct": true,
+  "all_targets_generated_by_oracle_step": true,
+  "direction_x_rule_counts": {
+    "blue_to_red__C0": 16,
+    "blue_to_red__C1": 16,
+    "blue_to_red__C2": 16,
+    "blue_to_red__C3": 16,
+    "red_to_blue__C0": 16,
+    "red_to_blue__C1": 16,
+    "red_to_blue__C2": 16,
+    "red_to_blue__C3": 16
+  },
+  "episodes": 128,
+  "new_png_files_written": 896,
+  "performance_gate": null,
+  "protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+  "real_move_rows": 512,
+  "renderer_pixel_audit": "pass_every_unique_frame",
+  "roots": 128,
+  "schema_version": 1,
+  "support_singleton_identification": true,
+  "unique_frames": 896
+}

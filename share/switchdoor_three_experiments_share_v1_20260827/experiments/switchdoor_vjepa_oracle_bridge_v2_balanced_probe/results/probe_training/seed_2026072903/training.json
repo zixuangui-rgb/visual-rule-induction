@@ -1,0 +1,220 @@
+{
+  "seed": 2026072903,
+  "best_step": 40,
+  "best_selection_group_macro_state_exact": 1.0,
+  "trainable_parameters": 5383,
+  "training_seconds": 6.933835957897827,
+  "head_path": "/Users/hell/Documents/jepa-cdx/jepa_latent_program/experiments/switchdoor_vjepa_oracle_bridge_v2_balanced_probe/artifacts/probe_heads/seed_2026072903.pt",
+  "head_sha256": "27bee18d81050672b4bbc939d771c4c9ab004e200123aca30176abbc6bd788b2",
+  "information_used_for_optimization": [
+    "probe_train"
+  ],
+  "information_used_for_selection": [
+    "probe_selection"
+  ],
+  "information_not_opened": [
+    "probe_confirmation"
+  ],
+  "trace": [
+    {
+      "step": 10,
+      "train_loss": 1.8935242891311646,
+      "selection_group_macro_state_exact": 0.50390625
+    },
+    {
+      "step": 20,
+      "train_loss": 0.2962416410446167,
+      "selection_group_macro_state_exact": 0.9322916666666666
+    },
+    {
+      "step": 30,
+      "train_loss": 0.07303763180971146,
+      "selection_group_macro_state_exact": 0.9895833333333334
+    },
+    {
+      "step": 40,
+      "train_loss": 0.03143540397286415,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 50,
+      "train_loss": 0.019660627469420433,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 60,
+      "train_loss": 0.016744384542107582,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 70,
+      "train_loss": 0.014375519007444382,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 80,
+      "train_loss": 0.013241641223430634,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 90,
+      "train_loss": 0.012249826453626156,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 100,
+      "train_loss": 0.011478254571557045,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 110,
+      "train_loss": 0.010791579261422157,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 120,
+      "train_loss": 0.010182589292526245,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 130,
+      "train_loss": 0.009631156921386719,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 140,
+      "train_loss": 0.009129220619797707,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 150,
+      "train_loss": 0.008670136332511902,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 160,
+      "train_loss": 0.008248678408563137,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 170,
+      "train_loss": 0.007860632613301277,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 180,
+      "train_loss": 0.00750235328450799,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 190,
+      "train_loss": 0.0071707237511873245,
+      "selection_group_macro_state_exact": 1.0
+    },
+    {
+      "step": 200,
+      "train_loss": 0.00686302175745368,
+      "selection_group_macro_state_exact": 1.0
+    }
+  ],
+  "train_metrics": {
+    "agent_position": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 3072,
+      "roots": 512
+    },
+    "red_switch_position": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 3072,
+      "roots": 512
+    },
+    "blue_switch_position": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 3072,
+      "roots": 512
+    },
+    "red_door_position": {
+      "pooled": 0.9996744791666666,
+      "group_macro": 0.9996744791666666,
+      "samples": 3072,
+      "roots": 512
+    },
+    "red_door_state": {
+      "pooled": 0.9996744791666666,
+      "group_macro": 0.9996744791666666,
+      "samples": 3072,
+      "roots": 512
+    },
+    "blue_door_position": {
+      "pooled": 0.9996744791666666,
+      "group_macro": 0.9996744791666666,
+      "samples": 3072,
+      "roots": 512
+    },
+    "blue_door_state": {
+      "pooled": 0.9996744791666666,
+      "group_macro": 0.9996744791666666,
+      "samples": 3072,
+      "roots": 512
+    },
+    "state_exact": {
+      "pooled": 0.9993489583333334,
+      "group_macro": 0.9993489583333334,
+      "samples": 3072,
+      "roots": 512
+    }
+  },
+  "selection_metrics": {
+    "agent_position": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 768,
+      "roots": 128
+    },
+    "red_switch_position": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 768,
+      "roots": 128
+    },
+    "blue_switch_position": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 768,
+      "roots": 128
+    },
+    "red_door_position": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 768,
+      "roots": 128
+    },
+    "red_door_state": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 768,
+      "roots": 128
+    },
+    "blue_door_position": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 768,
+      "roots": 128
+    },
+    "blue_door_state": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 768,
+      "roots": 128
+    },
+    "state_exact": {
+      "pooled": 1.0,
+      "group_macro": 1.0,
+      "samples": 768,
+      "roots": 128
+    }
+  }
+}

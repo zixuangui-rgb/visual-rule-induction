@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "dataset_id": "switchdoor-balanced-state-probe-v2",
+  "stage": "post_probe_selection_freeze_confirmation",
+  "data_contract": {
+    "config_path": "/Users/hell/Documents/jepa-cdx/jepa_latent_program/experiments/switchdoor_vjepa_oracle_bridge_v2_balanced_probe/config/experiment.json",
+    "config_sha256": "066a212942b3f9d3bdd5f68ee21d873d73088d13f27a8163e638e4355dae9df0",
+    "root_counts": {
+      "probe_train": 512,
+      "probe_selection": 128,
+      "probe_confirmation": 128
+    },
+    "samples_per_root": {
+      "probe_train": 6,
+      "probe_selection": 6,
+      "probe_confirmation": 8
+    },
+    "seeds": {
+      "probe_train": 2026073011,
+      "probe_selection": 2026073012,
+      "probe_confirmation": 2026073033
+    }
+  },
+  "scientific_freeze_bundle_sha256": "508b3b1f5b766ba33b8ee3693e6f809067a11d25012cb7c7fce63679e02c66e1",
+  "split": {
+    "split": "probe_confirmation",
+    "roots": 128,
+    "samples": 1024,
+    "samples_per_root": 8,
+    "renderer_audits": 1024,
+    "manifest_path": "data/manifests/probe_confirmation.jsonl",
+    "roots_path": "data/roots/probe_confirmation.jsonl"
+  },
+  "performance_gate": false,
+  "audit": {
+    "valid": true,
+    "required_splits": [
+      "probe_train",
+      "probe_selection",
+      "probe_confirmation"
+    ],
+    "cross_split_root_overlap": 0,
+    "cross_split_visual_orbit_overlap": 0,
+    "cross_split_png_overlap": 0,
+    "performance_gate": false,
+    "splits": {
+      "probe_train": {
+        "roots": 512,
+        "samples": 3072,
+        "renderer_audits": 3072,
+        "context_counts": {
+          "on_blue_switch": 512,
+          "on_red_switch": 512,
+          "ordinary_cell": 2048
+        },
+        "door_combination_counts": {
+          "00": 768,
+          "01": 768,
+          "10": 768,
+          "11": 768
+        },
+        "shortcut_diagnostics": {
+          "always_red_switch": 0.16666666666666666,
+          "always_blue_switch": 0.16666666666666666,
+          "agent_on_either_switch": 0.3333333333333333
+        }
+      },
+      "probe_selection": {
+        "roots": 128,
+        "samples": 768,
+        "renderer_audits": 768,
+        "context_counts": {
+          "on_blue_switch": 128,
+          "on_red_switch": 128,
+          "ordinary_cell": 512
+        },
+        "door_combination_counts": {
+          "00": 192,
+          "01": 192,
+          "10": 192,
+          "11": 192
+        },
+        "shortcut_diagnostics": {
+          "always_red_switch": 0.16666666666666666,
+          "always_blue_switch": 0.16666666666666666,
+          "agent_on_either_switch": 0.3333333333333333
+        }
+      },
+      "probe_confirmation": {
+        "roots": 128,
+        "samples": 1024,
+        "renderer_audits": 1024,
+        "context_counts": {
+          "inside_open_blue_door": 128,
+          "inside_open_red_door": 128,
+          "on_blue_switch": 128,
+          "on_red_switch": 128,
+          "ordinary_cell": 512
+        },
+        "door_combination_counts": {
+          "00": 192,
+          "01": 256,
+          "10": 256,
+          "11": 320
+        },
+        "shortcut_diagnostics": {
+          "always_red_switch": 0.125,
+          "always_blue_switch": 0.125,
+          "agent_on_either_switch": 0.25
+        }
+      }
+    }
+  }
+}

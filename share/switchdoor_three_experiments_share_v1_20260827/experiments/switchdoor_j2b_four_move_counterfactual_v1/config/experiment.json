@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-j2b-four-move-counterfactual-v1",
+  "research_question": "Without any J2b training or checkpoint selection, do the frozen J2a predictors distinguish MOVE_UP, MOVE_DOWN, MOVE_LEFT, and MOVE_RIGHT when all four successful actions are queried from exactly the same support history and closed-door q0 current latent on unseen layouts?",
+  "primary_condition": "query_only",
+  "secondary_condition": "history",
+  "conditions": [
+    "query_only",
+    "history"
+  ],
+  "excluded_scope": [
+    "j2b_training",
+    "checkpoint_or_seed_selection",
+    "interact_branch_evaluation",
+    "multiple_support_rules_per_root",
+    "open_door_states",
+    "blocked_move_semantics",
+    "mixed_action_rollout",
+    "long_horizon_navigation_or_planning",
+    "vjepa_finetuning",
+    "explicit_rule_or_code_induction",
+    "arc_agi_3_solution"
+  ],
+  "data": {
+    "split": "confirmation",
+    "root_count": 128,
+    "generation_seed": 2026073001,
+    "grid_size": 7,
+    "query_directions": [
+      "red_to_blue",
+      "blue_to_red"
+    ],
+    "rule_ids": [
+      "C0",
+      "C1",
+      "C2",
+      "C3"
+    ],
+    "assignment_schedule": "accepted_index_full_factorial_direction_x_rule_before_layout_sampling",
+    "roots_per_direction_x_rule_cell": 16,
+    "support_actions": [
+      "interact",
+      "interact"
+    ],
+    "query_phase": 0,
+    "query_door_state": "both_closed",
+    "move_actions": [
+      "move_up",
+      "move_down",
+      "move_left",
+      "move_right"
+    ],
+    "moves_per_root": 4,
+    "query_switch_requirement": "all_four_neighbors_are_ordinary_floor",
+    "renderer": "salient",
+    "render_resolution": 896,
+    "split_identity": "visible_layout_D4_x_global_red_blue_exchange_excluding_agent_start",
+    "exclude_all_prior_visible_orbits": true,
+    "confirmation_generated_only_after_j2b_freeze": true
+  },
+  "observations": {
+    "feature_shape": [
+      49,
+      768
+    ],
+    "cache_dtype": "float16",
+    "j1b_cache_dtype": "float16",
+    "prediction_dtype": "float32",
+    "target_latent_enters_model": false,
+    "rule_or_state_labels_enter_model": false,
+    "all_four_branches_share_identical_support_and_current": true,
+    "branch_slot_is_not_a_model_input": true
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "architecture": "ViT-B/16",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "checkpoint_key": "ema_encoder",
+    "model_input_size": 384,
+    "native_patch_grid": [
+      24,
+      24
+    ],
+    "fixed_pool_grid": [
+      7,
+      7
+    ],
+    "frozen": true
+  },
+  "models": {
+    "source_protocol": "switchdoor-j2a-real-action-v1",
+    "checkpoint_conditions": [
+      "query_only",
+      "history"
+    ],
+    "checkpoint_seeds": [
+      2026072971,
+      2026072972,
+      2026072973
+    ],
+    "use_each_checkpoint_frozen_residual_scale": true,
+    "zero_shot_no_parameter_updates": true,
+    "choose_best_seed": false,
+    "seed_ensemble": false
+  },
+  "evaluation": {
+    "primary_metric": "root_macro_centered_four_move_r2",
+    "primary_condition": "query_only",
+    "bootstrap_unit": "root",
+    "bootstrap_resamples": 2000,
+    "bootstrap_seed": 2026073002,
+    "strict_nearest_target_ties_are_invalid": true,
+    "strict_identity_assignment_ties_are_invalid": true,
+    "collapsed_action_index": 0,
+    "numerical_tolerances": {
+      "action_order_max_abs_difference": 1e-06,
+      "collapsed_centered_r2_abs": 1e-08
+    },
+    "opposite_action_mapping": {
+      "move_up": "move_down",
+      "move_down": "move_up",
+      "move_left": "move_right",
+      "move_right": "move_left"
+    },
+    "report_direction_and_rule_strata": true,
+    "missing_rows_remain_in_denominator": true,
+    "performance_gate": null
+  },
+  "dependencies": {
+    "j2a_sibling": "switchdoor_j2a_real_action_v1",
+    "static_probe_sibling": "switchdoor_vjepa_oracle_bridge_v1"
+  }
+}

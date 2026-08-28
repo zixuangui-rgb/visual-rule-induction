@@ -1,0 +1,50 @@
+{
+  "agent_position": {
+    "pooled": 1.0,
+    "group_macro": 1.0,
+    "samples": 1024,
+    "roots": 128
+  },
+  "red_switch_position": {
+    "pooled": 0.96875,
+    "group_macro": 0.96875,
+    "samples": 1024,
+    "roots": 128
+  },
+  "blue_switch_position": {
+    "pooled": 0.9599609375,
+    "group_macro": 0.9599609375,
+    "samples": 1024,
+    "roots": 128
+  },
+  "red_door_position": {
+    "pooled": 0.9970703125,
+    "group_macro": 0.9970703125,
+    "samples": 1024,
+    "roots": 128
+  },
+  "red_door_state": {
+    "pooled": 1.0,
+    "group_macro": 1.0,
+    "samples": 1024,
+    "roots": 128
+  },
+  "blue_door_position": {
+    "pooled": 0.9912109375,
+    "group_macro": 0.9912109375,
+    "samples": 1024,
+    "roots": 128
+  },
+  "blue_door_state": {
+    "pooled": 0.994140625,
+    "group_macro": 0.994140625,
+    "samples": 1024,
+    "roots": 128
+  },
+  "state_exact": {
+    "pooled": 0.9169921875,
+    "group_macro": 0.9169921875,
+    "samples": 1024,
+    "roots": 128
+  }
+}

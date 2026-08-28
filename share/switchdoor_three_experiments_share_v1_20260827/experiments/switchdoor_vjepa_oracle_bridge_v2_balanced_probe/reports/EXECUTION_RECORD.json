@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-vjepa-oracle-bridge-v2-balanced-probe",
+  "execution_date_local": "2026-07-29",
+  "timezone": "Asia/Shanghai",
+  "status": "complete_and_scientifically_valid",
+  "performance_gate_applied": false,
+  "runtime": {
+    "scope": "local_only",
+    "os": "macOS 26.3.1 build 25D771280a",
+    "architecture": "arm64",
+    "python": "3.12.13",
+    "torch": "2.13.0",
+    "numpy": "2.5.1",
+    "pillow": "12.3.0",
+    "feature_device": "Apple MPS",
+    "pool_and_probe_training_device": "CPU",
+    "feature_batch_size": 8
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "frozen": true
+  },
+  "probe_heads": [
+    {
+      "seed": 2026072901,
+      "selected_step": 30,
+      "sha256": "e89f36f97c726838909ec093d8ccd26e6826058a99d8115a497d4579e9f860df"
+    },
+    {
+      "seed": 2026072902,
+      "selected_step": 50,
+      "sha256": "dba8a3776ff262d3d321096033474034357dfe8bc96a332a5d835d5ecc05afad"
+    },
+    {
+      "seed": 2026072903,
+      "selected_step": 40,
+      "sha256": "27bee18d81050672b4bbc939d771c4c9ab004e200123aca30176abbc6bd788b2"
+    }
+  ],
+  "information_order": [
+    "materialize_and_audit_probe_train_and_probe_selection",
+    "extract_preselection_features",
+    "train_and_select_three_probe_heads",
+    "run_and_audit_bridge_dev",
+    "create_scientific_freeze",
+    "generate_probe_confirmation",
+    "extract_and_evaluate_probe_confirmation",
+    "generate_bridge_confirmation",
+    "run_audit_and_analyze_bridge_confirmation"
+  ],
+  "fixed_denominators": {
+    "probe_train": {
+      "roots": 512,
+      "images": 3072
+    },
+    "probe_selection": {
+      "roots": 128,
+      "images": 768
+    },
+    "probe_confirmation": {
+      "roots": 128,
+      "images": 1024
+    },
+    "bridge_dev": {
+      "roots": 32,
+      "raw_rows": 1024
+    },
+    "bridge_confirmation": {
+      "roots": 128,
+      "raw_rows": 4096
+    }
+  },
+  "observed_wall_times_seconds": {
+    "probe_train_and_selection_image_materialization_including_renderer_audits": 464,
+    "preselection_feature_cache_population_and_array_assembly_approx": 487,
+    "three_probe_training_command": 22.86,
+    "canonical_smoke": 26.34,
+    "bridge_dev": 162.35,
+    "probe_confirmation_image_materialization_including_renderer_audits_approx": 99,
+    "bridge_confirmation": 903.0,
+    "full_formal_execution_from_first_source_png_to_final_analysis_approx": 2764
+  },
+  "scientific_freeze": {
+    "manifest_path": "artifacts/scientific_freeze.json",
+    "manifest_file_sha256": "1aba62960b706c6f3006a4161ac7c67030d0e8d6af7d82736b26fd37da20c28b",
+    "bundle_sha256": "508b3b1f5b766ba33b8ee3693e6f809067a11d25012cb7c7fce63679e02c66e1"
+  },
+  "key_artifacts": {
+    "config": {
+      "path": "config/experiment.json",
+      "sha256": "066a212942b3f9d3bdd5f68ee21d873d73088d13f27a8163e638e4355dae9df0"
+    },
+    "probe_artifact_manifest": {
+      "path": "artifacts/probe_heads/probe_artifact_manifest.json",
+      "sha256": "7a981f5a531103677eaa212e1124f9fb4bba894bd79143453fe8fb598beec538"
+    },
+    "probe_confirmation_summary": {
+      "path": "results/probe_training/probe_confirmation/summary.json",
+      "sha256": "4af2c832ac86147caec479570730c7cb9aad4235f1b8c08feed7b4455d3520ca"
+    },
+    "bridge_dev_roots": {
+      "path": "data/layouts/dev.jsonl",
+      "sha256": "3b4a9780f11472108024703de03f5be778b8561dc484f3e17dab6de86b14c825"
+    },
+    "bridge_dev_raw": {
+      "path": "results/dev.jsonl",
+      "sha256": "17632593d7e848030cb0034a5e87f9212ba884a39cf340efdc93fea73b1f5d86"
+    },
+    "bridge_confirmation_roots": {
+      "path": "data/layouts/confirmation.jsonl",
+      "sha256": "6c53f1a5888e68742ecc9a466964c55946ef7916819d34b955c688bd064758cf"
+    },
+    "bridge_confirmation_raw": {
+      "path": "results/confirmation.jsonl",
+      "sha256": "b05df6d0c602848a839be240c5212488d5dc83822085f08a2521abb58d15482d"
+    },
+    "bridge_confirmation_audit": {
+      "path": "reports/audits/confirmation.json",
+      "sha256": "9428f7c5e61f7d499697934089d62f721be6abdf0ae4c1f3117d20d608497850"
+    },
+    "bridge_confirmation_analysis": {
+      "path": "reports/analysis/confirmation.json",
+      "sha256": "9dda4d78a1190d1949ead610c33720482e97f860a8cd8c8abc6b31acc0c9b2b0"
+    }
+  },
+  "validation": {
+    "compileall": "PASS",
+    "tests_before_freeze": "50 passed",
+    "probe_dataset_audit": "PASS",
+    "bridge_dev_audit": "PASS",
+    "bridge_confirmation_audit": "PASS",
+    "confirmation_raw_rows": "4096/4096",
+    "post_freeze_scientific_file_verification": "PASS",
+    "post_freeze_key_artifact_hash_verification": "PASS",
+    "post_freeze_full_test_suite": "50 passed",
+    "independent_integrity_audit": "PASS"
+  },
+  "known_noninvalidating_deviations": [
+    {
+      "issue": "The state-sampling component changed both agent context and the door-state-pair marginal.",
+      "impact": "Supports the broader balanced-state-sampling claim, but not a narrow agent-position-only causal claim.",
+      "detail": "reports/PROTOCOL_DEVIATIONS.zh.md"
+    },
+    {
+      "issue": "artifacts/probe_features/extraction_summary.json was overwritten by the final confirmation extraction.",
+      "impact": "No scientific impact; train/selection arrays, indexes and cache equality were independently reverified.",
+      "archival_record": "reports/FINAL_ARTIFACT_MANIFEST.json"
+    },
+    {
+      "issue": "The generic bridge forbidden loader hashes full WorldSpec orbit including unrendered agent_start.",
+      "impact": "No realized leakage; a stronger posthoc visual-orbit audit found zero overlap across all relevant splits.",
+      "detail": "reports/POSTHOC_DIAGNOSTICS.json"
+    }
+  ]
+}

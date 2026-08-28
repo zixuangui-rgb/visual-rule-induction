@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "artifact_role": "balanced_probe_heads_selected_without_confirmation",
+  "feature_contract_sha256": "a149ef9f15366c529077b38a6723cc07b0eda475bb9ebf01ba0ca2a1b2169925",
+  "probe_contract": {
+    "type": "shared_spatial_linear",
+    "input_features": 768,
+    "output_channels": 7,
+    "trainable_parameters": 5383,
+    "door_decode": "joint_position_x_binary_state_argmax",
+    "training_loss": "sum_of_five_cross_entropies",
+    "selection_metric": "group_macro_state_exact",
+    "selection_tie_break": "earliest_step"
+  },
+  "preselection_audit": {
+    "status": "PASS",
+    "splits": {
+      "probe_train": {
+        "samples": 3072,
+        "roots": 512,
+        "orbits": 512,
+        "contexts": {
+          "on_blue_switch": 512,
+          "on_red_switch": 512,
+          "ordinary_cell": 2048
+        }
+      },
+      "probe_selection": {
+        "samples": 768,
+        "roots": 128,
+        "orbits": 128,
+        "contexts": {
+          "on_blue_switch": 128,
+          "on_red_switch": 128,
+          "ordinary_cell": 512
+        }
+      }
+    },
+    "cross_split_sample_overlap": 0,
+    "cross_split_root_overlap": 0,
+    "cross_split_orbit_overlap": 0,
+    "performance_gate_applied": false
+  },
+  "confirmation_used": false,
+  "heads": [
+    {
+      "seed": 2026072901,
+      "path": "artifacts/probe_heads/seed_2026072901.pt",
+      "sha256": "e89f36f97c726838909ec093d8ccd26e6826058a99d8115a497d4579e9f860df",
+      "best_step": 30
+    },
+    {
+      "seed": 2026072902,
+      "path": "artifacts/probe_heads/seed_2026072902.pt",
+      "sha256": "dba8a3776ff262d3d321096033474034357dfe8bc96a332a5d835d5ecc05afad",
+      "best_step": 50
+    },
+    {
+      "seed": 2026072903,
+      "path": "artifacts/probe_heads/seed_2026072903.pt",
+      "sha256": "27bee18d81050672b4bbc939d771c4c9ab004e200123aca30176abbc6bd788b2",
+      "best_step": 40
+    }
+  ]
+}

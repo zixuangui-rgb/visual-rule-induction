@@ -1,0 +1,1168 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-vjepa-oracle-bridge-v2-balanced-probe",
+  "stage_id": "dev",
+  "evidence_role": "development",
+  "primary_metric": "root_all_four_rules_condition_success",
+  "root_count": 32,
+  "raw_row_count": 1024,
+  "groups": {
+    "symbolic_full_rule": {
+      "condition_id": "symbolic_full_rule",
+      "probe_seed": null,
+      "root_count": 32,
+      "episode_count": 128,
+      "failure_reasons": {},
+      "metrics": {
+        "root_all_four_rules_condition_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_identification_actions": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_total_actions": {
+          "estimate": 3.890625,
+          "ci_low": 3.1875,
+          "ci_high": 4.65625,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_action_overhead_vs_symbolic_full_rule": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      }
+    },
+    "symbolic_state_only": {
+      "condition_id": "symbolic_state_only",
+      "probe_seed": null,
+      "root_count": 32,
+      "episode_count": 128,
+      "failure_reasons": {},
+      "metrics": {
+        "root_all_four_rules_condition_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_rule_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_joint_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_joint_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_identification_actions": {
+          "estimate": 4.09375,
+          "ci_low": 3.8125,
+          "ci_high": 4.375,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_total_actions": {
+          "estimate": 7.796875,
+          "ci_low": 7.1171875,
+          "ci_high": 8.4765625,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_action_overhead_vs_symbolic_full_rule": {
+          "estimate": 3.90625,
+          "ci_low": 3.28125,
+          "ci_high": 4.562695312499997,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      }
+    },
+    "visual_full_rule::seed_2026072901": {
+      "condition_id": "visual_full_rule",
+      "probe_seed": 2026072901,
+      "root_count": 32,
+      "episode_count": 128,
+      "failure_reasons": {},
+      "metrics": {
+        "root_all_four_rules_condition_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_identification_actions": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_total_actions": {
+          "estimate": 3.890625,
+          "ci_low": 3.171875,
+          "ci_high": 4.640625,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_action_overhead_vs_symbolic_full_rule": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      },
+      "observation_metrics": {
+        "agent_position_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "red_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "blue_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "dynamic_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "invalid_visual_state_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 0,
+          "micro_denominator": 626,
+          "micro_rate": 0.0
+        },
+        "episode_with_visual_error_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      }
+    },
+    "visual_full_rule::seed_2026072902": {
+      "condition_id": "visual_full_rule",
+      "probe_seed": 2026072902,
+      "root_count": 32,
+      "episode_count": 128,
+      "failure_reasons": {},
+      "metrics": {
+        "root_all_four_rules_condition_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_identification_actions": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_total_actions": {
+          "estimate": 3.890625,
+          "ci_low": 3.171875,
+          "ci_high": 4.640625,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_action_overhead_vs_symbolic_full_rule": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      },
+      "observation_metrics": {
+        "agent_position_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "red_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "blue_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "dynamic_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "invalid_visual_state_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 0,
+          "micro_denominator": 626,
+          "micro_rate": 0.0
+        },
+        "episode_with_visual_error_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      }
+    },
+    "visual_full_rule::seed_2026072903": {
+      "condition_id": "visual_full_rule",
+      "probe_seed": 2026072903,
+      "root_count": 32,
+      "episode_count": 128,
+      "failure_reasons": {},
+      "metrics": {
+        "root_all_four_rules_condition_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_identification_actions": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_total_actions": {
+          "estimate": 3.890625,
+          "ci_low": 3.1875,
+          "ci_high": 4.65625,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_action_overhead_vs_symbolic_full_rule": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      },
+      "observation_metrics": {
+        "agent_position_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "red_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "blue_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "dynamic_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 626,
+          "micro_denominator": 626,
+          "micro_rate": 1.0
+        },
+        "invalid_visual_state_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 0,
+          "micro_denominator": 626,
+          "micro_rate": 0.0
+        },
+        "episode_with_visual_error_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      }
+    },
+    "visual_state_only::seed_2026072901": {
+      "condition_id": "visual_state_only",
+      "probe_seed": 2026072901,
+      "root_count": 32,
+      "episode_count": 128,
+      "failure_reasons": {},
+      "metrics": {
+        "root_all_four_rules_condition_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_rule_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_joint_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_joint_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_identification_actions": {
+          "estimate": 4.09375,
+          "ci_low": 3.8125,
+          "ci_high": 4.375,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_total_actions": {
+          "estimate": 7.796875,
+          "ci_low": 7.1171875,
+          "ci_high": 8.4765625,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_action_overhead_vs_symbolic_full_rule": {
+          "estimate": 3.90625,
+          "ci_low": 3.2734375,
+          "ci_high": 4.5625,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      },
+      "observation_metrics": {
+        "agent_position_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "red_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "blue_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "dynamic_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "invalid_visual_state_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 0,
+          "micro_denominator": 1126,
+          "micro_rate": 0.0
+        },
+        "episode_with_visual_error_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      }
+    },
+    "visual_state_only::seed_2026072902": {
+      "condition_id": "visual_state_only",
+      "probe_seed": 2026072902,
+      "root_count": 32,
+      "episode_count": 128,
+      "failure_reasons": {},
+      "metrics": {
+        "root_all_four_rules_condition_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_rule_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_joint_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_joint_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_identification_actions": {
+          "estimate": 4.09375,
+          "ci_low": 3.8125,
+          "ci_high": 4.375,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_total_actions": {
+          "estimate": 7.796875,
+          "ci_low": 7.1171875,
+          "ci_high": 8.4765625,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_action_overhead_vs_symbolic_full_rule": {
+          "estimate": 3.90625,
+          "ci_low": 3.2734375,
+          "ci_high": 4.578125,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      },
+      "observation_metrics": {
+        "agent_position_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "red_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "blue_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "dynamic_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "invalid_visual_state_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 0,
+          "micro_denominator": 1126,
+          "micro_rate": 0.0
+        },
+        "episode_with_visual_error_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      }
+    },
+    "visual_state_only::seed_2026072903": {
+      "condition_id": "visual_state_only",
+      "probe_seed": 2026072903,
+      "root_count": 32,
+      "episode_count": 128,
+      "failure_reasons": {},
+      "metrics": {
+        "root_all_four_rules_condition_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_environment_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_rule_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "episode_joint_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "root_all_four_rules_joint_success": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_identification_actions": {
+          "estimate": 4.09375,
+          "ci_low": 3.8125,
+          "ci_high": 4.375,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_total_actions": {
+          "estimate": 7.796875,
+          "ci_low": 7.124804687500002,
+          "ci_high": 8.484375,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        },
+        "mean_action_overhead_vs_symbolic_full_rule": {
+          "estimate": 3.90625,
+          "ci_low": 3.2734375,
+          "ci_high": 4.5625,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      },
+      "observation_metrics": {
+        "agent_position_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "red_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "blue_door_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "dynamic_state_exact": {
+          "estimate": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 1126,
+          "micro_denominator": 1126,
+          "micro_rate": 1.0
+        },
+        "invalid_visual_state_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32,
+          "micro_numerator": 0,
+          "micro_denominator": 1126,
+          "micro_rate": 0.0
+        },
+        "episode_with_visual_error_rate": {
+          "estimate": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0,
+          "confidence_level": 0.95,
+          "bootstrap_iterations": 10000,
+          "bootstrap_unit": "root_id",
+          "root_count": 32
+        }
+      }
+    }
+  },
+  "paired_root_differences": {
+    "symbolic_state_only - symbolic_full_rule": {
+      "metric": "root_all_four_rules_condition_success",
+      "direction": "treatment_minus_reference",
+      "estimate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "confidence_level": 0.95,
+      "bootstrap_iterations": 10000,
+      "bootstrap_unit": "root_id",
+      "root_count": 32
+    },
+    "visual_full_rule::seed_2026072901 - symbolic_full_rule": {
+      "metric": "root_all_four_rules_condition_success",
+      "direction": "treatment_minus_reference",
+      "estimate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "confidence_level": 0.95,
+      "bootstrap_iterations": 10000,
+      "bootstrap_unit": "root_id",
+      "root_count": 32
+    },
+    "visual_state_only::seed_2026072901 - symbolic_state_only": {
+      "metric": "root_all_four_rules_condition_success",
+      "direction": "treatment_minus_reference",
+      "estimate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "confidence_level": 0.95,
+      "bootstrap_iterations": 10000,
+      "bootstrap_unit": "root_id",
+      "root_count": 32
+    },
+    "visual_state_only::seed_2026072901 - visual_full_rule::seed_2026072901": {
+      "metric": "root_all_four_rules_condition_success",
+      "direction": "treatment_minus_reference",
+      "estimate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "confidence_level": 0.95,
+      "bootstrap_iterations": 10000,
+      "bootstrap_unit": "root_id",
+      "root_count": 32
+    },
+    "visual_full_rule::seed_2026072902 - symbolic_full_rule": {
+      "metric": "root_all_four_rules_condition_success",
+      "direction": "treatment_minus_reference",
+      "estimate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "confidence_level": 0.95,
+      "bootstrap_iterations": 10000,
+      "bootstrap_unit": "root_id",
+      "root_count": 32
+    },
+    "visual_state_only::seed_2026072902 - symbolic_state_only": {
+      "metric": "root_all_four_rules_condition_success",
+      "direction": "treatment_minus_reference",
+      "estimate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "confidence_level": 0.95,
+      "bootstrap_iterations": 10000,
+      "bootstrap_unit": "root_id",
+      "root_count": 32
+    },
+    "visual_state_only::seed_2026072902 - visual_full_rule::seed_2026072902": {
+      "metric": "root_all_four_rules_condition_success",
+      "direction": "treatment_minus_reference",
+      "estimate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "confidence_level": 0.95,
+      "bootstrap_iterations": 10000,
+      "bootstrap_unit": "root_id",
+      "root_count": 32
+    },
+    "visual_full_rule::seed_2026072903 - symbolic_full_rule": {
+      "metric": "root_all_four_rules_condition_success",
+      "direction": "treatment_minus_reference",
+      "estimate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "confidence_level": 0.95,
+      "bootstrap_iterations": 10000,
+      "bootstrap_unit": "root_id",
+      "root_count": 32
+    },
+    "visual_state_only::seed_2026072903 - symbolic_state_only": {
+      "metric": "root_all_four_rules_condition_success",
+      "direction": "treatment_minus_reference",
+      "estimate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "confidence_level": 0.95,
+      "bootstrap_iterations": 10000,
+      "bootstrap_unit": "root_id",
+      "root_count": 32
+    },
+    "visual_state_only::seed_2026072903 - visual_full_rule::seed_2026072903": {
+      "metric": "root_all_four_rules_condition_success",
+      "direction": "treatment_minus_reference",
+      "estimate": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "confidence_level": 0.95,
+      "bootstrap_iterations": 10000,
+      "bootstrap_unit": "root_id",
+      "root_count": 32
+    }
+  },
+  "definitions": {
+    "primary": "For one condition/seed, 1 iff all C0-C3 episodes satisfy the predeclared condition-specific success definition: true environment success for full-rule controls, and true environment success plus exact unique rule identification for state-only conditions.",
+    "joint_success": "For state-only conditions, task_success AND inferred rule exact.",
+    "post_error_task_success": "Among episodes with at least one invalid or dynamically incorrect observation, whether the true environment still reached its goal.",
+    "bootstrap": "Percentile cluster bootstrap over root_id; four rules and repeated observations are never treated as independent."
+  },
+  "seed_policy": "The three visual probe seeds are reported separately; no seed selection, averaging for claims, or voting is performed."
+}

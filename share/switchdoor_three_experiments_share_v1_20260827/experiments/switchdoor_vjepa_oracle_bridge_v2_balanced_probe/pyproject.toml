@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-vjepa-oracle-bridge-balanced-probe"
+version = "0.2.0"
+description = "Local balanced-probe rerun of the frozen V-JEPA Switch-Door bridge"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "Pillow>=10",
+  "torch>=2.6",
+  "torchvision>=0.21",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+switchdoor-j05-v2 = "switchdoor_bridge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

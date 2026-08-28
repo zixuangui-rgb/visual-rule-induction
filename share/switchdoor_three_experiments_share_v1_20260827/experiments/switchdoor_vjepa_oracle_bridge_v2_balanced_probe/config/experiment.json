@@ -1,0 +1,377 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-vjepa-oracle-bridge-v2-balanced-probe",
+  "research_question": "Holding the frozen V-JEPA representation, probe capacity, optimizer, training budget and closed-loop algorithm fixed, does removing the all-agent-on-switch probe-training confound restore exact state readout and J0.5 closed-loop performance on new layouts?",
+  "rule_ids": [
+    "C0",
+    "C1",
+    "C2",
+    "C3"
+  ],
+  "action_contract": {
+    "oracle_ids": [
+      "move_up",
+      "move_down",
+      "move_left",
+      "move_right",
+      "interact"
+    ],
+    "legacy_replay_ids": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "legacy_to_oracle": {
+      "MOVE_UP": "move_up",
+      "MOVE_DOWN": "move_down",
+      "MOVE_LEFT": "move_left",
+      "MOVE_RIGHT": "move_right",
+      "INTERACT": "interact"
+    }
+  },
+  "conditions": [
+    {
+      "condition_id": "symbolic_full_rule",
+      "dynamic_state_source": "exact_environment",
+      "rule_source": "exact_environment"
+    },
+    {
+      "condition_id": "symbolic_state_only",
+      "dynamic_state_source": "exact_environment",
+      "rule_source": "candidate_inference"
+    },
+    {
+      "condition_id": "visual_full_rule",
+      "dynamic_state_source": "frozen_visual_observer",
+      "rule_source": "exact_environment"
+    },
+    {
+      "condition_id": "visual_state_only",
+      "dynamic_state_source": "frozen_visual_observer",
+      "rule_source": "candidate_inference"
+    }
+  ],
+  "state_contract": {
+    "grid_size": 7,
+    "exact_static_fields": [
+      "walls",
+      "red_switch",
+      "blue_switch",
+      "red_door",
+      "blue_door",
+      "goal",
+      "agent_start"
+    ],
+    "visual_dynamic_fields": [
+      "agent_position",
+      "red_door_state",
+      "blue_door_state"
+    ],
+    "visual_dynamic_encoding": {
+      "agent_position": "zero_based_row_major_integer_0_to_48",
+      "red_door_state": "integer_0_closed_1_open",
+      "blue_door_state": "integer_0_closed_1_open"
+    },
+    "termination_source": "public_environment_status",
+    "visual_static_predictions_are_diagnostic_only": true,
+    "one_visual_inference_per_environment_step": true,
+    "ground_truth_dynamic_repair": false,
+    "temporal_smoothing": false,
+    "legal_state_projection": false,
+    "top_k_recovery": false,
+    "seed_ensemble": false
+  },
+  "visual_observer": {
+    "visual_condition_id": "r896__salient__operational",
+    "renderer_id": "switchdoor-salient-native-v1",
+    "render_resolution": 896,
+    "model_input_size": 384,
+    "native_patch_grid": [
+      24,
+      24
+    ],
+    "fixed_pool_grid": [
+      7,
+      7
+    ],
+    "pool_device": "cpu",
+    "feature_cache_dtype": "float16",
+    "encoder": {
+      "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+      "architecture": "ViT-B/16",
+      "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+      "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+      "checkpoint_key": "ema_encoder",
+      "image_temporal_size": 1,
+      "frozen": true
+    },
+    "probe": {
+      "type": "shared_spatial_linear",
+      "output_channels": 7,
+      "door_decode": "joint_position_x_binary_state_argmax",
+      "frozen": true,
+      "seeds": [
+        2026072901,
+        2026072902,
+        2026072903
+      ],
+      "heads": [
+        {
+          "seed": 2026072901,
+          "path": "artifacts/probe_heads/seed_2026072901.pt",
+          "sha256": "e89f36f97c726838909ec093d8ccd26e6826058a99d8115a497d4579e9f860df",
+          "status": "frozen_selected"
+        },
+        {
+          "seed": 2026072902,
+          "path": "artifacts/probe_heads/seed_2026072902.pt",
+          "sha256": "dba8a3776ff262d3d321096033474034357dfe8bc96a332a5d835d5ecc05afad",
+          "status": "frozen_selected"
+        },
+        {
+          "seed": 2026072903,
+          "path": "artifacts/probe_heads/seed_2026072903.pt",
+          "sha256": "27bee18d81050672b4bbc939d771c4c9ab004e200123aca30176abbc6bd788b2",
+          "status": "frozen_selected"
+        }
+      ]
+    }
+  },
+  "probe_training": {
+    "status": "selected_pre_confirmation",
+    "causal_change": "replace the all-agent-on-switch state sampling with a balanced agent-location schedule while keeping root counts and image counts fixed",
+    "source_layout_splits": {
+      "probe_train": "upstream_scorer_only/train",
+      "probe_selection": "upstream_scorer_only/dev",
+      "probe_confirmation": "new_post_freeze_roots"
+    },
+    "expected_root_counts": {
+      "probe_train": 512,
+      "probe_selection": 128,
+      "probe_confirmation": 128
+    },
+    "expected_images_per_root": {
+      "probe_train": 6,
+      "probe_selection": 6,
+      "probe_confirmation": 8
+    },
+    "expected_image_counts": {
+      "probe_train": 3072,
+      "probe_selection": 768,
+      "probe_confirmation": 1024
+    },
+    "state_sampling": {
+      "probe_train_seed": 2026073011,
+      "probe_selection_seed": 2026073012,
+      "probe_confirmation_generation_seed": 2026073033,
+      "train_and_selection": {
+        "ordinary_positions_per_root": 4,
+        "ordinary_door_state_schedule": [
+          "00",
+          "01",
+          "10",
+          "11"
+        ],
+        "red_switch_positions_per_root": 1,
+        "blue_switch_positions_per_root": 1,
+        "switch_door_states": "root_index_cyclic_exact_global_balance"
+      },
+      "confirmation": {
+        "ordinary_positions_per_root": 4,
+        "ordinary_door_state_schedule": [
+          "00",
+          "01",
+          "10",
+          "11"
+        ],
+        "red_switch_positions_per_root": 1,
+        "blue_switch_positions_per_root": 1,
+        "open_red_door_positions_per_root": 1,
+        "open_blue_door_positions_per_root": 1
+      },
+      "pixel_semantic_audit_every_image": true,
+      "deduplicate_by": "png_sha256"
+    },
+    "probe": {
+      "type": "shared_spatial_linear",
+      "input_dim": 768,
+      "output_channels": 7,
+      "door_target": "joint_position_x_binary_state",
+      "loss": "sum_of_agent_switch_position_and_joint_door_cross_entropies",
+      "optimizer": "AdamW",
+      "learning_rate": 0.03,
+      "weight_decay": 0.0001,
+      "steps": 200,
+      "selection_check_every_steps": 10,
+      "selection_split": "probe_selection",
+      "selection_metric": "group_macro_state_exact",
+      "selection_tie_break": "earliest_step",
+      "group_equal_weighted_training": true,
+      "seeds": [
+        2026072901,
+        2026072902,
+        2026072903
+      ]
+    },
+    "legacy_paired_control": {
+      "role": "confirmation_static_readout_control_only",
+      "may_enter_v2_closed_loop": false,
+      "heads": [
+        {
+          "seed": 2026072901,
+          "path": "../switchdoor_vjepa_oracle_bridge_v1/artifacts/probe_heads/seed_2026072901.pt",
+          "sha256": "ad6a95b341214b5be7f614e5d133797c2475ffa8242eba5e15f2af00ccf5909a"
+        },
+        {
+          "seed": 2026072902,
+          "path": "../switchdoor_vjepa_oracle_bridge_v1/artifacts/probe_heads/seed_2026072902.pt",
+          "sha256": "f215f9e049200a62275573daa4ba9a4369a6d88d9fc175414ea2dab2db50500e"
+        },
+        {
+          "seed": 2026072903,
+          "path": "../switchdoor_vjepa_oracle_bridge_v1/artifacts/probe_heads/seed_2026072903.pt",
+          "sha256": "9698ffea48227d88c3e4af1bcd75ef7c25dbeedfa9504e8d25609db125f03872"
+        }
+      ]
+    },
+    "completed_artifacts": {
+      "source_split_summary": {
+        "path": "data/source_split_summary.json",
+        "sha256": "e592255d4c3e5f3e179900c294b059c4eccb0cbb7b0f0c84daa3a7398c75e99d"
+      },
+      "feature_contract_sha256": "a149ef9f15366c529077b38a6723cc07b0eda475bb9ebf01ba0ca2a1b2169925",
+      "probe_artifact_manifest": {
+        "path": "artifacts/probe_heads/probe_artifact_manifest.json",
+        "sha256": "7a981f5a531103677eaa212e1124f9fb4bba894bd79143453fe8fb598beec538"
+      }
+    }
+  },
+  "stages": [
+    {
+      "stage_id": "canonical_smoke",
+      "evidence_role": "integration_smoke_only",
+      "scenario_ids": [
+        "canonical",
+        "mirror_horizontal",
+        "mirror_vertical",
+        "rotate_180"
+      ],
+      "root_count": 4,
+      "episodes_per_root": 4,
+      "condition_ids": [
+        "symbolic_full_rule",
+        "symbolic_state_only",
+        "visual_full_rule",
+        "visual_state_only"
+      ],
+      "may_support_confirmation_claim": false
+    },
+    {
+      "stage_id": "dev",
+      "evidence_role": "development",
+      "generation_seed": 2026073041,
+      "root_count": 32,
+      "episodes_per_root": 4,
+      "condition_ids": [
+        "symbolic_full_rule",
+        "symbolic_state_only",
+        "visual_full_rule",
+        "visual_state_only"
+      ],
+      "may_support_confirmation_claim": false
+    },
+    {
+      "stage_id": "confirmation",
+      "evidence_role": "confirmation",
+      "generation_seed": 2026073042,
+      "root_count": 128,
+      "episodes_per_root": 4,
+      "condition_ids": [
+        "symbolic_full_rule",
+        "symbolic_state_only",
+        "visual_full_rule",
+        "visual_state_only"
+      ],
+      "may_support_confirmation_claim": true
+    }
+  ],
+  "layout_contract": {
+    "independent_unit": "root_id",
+    "all_rules_per_root": true,
+    "dev_confirmation_root_overlap": 0,
+    "layout_identity": "D4_x_global_color_exchange_orbit_sha256",
+    "exclude_every_upstream_scorer_only_orbit": true,
+    "exclude_j05_v1_dev_and_confirmation_orbits": true,
+    "exclude_every_v2_probe_and_bridge_split_orbit": true,
+    "require_legal_geometry": true,
+    "require_solvable_under_every_rule": true,
+    "require_initial_rule_identifiability": true
+  },
+  "closed_loop": {
+    "experiment_search_horizon": 5,
+    "max_actions_per_episode": 64,
+    "execute_one_action_then_reobserve": true,
+    "candidate_rule_update": "exact_one_step_transition_match",
+    "empty_candidate_set_outcome": "record_inconsistent_observation_and_fail_episode",
+    "planner": "deterministic_bfs"
+  },
+  "analysis": {
+    "primary_metric": "root_all_four_rules_condition_success",
+    "condition_success_definition": {
+      "symbolic_full_rule": "environment_success",
+      "symbolic_state_only": "environment_success_and_rule_exact",
+      "visual_full_rule": "environment_success",
+      "visual_state_only": "environment_success_and_rule_exact"
+    },
+    "secondary_metrics": [
+      "episode_environment_success",
+      "rule_exact",
+      "dynamic_state_exact",
+      "agent_position_exact",
+      "red_door_state_exact",
+      "blue_door_state_exact",
+      "inconsistent_observation_rate",
+      "invalid_visual_state_rate",
+      "identification_actions",
+      "total_actions",
+      "action_overhead_vs_symbolic_full_rule",
+      "first_visual_error_step",
+      "post_error_recovery_rate"
+    ],
+    "bootstrap_unit": "root_id",
+    "bootstrap_iterations": 10000,
+    "bootstrap_seed": 2026072999,
+    "confidence_level": 0.95,
+    "visual_seeds_reported_separately": true,
+    "paired_conditions_within_root": true
+  },
+  "execution_policy": {
+    "local_only": true,
+    "performance_gate": false,
+    "continue_all_prespecified_stages_regardless_of_score": true,
+    "score_conditioned_rerun": false,
+    "complete_fixed_denominators": true,
+    "invalid_only_if": [
+      "wrong_encoder_checkpoint_or_legacy_or_balanced_probe_identity",
+      "illegal_unidentifiable_or_unsolvable_layout",
+      "dev_confirmation_root_overlap",
+      "ground_truth_dynamic_state_leakage_into_visual_condition",
+      "frame_action_step_misalignment",
+      "condition_contract_mismatch",
+      "missing_or_nonfinite_model_output",
+      "scoring_denominator_mismatch",
+      "success_not_scored_by_true_environment",
+      "runtime_failure"
+    ],
+    "performance_failures_that_remain_valid_results": [
+      "action_budget_exhausted",
+      "wrong_rule_inference",
+      "empty_candidate_set_after_visual_observation",
+      "invalid_visual_state_prediction",
+      "failure_to_reach_goal"
+    ]
+  },
+  "provenance_manifest": "artifacts/PROVENANCE.json"
+}

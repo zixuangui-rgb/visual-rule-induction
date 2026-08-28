@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "dataset_id": "switchdoor-balanced-state-probe-v2",
+  "stage": "source_splits_before_probe_freeze",
+  "data_contract": {
+    "config_path": "/Users/hell/Documents/jepa-cdx/jepa_latent_program/experiments/switchdoor_vjepa_oracle_bridge_v2_balanced_probe/config/experiment.json",
+    "config_sha256": "f6d420a7608fd8ad713d04087b010e36dbe2cfa16bc83c42ff6c05dccc5889e7",
+    "root_counts": {
+      "probe_train": 512,
+      "probe_selection": 128,
+      "probe_confirmation": 128
+    },
+    "samples_per_root": {
+      "probe_train": 6,
+      "probe_selection": 6,
+      "probe_confirmation": 8
+    },
+    "seeds": {
+      "probe_train": 2026073011,
+      "probe_selection": 2026073012,
+      "probe_confirmation": 2026073033
+    }
+  },
+  "splits": {
+    "probe_train": {
+      "split": "probe_train",
+      "roots": 512,
+      "samples": 3072,
+      "samples_per_root": 6,
+      "renderer_audits": 3072,
+      "manifest_path": "data/manifests/probe_train.jsonl",
+      "roots_path": "data/roots/probe_train.jsonl"
+    },
+    "probe_selection": {
+      "split": "probe_selection",
+      "roots": 128,
+      "samples": 768,
+      "samples_per_root": 6,
+      "renderer_audits": 768,
+      "manifest_path": "data/manifests/probe_selection.jsonl",
+      "roots_path": "data/roots/probe_selection.jsonl"
+    }
+  },
+  "performance_gate": false,
+  "audit": {
+    "valid": true,
+    "required_splits": [
+      "probe_train",
+      "probe_selection"
+    ],
+    "cross_split_root_overlap": 0,
+    "cross_split_visual_orbit_overlap": 0,
+    "cross_split_png_overlap": 0,
+    "performance_gate": false,
+    "splits": {
+      "probe_train": {
+        "roots": 512,
+        "samples": 3072,
+        "renderer_audits": 3072,
+        "context_counts": {
+          "on_blue_switch": 512,
+          "on_red_switch": 512,
+          "ordinary_cell": 2048
+        },
+        "door_combination_counts": {
+          "00": 768,
+          "01": 768,
+          "10": 768,
+          "11": 768
+        },
+        "shortcut_diagnostics": {
+          "always_red_switch": 0.16666666666666666,
+          "always_blue_switch": 0.16666666666666666,
+          "agent_on_either_switch": 0.3333333333333333
+        }
+      },
+      "probe_selection": {
+        "roots": 128,
+        "samples": 768,
+        "renderer_audits": 768,
+        "context_counts": {
+          "on_blue_switch": 128,
+          "on_red_switch": 128,
+          "ordinary_cell": 512
+        },
+        "door_combination_counts": {
+          "00": 192,
+          "01": 192,
+          "10": 192,
+          "11": 192
+        },
+        "shortcut_diagnostics": {
+          "always_red_switch": 0.16666666666666666,
+          "always_blue_switch": 0.16666666666666666,
+          "agent_on_either_switch": 0.3333333333333333
+        }
+      }
+    }
+  }
+}
