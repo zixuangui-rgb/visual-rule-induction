@@ -1,0 +1,309 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-stage4b-stable-rule-action-jepa-selection-v1",
+  "protocol_status": "FROZEN_DESIGN_NO_FORMAL_RESULT",
+  "machine_fact_source": "config/experiment.json",
+  "research_question": "Within the frozen Stage 4 V-JEPA representation and SwitchDoor L3 population, which preregistered predictor-training and latent-readout recipe yields a rule-sensitive Action-JEPA bridge that is stable across fresh initialization and data-order seeds?",
+  "upstream": {
+    "protocol_id": "switchdoor-stage4-oracle-rule-action-jepa-planner-v1",
+    "scientific_config_sha256": "93afaed0b0817dd106397d5d25e733f70d3573694bc150e077f292d2b602620a",
+    "development_train_split": "train",
+    "development_evaluation_splits": ["validation", "confirmation"],
+    "old_confirmation_is_exposed_development_data": true,
+    "encoder_and_environment_inherited_exactly": true
+  },
+  "scope": {
+    "included": [
+      "predictor_sampling_and_rule_difference_objective",
+      "broadcast_condition_vs_condition_tokens_vs_per_block_film",
+      "registered_vs_stabilized_optimizer_recipe",
+      "gamma_value_vs_raw_distance_value_vs_listwise_value",
+      "direct_policy_and_nearest_successor_diagnostics",
+      "fresh_locked_confirmation"
+    ],
+    "excluded": [
+      "vjepa_encoder_finetuning",
+      "llm_rule_reader",
+      "recursive_latent_rollout",
+      "reinforcement_learning",
+      "joint_predictor_planner_training",
+      "private_symbolic_state_at_learned_inference",
+      "post_hoc_width_depth_or_learning_rate_search"
+    ]
+  },
+  "population": {
+    "independent_unit": "canonical_single_level_topology_orbit",
+    "development_roots": {
+      "validation": 64,
+      "exposed_confirmation": 128,
+      "total": 192,
+      "decision_eligible": 168
+    },
+    "fresh_confirmation": {
+      "split": "confirmation",
+      "root_count": 256,
+      "level_counts": {"L1": 0, "L2": 0, "L3": 256},
+      "reason_for_l3_only": "All available L2 fork-qualified canonical orbits are already in the legacy or Stage 4 exclusion union; the formal claim is therefore restricted to fresh L3 orbits.",
+      "root_generation_seed": 2026082901,
+      "visual_transform_seed": 2026082902,
+      "visual_twins_per_root": 2,
+      "exclude_all_legacy_and_stage4_orbits": true,
+      "cross_split_canonical_orbit_overlap_allowed": false,
+      "cross_split_exact_rgb_overlap_allowed": false,
+      "qualification_uses_only_exact_solvability_and_unique_rule_forks": true,
+      "learned_score_based_root_selection": false
+    }
+  },
+  "encoder": {
+    "inherit_from_upstream": true,
+    "output_shape": [49, 768],
+    "frozen": true,
+    "target_stop_gradient": true
+  },
+  "arms": [
+    {"arm_id": "oracle_rule_jepa", "rule_condition": "registered same_color or cross_color id"},
+    {"arm_id": "rule_blind_jepa", "rule_condition": "capacity-matched blind_constant id"}
+  ],
+  "predictor_model": {
+    "input_allowlist": ["current_vjepa_latent", "candidate_action", "typed_rule_condition"],
+    "hidden_dim": 128,
+    "action_embedding_dim": 32,
+    "rule_embedding_dim": 32,
+    "rule_embedding_values": ["same_color", "cross_color", "blind_constant"],
+    "transformer_layers": 2,
+    "attention_heads": 4,
+    "feedforward_dim": 256,
+    "dropout": 0.0,
+    "output": "train_rms_normalized_latent_residual",
+    "output_zero_initialized": true
+  },
+  "predictor_candidates": [
+    {
+      "candidate_id": "P0_stage4_broadcast_weighted_mse",
+      "architecture": "broadcast_add",
+      "sampler": "stage4_balanced_with_replacement",
+      "loss": "absolute_residual_mse",
+      "simplicity_rank": 0
+    },
+    {
+      "candidate_id": "P1_broadcast_paired_mse",
+      "architecture": "broadcast_add",
+      "sampler": "complete_rule_twin_pairs_without_replacement",
+      "loss": "weighted_absolute_residual_mse",
+      "simplicity_rank": 1
+    },
+    {
+      "candidate_id": "P2_broadcast_paired_delta",
+      "architecture": "broadcast_add",
+      "sampler": "complete_rule_twin_pairs_without_replacement",
+      "loss": "weighted_absolute_plus_normalized_rule_delta_mse",
+      "simplicity_rank": 2
+    },
+    {
+      "candidate_id": "P3_condition_tokens_paired_delta",
+      "architecture": "separate_action_and_rule_tokens",
+      "sampler": "complete_rule_twin_pairs_without_replacement",
+      "loss": "weighted_absolute_plus_normalized_rule_delta_mse",
+      "simplicity_rank": 3
+    },
+    {
+      "candidate_id": "P4_per_block_film_paired_delta",
+      "architecture": "per_transformer_block_action_rule_film",
+      "sampler": "complete_rule_twin_pairs_without_replacement",
+      "loss": "weighted_absolute_plus_normalized_rule_delta_mse",
+      "simplicity_rank": 4
+    }
+  ],
+  "readout_model": {
+    "input_allowlist": ["one_real_or_predicted_successor_vjepa_latent"],
+    "hidden_dim": 128,
+    "transformer_layers": 2,
+    "attention_heads": 4,
+    "feedforward_dim": 256,
+    "dropout": 0.0,
+    "deployment_interface": "independent_scalar_score_per_successor_higher_is_better",
+    "may_receive_rule_action_current_or_private_state": false
+  },
+  "readout_candidates": [
+    {
+      "readout_id": "V0_gamma_distance_mse",
+      "training_unit": "unique_real_successor_frame",
+      "target": "0.95 ** robust_remaining_distance",
+      "loss": "pointwise_mse",
+      "simplicity_rank": 0
+    },
+    {
+      "readout_id": "V1_standardized_raw_distance_mse",
+      "training_unit": "unique_real_successor_frame",
+      "target": "negative_train_only_standardized_robust_remaining_distance",
+      "loss": "pointwise_mse",
+      "simplicity_rank": 1
+    },
+    {
+      "readout_id": "V2_five_action_listwise_ce",
+      "training_unit": "five_true_successor_latents_in_one_decision_cell",
+      "target": "unique_gold_action_index",
+      "loss": "listwise_cross_entropy",
+      "deployment_cross_action_information": false,
+      "simplicity_rank": 2
+    }
+  ],
+  "training": {
+    "development_initialization_seeds": [2026082911, 2026082912, 2026082913, 2026082914, 2026082915, 2026082916],
+    "development_order_seeds": [2026082951, 2026082952],
+    "confirmation_initialization_seeds": [2026082961, 2026082962, 2026082963, 2026082964, 2026082965, 2026082966, 2026082967, 2026082968],
+    "confirmation_order_seeds": [2026082991, 2026082992],
+    "development_readout_seeds": [2026082921, 2026082922, 2026082923, 2026082924, 2026082925, 2026082926],
+    "confirmation_readout_seeds": [2026082971, 2026082972, 2026082973, 2026082974, 2026082975, 2026082976],
+    "development_policy_seeds": [2026082931, 2026082932, 2026082933, 2026082934, 2026082935, 2026082936],
+    "epochs": 40,
+    "registered_checkpoint_epochs": [20, 40],
+    "batch_rows": 128,
+    "paired_batch_pairs": 64,
+    "optimizer": "AdamW",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0001,
+    "gradient_clip": 1.0,
+    "base_optimizer_recipe": "constant_learning_rate",
+    "stabilized_optimizer_recipe": {
+      "warmup_fraction": 0.05,
+      "schedule": "linear_warmup_then_cosine_decay",
+      "ema_decay": 0.999,
+      "evaluate_raw_and_ema": true
+    },
+    "rule_delta_loss_weight": 1.0,
+    "rule_delta_scale": "RMS of train informative-pair normalized target deltas only",
+    "informative_rule_pairs": 1024,
+    "neutral_pairs_enter_delta_loss_with_zero_target": true,
+    "initialization_seed_and_order_seed_are_separate": true,
+    "full_blind_share_initialization_schedule_budget_and_loss": true,
+    "fixed_final_choice_from_registered_candidate_checkpoints_only": true,
+    "best_seed_selection": false,
+    "performance_early_stop": false
+  },
+  "job_budget": {
+    "development_predictor_jobs": 120,
+    "development_readout_jobs": 18,
+    "development_direct_policy_jobs": 12,
+    "adaptive_stabilization_jobs": 24,
+    "confirmation_predictor_jobs": 64,
+    "confirmation_readout_jobs": 12,
+    "maximum_train_jobs": 250,
+    "encoder_training_jobs": 0
+  },
+  "development_selection": {
+    "predictor_metrics": [
+      "informative_absolute_nrmse",
+      "informative_rule_delta_nrmse",
+      "decoder_free_rule_assignment",
+      "neutral_absolute_nrmse",
+      "five_action_successor_assignment",
+      "state_donor_assignment"
+    ],
+    "arm_comparison": "oracle_minus_blind_within_candidate_init_order_block",
+    "order_seed_averaged_before_counting_initialization_seeds": true,
+    "neutral_nrmse_relative_noninferiority_max": 1.05,
+    "minimum_positive_initialization_seeds": 5,
+    "predictor_rank_order": [
+      "maximize_positive_initialization_seed_count",
+      "minimize_worst_initialization_seed_rule_delta_nrmse",
+      "maximize_worst_initialization_seed_rule_assignment_delta",
+      "minimize_mean_informative_absolute_nrmse",
+      "minimize_simplicity_rank",
+      "prefer_registered_optimizer_on_exact_tie",
+      "prefer_earlier_checkpoint_on_exact_tie",
+      "prefer_raw_weights_on_exact_tie",
+      "lexicographic_candidate_id"
+    ],
+    "readout_uses_true_successors_only": true,
+    "readout_rank_order": [
+      "maximize_worst_readout_seed_real_next_first_action_accuracy",
+      "maximize_mean_gold_move_accuracy",
+      "minimize_simplicity_rank",
+      "prefer_earlier_checkpoint_on_exact_tie",
+      "lexicographic_readout_id"
+    ],
+    "no_eligible_candidate_policy": "select_top_ranked_continue_confirmation_and_mark_ineligible",
+    "confirmation_data_may_be_materialized_before_selection_lock": false
+  },
+  "confirmation": {
+    "factorial": {
+      "predictor_recipe": ["P0_stage4_reference", "selected_stable_recipe"],
+      "readout": ["V0_gamma_distance_mse", "selected_readout"],
+      "rule_arm": ["oracle_rule_jepa", "rule_blind_jepa"]
+    },
+    "primary_population": "rule_dependent_decision_cells_on_256_fresh_L3_roots",
+    "primary_estimand": "difference_in_differences_of_oracle_minus_blind_for_selected_pipeline_vs_P0_V0",
+    "model_output_failures_allowed_for_qualification": false,
+    "aggregation": "average_cells_within_root_seed_then_cross_roots_and_initialization_seeds",
+    "bootstrap": {
+      "units": ["canonical_topology_root", "initialization_seed"],
+      "draws": 10000,
+      "confidence_level": 0.95,
+      "seed": 2026082999,
+      "method": "crossed_percentile"
+    },
+    "qualification_rules_not_execution_gates": {
+      "readout_seed_accuracy_gte": 0.95,
+      "minimum_passing_readout_seeds": 5,
+      "primary_difference_in_differences_ci95_lower_gt": 0.0,
+      "selected_oracle_minus_blind_ci95_lower_gt": 0.0,
+      "minimum_positive_initialization_seeds": 7,
+      "minimum_positive_order_seeds": 2,
+      "minimum_positive_pipeline_readout_seeds": 5,
+      "selected_oracle_fraction_of_real_next_ceiling_gte": 0.8,
+      "informative_nrmse_improvement_vs_blind_ci95_lower_gt": 0.0,
+      "informative_rule_delta_nrmse_improvement_vs_blind_ci95_lower_gt": 0.0,
+      "decoder_free_assignment_delta_ci95_lower_gt": 0.0,
+      "neutral_nrmse_relative_noninferiority_max": 1.05,
+      "state_donor_assignment_gt": 0.5,
+      "five_action_successor_assignment_gt": 0.5
+    }
+  },
+  "diagnostics": {
+    "successor_sources": ["T_true_next", "O_oracle_predictor", "B_blind_predictor"],
+    "nearest_true_successor_class_reference": {
+      "privileged": true,
+      "training_or_selection_use": false,
+      "tie_break": "registered_action_order"
+    },
+    "direct_policy": {
+      "input_allowlist": ["current_vjepa_latent", "typed_rule_condition"],
+      "output": "five_action_logits",
+      "arms": ["oracle_rule_policy", "rule_blind_policy"],
+      "promotion_use": false,
+      "does_not_establish_jepa_dynamics": true
+    },
+    "mandatory_action_error_breakdown": [
+      "gold_move_accuracy",
+      "false_interact_rate_when_gold_move",
+      "gold_minus_best_other_margin",
+      "gold_minus_interact_margin"
+    ]
+  },
+  "result_states": [
+    "INVALID_EXECUTION_CONTRACT",
+    "INDETERMINATE_READOUT_BOTTLENECK",
+    "ACTION_GAIN_WITHOUT_PREDICTOR_MECHANISM",
+    "UNSTABLE_UPGRADE",
+    "PREDICTOR_POSITIVE_BRIDGE_NOT_FIXED",
+    "QUALIFIED_STABLE_RULE_JEPA_PIPELINE",
+    "VALID_NO_STABLE_UPGRADE"
+  ],
+  "server_egress": {
+    "allowed_capsules": ["stage4b_development_capsule.json", "stage4b_confirmation_capsule.json"],
+    "raw_artifacts_remain_server_internal": true,
+    "exclude_from_return": [
+      "root_ids",
+      "frame_ids",
+      "rgb",
+      "latents",
+      "per_cell_rows",
+      "checkpoint_bytes",
+      "server_paths",
+      "raw_logs",
+      "bootstrap_draws"
+    ]
+  },
+  "claim_boundary": "A positive result qualifies only the selected one-step rule-conditioned JEPA pipeline on fresh SwitchDoor L3 topology orbits under the frozen V-JEPA representation. It does not establish general world modeling, recursive planning, open rule induction, LLM integration, or ARC-AGI-3 competence."
+}

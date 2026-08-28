@@ -1,0 +1,7 @@
+include CLAUDE.md
+include EXPERIMENT_PROTOCOL.zh.md
+include README.md
+include README.zh.md
+include RESULT_CAPSULE.zh.md
+include config/experiment.json
+include config/runtime.example.json

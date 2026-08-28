@@ -1,0 +1,9 @@
+artifacts/
+build/
+dist/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+config/runtime.server.json
