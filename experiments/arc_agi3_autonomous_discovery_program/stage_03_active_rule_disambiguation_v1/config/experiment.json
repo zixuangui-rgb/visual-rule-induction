@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-stage3-active-rule-disambiguation-v1",
+  "protocol_status": "FROZEN_DESIGN_NO_FORMAL_RESULT",
+  "machine_fact_source": "config/experiment.json",
+  "research_question": "On a registered low-cost-diagnosis/high-cost-execution SwitchDoor challenge, does a set-valued two-rule controller that proactively obtains real disambiguating feedback reduce total episode action cost relative to a balanced single-rule commitment that only corrects after contradictory task feedback?",
+  "population": {
+    "environment_protocol_id": "switchdoor-three-level-canonical-topology-v2-physics-with-stage3-diagnostic-prelude-v1",
+    "source_registry_roots": 288,
+    "prior_consumed_stream_stop_position_exclusive": 352,
+    "selector": "first_32_post_351_candidates_with_a_previously_unseen_canonical_L2_L3_pair",
+    "selected_source_candidate_positions": [
+      353,
+      355,
+      358,
+      359,
+      360,
+      361,
+      363,
+      364,
+      369,
+      370,
+      372,
+      374,
+      379,
+      380,
+      382,
+      384,
+      385,
+      388,
+      390,
+      392,
+      394,
+      395,
+      396,
+      397,
+      401,
+      404,
+      405,
+      406,
+      410,
+      412,
+      415,
+      417
+    ],
+    "confirmation_canonical_roots": 32,
+    "independent_unit": "stage3_canonical_composite_root",
+    "mapping_twins": [
+      "same_color",
+      "cross_color"
+    ],
+    "model_seeds": [
+      0,
+      1,
+      2
+    ],
+    "levels": [
+      "diagnostic",
+      "execution_1",
+      "execution_2"
+    ],
+    "diagnostic_canonical_rows": [
+      "#######",
+      "#A.r.G#",
+      "#.....#",
+      "#.....#",
+      "#b....#",
+      "#B...R#",
+      "#######"
+    ],
+    "diagnostic_probe": {
+      "switch_color": "red",
+      "lies_on_every_shortest_direct_goal_route": true,
+      "extra_primitive_actions_if_used": 1,
+      "goal_requires_probe": false
+    },
+    "d4_transforms_per_level": 8,
+    "d4_policy": "one_preassigned_exactly_balanced_transform_triple_per_root"
+  },
+  "design": {
+    "trained_modules": [],
+    "frozen_modules": [
+      "experiment_b_rule_conditioned_predictor_seed_0_1_2",
+      "public_RGB_parser",
+      "set_valued_typed_rule_belief",
+      "real_feedback_verifier",
+      "predictor_backed_receding_horizon_BFS",
+      "public_red_then_blue_fallback",
+      "scorer"
+    ],
+    "reader_present": false,
+    "initial_hypothesis_catalog": [
+      "SAME_COLOR",
+      "CROSS_COLOR"
+    ],
+    "arms": [
+      {
+        "arm_id": "active_multi_belief",
+        "definition": "Keep both typed hypotheses before evidence. At the on-path diagnostic red switch, query the frozen predictor under both hypotheses; execute one real INTERACT only when the two valid predicted effects differ, and update to a singleton only from the resulting real RGB transition."
+      },
+      {
+        "arm_id": "reactive_single_commit",
+        "definition": "Plan under one preregistered typed-rule commitment, skip the optional diagnostic INTERACT, and change commitment only after a real task interaction contradicts it."
+      }
+    ],
+    "treatment_is_a_system_bundle": "set_valued_belief_plus_dual_hypothesis_prediction_plus_proactive_real_probe_versus_single_commit_plus_reactive_correction",
+    "no_componentwise_causal_claim": true,
+    "reactive_commit_assignment": "hash_seeded_exactly_balanced_SAME_COLOR_CROSS_COLOR_within_each_model_seed_across_roots_and_shared_by_mapping_twins",
+    "prediction_can_update_factual_ledger_or_belief": false,
+    "actual_execution": "one_real_action_then_parse_RGB_update_facts_and_replan",
+    "belief_update_source": "real_observed_door_effects_only",
+    "belief_carries_across_all_three_levels": true,
+    "predictor_invalid_or_no_plan_policy": "retain_current_factual_belief_and_use_registered_public_red_then_blue_fallback",
+    "run_block": "root_by_mapping_twin_by_model_seed",
+    "block_order": "fixed_seed_batches_with_seeded_random_order_inside_each_seed_batch",
+    "arm_order": "seeded_exactly_balanced_first_arm_within_each_model_seed_batch",
+    "action_cap": {
+      "policy": "per_level_three_times_private_oracle_shortest_length",
+      "multiplier": 3,
+      "private_oracle_used_only_for_qualification_caps_and_scoring": true
+    }
+  },
+  "model_free_manipulation_audit": {
+    "runs_before_formal_model_calls": true,
+    "does_not_select_or_replace_roots": true,
+    "exact_control_expected_reactive_minus_active_raw_actions_per_root_mapping_pair_mean": 1.5,
+    "purpose": "verify_that_the_frozen_challenge_identifies_proactive_disambiguation_not_to_score_the_learned_system"
+  },
+  "fixed_denominator": {
+    "registered_run_blocks": 192,
+    "registered_trajectory_rows": 384,
+    "registered_level_rows": 1152,
+    "calculation": "32 roots x 2 mapping twins x 3 predictor seeds x 2 arms x 3 levels",
+    "include_predictor_invalid_or_no_plan": true,
+    "include_fallback_action_cap_and_episode_failure": true,
+    "semantic_retries": 0,
+    "infrastructure_failure_is_not_a_model_result": true
+  },
+  "randomization": {
+    "source_topology_generation_seed": 2026082601,
+    "source_split_assignment_seed": 2026082602,
+    "stage3_d4_seed": 2026082801,
+    "stage3_commit_seed": 2026082802,
+    "stage3_arm_order_seed": 2026082803,
+    "stage3_block_order_seed": 2026082804,
+    "bootstrap_seed": 2026082805
+  },
+  "analysis": {
+    "primary_metric_id": "episode_penalized_total_primitive_actions",
+    "per_trajectory": "sum_completed_or_action_cap_penalized_primitive_actions_over_diagnostic_execution_1_execution_2",
+    "secondary_metric_id": "total_episode_oracle_normalized_penalized_primitive_action_cost",
+    "secondary_per_trajectory": "primary_total_actions_divided_by_the_sum_of_private_oracle_shortest_actions_for_the_same_three_levels",
+    "primary_contrast": "reactive_single_commit_cost_minus_active_multi_belief_cost",
+    "beneficial_direction": "greater_than_zero",
+    "aggregation_order": [
+      "score_each_three_level_trajectory",
+      "average_two_mapping_twins_and_three_model_seeds_within_root_and_arm",
+      "compute_reactive_minus_active_within_root",
+      "resample_stage3_canonical_composite_roots_only"
+    ],
+    "bootstrap": {
+      "method": "two_sided_root_first_paired_percentile_bootstrap",
+      "draws": 10000,
+      "confidence_level": 0.95
+    },
+    "registered_subgroups": [
+      "mapping",
+      "initial_commit",
+      "model_seed"
+    ],
+    "primary_support_rule": "After the complete fixed denominator is scored, the primary contrast CI lower bound must exceed zero, every active row must execute a real informative diagnostic probe and reach a singleton belief, and every wrong reactive commitment must be corrected from real feedback.",
+    "performance_rule_is_not_a_run_or_validity_gate": true
+  },
+  "confirmation_policy": {
+    "freeze_before_first_formal_predictor_call": true,
+    "confirmation_runs": 1,
+    "retune_after_exposure": false,
+    "selective_rerun": false,
+    "performance_based_early_stop": false,
+    "raw_artifacts_remain_on_server": true,
+    "only_aggregate_decision_capsule_may_egress": true
+  },
+  "capsule": {
+    "schema": "switchdoor-stage3-decision-capsule-v1",
+    "filename": "stage3_decision_capsule.json",
+    "canonical_json": true,
+    "maximum_transport_bytes": 8192,
+    "server_internal_deep_replay_required": true,
+    "independent_local_replay": false
+  },
+  "validity_fail_closed": [
+    "root_roster_or_D4_assignment_changed",
+    "source_or_stage3_root_identity_overlap_or_duplicate",
+    "mapping_twins_differ_before_real_rule_feedback",
+    "commit_or_arm_randomization_not_exactly_balanced",
+    "missing_duplicate_or_extra_registered_trajectory",
+    "predictor_checkpoint_seed_or_B_manifest_binding_mismatch",
+    "frozen_models_not_eval_or_optimizer_updates_nonzero",
+    "private_mapping_or_oracle_or_future_information_enters_action_selection",
+    "predicted_successor_updates_factual_ledger_or_belief",
+    "arms_differ_in_physics_checkpoint_budget_or_scorer",
+    "raw_transition_deep_replay_or_root_first_score_recompute_mismatch",
+    "scientific_deviation_after_freeze",
+    "selective_rerun_or_existing_terminal_capsule_overwrite"
+  ],
+  "not_validity_failures": [
+    "zero_negative_or_uncertain_primary_effect",
+    "predictor_invalid_output_or_no_plan",
+    "registered_fallback_or_action_cap",
+    "low_completion_or_failed_mechanism_support_rule",
+    "CUDA_dependency_path_cache_or_scheduler_adaptation_that_preserves_the_scientific_contract"
+  ],
+  "claim_boundary": "A positive result supports only the registered closed two-rule, low-cost-diagnostic/high-cost-execution SwitchDoor challenge and the complete active system bundle. It does not identify the effect of an individual component and does not establish optimized value-of-information planning, open rule generation, unseen rule semantics, JEPA necessity, general ARC-AGI-3 competence, or a general world model."
+}

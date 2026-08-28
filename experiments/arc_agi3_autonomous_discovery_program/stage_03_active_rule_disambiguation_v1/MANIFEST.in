@@ -1,0 +1,6 @@
+include CAPSULE_CONTRACT.zh.md
+include CLAUDE.md
+include EXPERIMENT_PROTOCOL.zh.md
+include README.zh.md
+include config/experiment.json
+include config/runtime.example.json

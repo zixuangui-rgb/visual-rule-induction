@@ -1,0 +1,34 @@
+{
+  "schema": "switchdoor-stage3-runtime-v1",
+  "run_nonce": "<register-before-formal-run>",
+  "source_revision": "<git-commit-or-release-identity>",
+  "confirmation_lease_path": "/server/shared/stage3_leases/switchdoor-stage3-active-rule-disambiguation-v1.json",
+  "artifacts": {
+    "b_manifest": {
+      "path": "/server/path/to/b_effect_predictor/experiment_b_manifest.json",
+      "sha256": "<fill-sha256>"
+    },
+    "b_raw_predictions": {
+      "path": "/server/path/to/b_effect_predictor/finite_table_predictions.jsonl",
+      "sha256": "<fill-sha256>"
+    }
+  },
+  "conditioned_predictors": {
+    "0": {
+      "path": "/server/path/to/b_effect_predictor/seed_0/rule_conditioned.pt",
+      "sha256": "<fill-sha256>"
+    },
+    "1": {
+      "path": "/server/path/to/b_effect_predictor/seed_1/rule_conditioned.pt",
+      "sha256": "<fill-sha256>"
+    },
+    "2": {
+      "path": "/server/path/to/b_effect_predictor/seed_2/rule_conditioned.pt",
+      "sha256": "<fill-sha256>"
+    }
+  },
+  "environment": {
+    "device": "cpu",
+    "runtime_notes": "Record dependency, scheduler, device and compatibility adaptations without changing scientific inputs or outputs."
+  }
+}

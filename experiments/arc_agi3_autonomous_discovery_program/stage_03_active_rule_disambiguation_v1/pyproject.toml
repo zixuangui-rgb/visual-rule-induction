@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-stage3-active-rule-disambiguation"
+version = "0.1.0"
+description = "Paired active-versus-reactive rule disambiguation experiment for SwitchDoor"
+readme = { file = "README.zh.md", content-type = "text/markdown" }
+requires-python = ">=3.11"
+dependencies = [
+  "switchdoor-single-task-ab==0.1.0",
+  "switchdoor-three-level==0.1.0",
+  "torch>=2.2",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "ruff>=0.9", "build>=1.2"]
+
+[project.scripts]
+switchdoor-stage3 = "switchdoor_stage3.cli:main"
+
+[tool.uv.sources]
+switchdoor-single-task-ab = { path = "../single_task_closed_loop_v1", editable = true }
+switchdoor-three-level = { path = "../single_task_closed_loop_v1/environment/three_level_switchdoor_generator_v1", editable = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+
+[tool.setuptools.data-files]
+"share/switchdoor-stage3" = [
+  "CAPSULE_CONTRACT.zh.md",
+  "CLAUDE.md",
+  "EXPERIMENT_PROTOCOL.zh.md",
+  "README.zh.md",
+]
+"share/switchdoor-stage3/config" = [
+  "config/experiment.json",
+  "config/runtime.example.json",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = [
+  "src",
+  "../single_task_closed_loop_v1/src",
+  "../single_task_closed_loop_v1/environment/three_level_switchdoor_generator_v1/src",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
