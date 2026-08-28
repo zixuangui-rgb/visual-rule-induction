@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-stage4-oracle-rule-action-jepa"
+version = "0.1.0"
+description = "Oracle-rule-conditioned one-step V-JEPA-latent bridge for SwitchDoor"
+readme = { file = "README.zh.md", content-type = "text/markdown" }
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "pillow>=10",
+  "switchdoor-three-level==0.1.0",
+  "torch>=2.2",
+  "torchvision>=0.17",
+]
+
+[project.optional-dependencies]
+test = ["build>=1.2", "pytest>=8", "ruff>=0.9"]
+
+[project.scripts]
+switchdoor-stage4 = "switchdoor_stage4.cli:main"
+
+[tool.uv.sources]
+switchdoor-three-level = { path = "../single_task_closed_loop_v1/environment/three_level_switchdoor_generator_v1", editable = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+
+[tool.setuptools.data-files]
+"share/switchdoor-stage4" = [
+  "CLAUDE.md",
+  "EXPERIMENT_PROTOCOL.zh.md",
+  "README.md",
+  "README.zh.md",
+  "RESULT_CAPSULE.zh.md",
+]
+"share/switchdoor-stage4/config" = [
+  "config/experiment.json",
+  "config/runtime.example.json",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = [
+  "src",
+  "../single_task_closed_loop_v1/environment/three_level_switchdoor_generator_v1/src",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

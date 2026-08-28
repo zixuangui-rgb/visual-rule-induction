@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-stage4-oracle-rule-action-jepa-planner-v1",
+  "protocol_status": "FROZEN_DESIGN_NO_FORMAL_RESULT",
+  "machine_fact_source": "config/experiment.json",
+  "research_question": "On fresh SwitchDoor topology orbits, can the correct oracle typed rule condition a one-step action-conditioned V-JEPA-latent predictor so that rule changes produce the correct successor latent and, through a frozen latent-only StateValue, the correct first functional action?",
+  "environment": {
+    "protocol_id": "switchdoor-three-level-generator-v1",
+    "config_sha256": "ba15d843c8a47c50f3b1606f2d214379d85fd21ebdb6fb9423d474fd13a5b843",
+    "door_response": "open_only",
+    "mappings": ["same_color", "cross_color"],
+    "actions": ["MOVE_UP", "MOVE_DOWN", "MOVE_LEFT", "MOVE_RIGHT", "INTERACT"],
+    "render_resolution": 448,
+    "exact_engine_roles": ["root_qualification", "data_generation", "gold_successor", "scoring"],
+    "exact_engine_allowed_in_model_or_planner_inference": false
+  },
+  "population": {
+    "independent_unit": "canonical_single_level_topology_orbit",
+    "split_order": ["train", "validation", "confirmation", "reserved_smoke"],
+    "root_counts": {
+      "train": 256,
+      "validation": 64,
+      "confirmation": 128,
+      "reserved_smoke": 8
+    },
+    "level_counts": {
+      "train": {"L1": 96, "L2": 5, "L3": 155},
+      "validation": {"L1": 24, "L2": 1, "L3": 39},
+      "confirmation": {"L1": 0, "L2": 2, "L3": 126},
+      "reserved_smoke": {"L1": 4, "L2": 1, "L3": 3}
+    },
+    "prior_orbit_exclusion": {
+      "source_protocol": "switchdoor-three-level-canonical-topology-v2",
+      "source_generation_seed": 2026082601,
+      "first_accepted_orbits_by_level": {"L1": 24, "L2": 16, "L3": 32}
+    },
+    "root_generation_seed": 2026082801,
+    "split_assignment_seed": 2026082802,
+    "visual_transform_seed": 2026082803,
+    "visual_twins_per_root": 2,
+    "d4_orbit_members_are_nested_repeats": true,
+    "confirmation_requires_unique_rule_dependent_first_action": true,
+    "cross_split_canonical_orbit_overlap_allowed": false,
+    "cross_split_exact_rgb_overlap_allowed": false,
+    "registered_manifest_sha256": {
+      "train": {
+        "root": "18a39f277354eac5849806ba420a8305d5de935d7b78ec486247cc005ae62a13",
+        "transition_semantic": "6a16fd263bc4e32ace04560f3d820904ef2b721e526bbf6f7652ecca1c20384e"
+      },
+      "validation": {
+        "root": "cb333d3db6cb517d5f3cacc5af3416f8bbef203d46b8471a806525e5062c5166",
+        "transition_semantic": "ef17299f0d7bb78ad14c746a550b6ba8e875992e56c72041f2dcb79053bee4a6"
+      },
+      "confirmation": {
+        "root": "12e24b0b5e3fa08050c35ed44ca132578d2811a320d8cc78613bc290fc9941a3",
+        "transition_semantic": "d0b91ebb592f3930845ae764d78a496af10c03b9b607b52b2e642cb7565e7e34"
+      },
+      "reserved_smoke": {
+        "root": "208d4c3e1596ec73520b516ff76e0ca19d159852de051b12e2db55fbe6eba502",
+        "transition_semantic": "c2f6fa0dc2079e31f752946ef9750d7d047bb49d8adb060d577d16652467489c"
+      }
+    }
+  },
+  "causal_cube": {
+    "rows_per_root": 60,
+    "core": "2 switch contexts x 2 mappings x 2 visual twins x 5 actions",
+    "satellites": {
+      "off_switch_closed_interact": 4,
+      "both_open_switch_interact": 8,
+      "goal_relevant_red_door_closed_open_pass_block": 8
+    },
+    "rule_twin_contract": "identical current WorldSpec, WorldState, RGB bytes, candidate action and goal; only supplied typed rule changes",
+    "decision_cells_per_eligible_root": 8,
+    "decision_rows_per_eligible_root": 40,
+    "transition_kinds": [
+      "floor_pass",
+      "wall_block",
+      "closed_door_block",
+      "open_door_pass",
+      "rule_sensitive_interact",
+      "off_switch_neutral_interact",
+      "already_open_neutral_interact"
+    ]
+  },
+  "encoder": {
+    "model_id": "facebookresearch/vjepa2_1_vit_base_384",
+    "architecture": "ViT-B/16",
+    "source_commit": "204698b45b3712590f06245fbfba32d3be539812",
+    "checkpoint_key": "ema_encoder",
+    "checkpoint_sha256": "848a77c33cc9e6649ed2119c9bea1e2c569bcdab9539ff3e7c02ccc2959ddf4d",
+    "source_model_tree_must_match_commit": true,
+    "model_factory_kwargs": {
+      "patch_size": 16,
+      "img_size": [384, 384],
+      "num_frames": 64,
+      "tubelet_size": 2,
+      "use_sdpa": true,
+      "use_SiLU": false,
+      "wide_SiLU": true,
+      "uniform_power": false,
+      "use_rope": true,
+      "img_temporal_dim_size": 1,
+      "interpolate_rope": true,
+      "n_output_distillation": 1
+    },
+    "preprocess": {
+      "convert_mode": "RGB",
+      "resize_short_side": 384,
+      "resize_interpolation": "bilinear",
+      "center_crop": [384, 384],
+      "tensor_scale": "uint8_to_unit_float",
+      "normalize_mean": [0.485, 0.456, 0.406],
+      "normalize_std": [0.229, 0.224, 0.225],
+      "clip_frames": 1
+    },
+    "model_input_size": 384,
+    "native_patch_grid": [24, 24],
+    "pool_grid": [7, 7],
+    "pooling": "adaptive_average_pool_2d",
+    "output_shape": [49, 768],
+    "frozen": true,
+    "target_stop_gradient": true
+  },
+  "predictor": {
+    "input_allowlist": ["current_vjepa_latent", "candidate_action", "typed_rule_condition"],
+    "hidden_dim": 128,
+    "action_embedding_dim": 32,
+    "rule_embedding_dim": 32,
+    "rule_embedding_values": ["same_color", "cross_color", "blind_constant"],
+    "condition_fusion": "broadcast_add_joint_action_rule_condition_to_each_spatial_token",
+    "transformer_layers": 2,
+    "attention_heads": 4,
+    "feedforward_dim": 256,
+    "dropout": 0.0,
+    "output": "normalized latent residual",
+    "output_zero_initialized": true
+  },
+  "value": {
+    "input_allowlist": ["real_or_predicted_successor_vjepa_latent"],
+    "training_input": "real_successor_latent_only",
+    "target": "gamma ** max(exact_remaining_distance_under_same_color, exact_remaining_distance_under_cross_color)",
+    "target_is_unique_for_each_visible_successor_frame": true,
+    "gamma": 0.95,
+    "shared_between_predictor_arms_within_seed": true,
+    "frozen_during_predictor_evaluation": true,
+    "may_receive_rule_action_private_state_or_predicted_training_rows": false
+  },
+  "arms": [
+    {
+      "arm_id": "oracle_rule_jepa",
+      "rule_condition": "registered same_color or cross_color id"
+    },
+    {
+      "arm_id": "rule_blind_jepa",
+      "rule_condition": "capacity-matched blind_constant id for every row"
+    }
+  ],
+  "training": {
+    "seeds": [2026082821, 2026082822, 2026082823],
+    "predictor_jobs": 6,
+    "shared_value_jobs": 3,
+    "optimizer": "AdamW",
+    "epochs": 20,
+    "batch_size": 128,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0001,
+    "gradient_clip": 1.0,
+    "predictor_sampling": "root x mapping x transition_kind balanced with replacement",
+    "predictor_samples_per_epoch": 15360,
+    "predictor_optimizer_updates_total_per_job": 2400,
+    "value_sampling": "one shuffled natural pass over unique real next_frame_id rows per epoch",
+    "value_samples_per_epoch": "number of unique train next_frame_id values in the frozen manifest",
+    "value_optimizer_updates_total_per_job": "20 * ceil(unique train next_frame_id values / 128)",
+    "predictor_loss": "mean squared error on train-only-RMS-normalized latent residual",
+    "predictor_residual_scale": {
+      "formula": "sqrt(sum(delta_squared_for_included_rows) / count_all_latent_elements_in_included_rows)",
+      "row_inclusion": "include a train transition iff at least one cached float16 next-minus-current latent element is exactly nonzero",
+      "included_row_elements": "all 49x768 elements, including zero elements, contribute to the denominator",
+      "split": "train_only"
+    },
+    "checkpoint": "fixed final epoch for every arm and seed",
+    "best_seed_or_epoch_selection": false,
+    "performance_early_stop": false,
+    "arm_initialization_and_batch_order_paired": true
+  },
+  "planner": {
+    "candidate_actions": ["MOVE_UP", "MOVE_DOWN", "MOVE_LEFT", "MOVE_RIGHT", "INTERACT"],
+    "algorithm": "offline confirmation: predict one successor latent for every candidate, score each with the frozen latent-only StateValue, and select the first action that would be executed",
+    "recursive_latent_rollout": false,
+    "tie_break": "first action in registered action order",
+    "receives_oracle_rule_exact_successor_gold_action_or_private_state": false,
+    "every_candidate_requires_predictor_receipt": true
+  },
+  "references": {
+    "untrained": [
+      "copy_current",
+      "input_matched_current_latent_action_rule_1nn_residual",
+      "real_next_latent_value_ceiling",
+      "exact_engine_reference"
+    ],
+    "references_are_not_learned_arms": true
+  },
+  "fixed_denominator": {
+    "transition_rows": {
+      "train": 15360,
+      "validation": 3840,
+      "confirmation": 7680,
+      "reserved_smoke": 480
+    },
+    "learned_confirmation_decision_cells": 6144,
+    "registered_model_output_failure_counts_as_wrong": true,
+    "infrastructure_missing_row_invalidates_execution_binding": true
+  },
+  "evaluation": {
+    "primary_metric": "root_seed_arm_mean_first_action_accuracy_across_two_switch_states_both_mappings_and_both_visual_twins",
+    "primary_contrast": "oracle_rule_jepa_minus_rule_blind_jepa",
+    "aggregation": "average three seeds inside each root, then paired root-first analysis",
+    "bootstrap": {
+      "unit": "canonical_topology_root",
+      "draws": 10000,
+      "confidence_level": 0.95,
+      "seed": 2026082891,
+      "method": "paired_percentile"
+    },
+    "mandatory_support": [
+      "decoder_free_bidirectional_rule_twin_assignment",
+      "strict_eight_cell_joint_first_action_exact",
+      "absolute_successor_prediction_vs_rule_blind_and_copy_current",
+      "informative_to_neutral_rule_contrast_selectivity",
+      "five_action_successor_class_assignment_noncollapse",
+      "open_closed_state_donor_assignment",
+      "real_next_latent_value_ceiling"
+    ],
+    "integration_promotion_rules_not_validity_gates": {
+      "primary_delta_ci95_lower_gt": 0.0,
+      "oracle_rule_fraction_of_real_next_ceiling_gte": 0.8,
+      "real_next_ceiling_mean_action_accuracy_gte": 0.95,
+      "decoder_free_rule_assignment_delta_ci95_lower_gt": 0.0,
+      "absolute_successor_nrmse_improvement_vs_rule_blind_ci95_lower_gt": 0.0,
+      "absolute_successor_nrmse_improvement_vs_copy_current_ci95_lower_gt": 0.0,
+      "informative_rule_contrast_over_neutral_false_contrast_gt": 2.0,
+      "oracle_rule_state_donor_assignment_gt": 0.5,
+      "oracle_rule_five_action_successor_assignment_rate_gt": 0.5
+    },
+    "result_states": [
+      "INVALID_EXECUTION_CONTRACT",
+      "INDETERMINATE_READOUT_BOTTLENECK",
+      "VALID_NEGATIVE_FULL_APPROX_BLIND",
+      "LATENT_POSITIVE_ACTION_NEGATIVE_BRIDGE_BOTTLENECK",
+      "ACTION_POSITIVE_LATENT_NEGATIVE_SHORTCUT",
+      "CORE_POSITIVE_PROMOTION_SUPPORT_INCOMPLETE",
+      "QUALIFIED_ORACLE_RULE_JEPA_BRIDGE"
+    ]
+  },
+  "confirmation_policy": {
+    "release_after_config_predictor_value_planner_scorer_and_checkpoint_registry_frozen": true,
+    "procedural_freeze_only_not_a_blinded_or_secret_confirmation_set": true,
+    "formal_runs": 1,
+    "retune_after_exposure": false,
+    "selective_rerun": false,
+    "same_binding_infrastructure_resume_allowed_with_recorded_reason": true,
+    "server_raw_artifacts_remain_server_internal": true,
+    "egress": "complete canonical aggregate result capsule and its SHA256 only; no server paths or sample-level identities"
+  },
+  "validity_fail_closed": [
+    "rule twins differ in current RGB, action set, public state or goal",
+    "target or exact effect enters predictor input",
+    "canonical topology or exact RGB overlaps across splits",
+    "full and blind arms differ beyond supplied rule id",
+    "encoder or target branch is trainable",
+    "encoder checkpoint, source, preprocessing, pooling or bound adapter differs from the registered representation",
+    "Value sees rule, action, private state or predicted-latent training rows",
+    "planner calls exact successor or omits a candidate predictor call",
+    "registered output rows are missing",
+    "freeze, confirmation manifests, latent receipts, execution receipt or raw evaluation belong to different artifact bindings",
+    "confirmation is released before the freeze receipt"
+  ],
+  "not_validity_failures": [
+    "low accuracy or a negative primary contrast",
+    "a server-specific CUDA, dependency, cache, path, batch or GPU topology adaptation recorded in the execution journal",
+    "a dirty Git worktree unrelated to scientific artifacts"
+  ],
+  "claim_boundary": "A positive result supports only an oracle-rule-conditioned, one-step V-JEPA-latent predictor and frozen latent-value action bridge on the registered SwitchDoor topology population. The frozen encoder is not trained here. The experiment does not test LLM rule reading, rule discovery, history use, recursive imagination, online world-model learning, general ARC-AGI-3 competence, or superiority to exact dynamics."
+}

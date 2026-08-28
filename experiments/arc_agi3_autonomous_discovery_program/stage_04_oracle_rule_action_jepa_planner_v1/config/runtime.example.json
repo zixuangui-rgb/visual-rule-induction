@@ -1,0 +1,9 @@
+{
+  "artifact_root": "artifacts",
+  "device": "cuda",
+  "encoder_batch_size": 64,
+  "num_workers": 8,
+  "vjepa_source_root": "/server/path/to/vjepa2",
+  "vjepa_checkpoint_path": "/server/path/to/vjepa2_vitb16.pth",
+  "encoder_factory": "switchdoor_stage4.encoder:create_vjepa_encoder"
+}

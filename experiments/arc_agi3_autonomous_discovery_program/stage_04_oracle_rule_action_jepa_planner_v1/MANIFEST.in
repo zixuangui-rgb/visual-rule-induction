@@ -1,0 +1,2 @@
+include README.md README.zh.md EXPERIMENT_PROTOCOL.zh.md CLAUDE.md RESULT_CAPSULE.zh.md
+recursive-include config *.json
