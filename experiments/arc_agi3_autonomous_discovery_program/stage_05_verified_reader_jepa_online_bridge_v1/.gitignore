@@ -1,0 +1,10 @@
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+__pycache__/
+artifacts/
+.switchdoor-stage5-reader-query-journal-v1/
+.switchdoor-stage5-decision-journal-v1/

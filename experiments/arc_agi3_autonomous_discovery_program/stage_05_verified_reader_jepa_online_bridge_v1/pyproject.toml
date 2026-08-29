@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-stage5-verified-reader-jepa-online-bridge"
+version = "0.1.0"
+description = "Verified Qwen Reader to frozen Action-JEPA online bridge experiment"
+readme = { file = "README.zh.md", content-type = "text/markdown" }
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "pillow>=10",
+  "switchdoor-single-task-protocol-c==0.1.0",
+  "switchdoor-stage4b-stable-rule-action-jepa==0.1.0",
+  "torch>=2.2",
+]
+
+[project.optional-dependencies]
+reader = ["transformers>=5.2", "peft>=0.18"]
+test = ["build>=1.2", "pytest>=8", "ruff>=0.9"]
+
+[project.scripts]
+switchdoor-stage5 = "switchdoor_stage5.cli:main"
+
+[tool.uv.sources]
+switchdoor-single-task-protocol-c = { path = "../single_task_closed_loop_protocol_c_v1", editable = true }
+switchdoor-stage4b-stable-rule-action-jepa = { path = "../stage_04b_stable_rule_action_jepa_selection_v1", editable = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+
+[tool.setuptools.data-files]
+"share/switchdoor-stage5" = [
+  "CLAUDE.md",
+  "EXPERIMENT_PROTOCOL.zh.md",
+  "README.md",
+  "README.zh.md",
+  "RESULT_CAPSULE.zh.md",
+]
+"share/switchdoor-stage5/config" = [
+  "config/experiment.json",
+  "config/execution_audit.example.json",
+  "config/runtime.example.json",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = [
+  "src",
+  "../single_task_closed_loop_v1/src",
+  "../single_task_closed_loop_protocol_c_v1/src",
+  "../stage_04_oracle_rule_action_jepa_planner_v1/src",
+  "../stage_04b_stable_rule_action_jepa_selection_v1/src",
+  "../single_task_closed_loop_v1/environment/three_level_switchdoor_generator_v1/src",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

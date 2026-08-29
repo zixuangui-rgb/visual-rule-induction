@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "protocol_id": "switchdoor-stage5-verified-reader-jepa-online-bridge-v1",
+  "protocol_status": "FROZEN_DESIGN_NO_FORMAL_RESULT",
+  "machine_fact_source": "config/experiment.json",
+  "research_question": "On fresh SwitchDoor L3 rule-fork states, does a frozen Qwen Reader proposal that is grounded by the factual-event verifier switch a frozen Stage 4B JEPA stack from its paired blind route to the correct typed-rule route and reduce post-feedback first-decision completion cost?",
+  "design": {
+    "trained_modules": [],
+    "frozen_modules": [
+      "qwen3.5_9b_experiment_a_lora",
+      "public_rgb_parser",
+      "factual_event_ledger",
+      "strict_reader_parser_and_verifier",
+      "stage4b_p0_oracle_and_paired_blind_predictors",
+      "stage4b_v2_readout",
+      "vjepa_encoder",
+      "scorer"
+    ],
+    "formal_panel": "delayed_distractor",
+    "interface_only_panel": "decisive_bridge",
+    "interface_panel_promotion_eligible": false,
+    "prediction_can_update_factual_ledger_or_belief": false,
+    "probe_selection_uses_jepa": false,
+    "formal_decision_policy": "one_stage4b_qualified_first_action_then_exact_private_scorer_only",
+    "recursive_latent_rollout": false,
+    "performance_based_early_stop": false
+  },
+  "reader": {
+    "base_model_id": "Qwen/Qwen3.5-9B",
+    "adapter_source_protocol_id": "switchdoor-single-task-ab-v1",
+    "qualified_composition_source_protocol_id": "switchdoor-single-task-protocol-c-v1",
+    "required_composition_score_status": "PROTOCOL_C_SCORED",
+    "required_composition_interpretation": "supports_registered_composition_claim",
+    "adapter_seeds": [0, 1, 2],
+    "checkpoint_selection": "experiment_a_registered_seed_adapter_only_no_posthoc_seed_selection",
+    "frozen": true,
+    "temperature": 0,
+    "max_new_tokens": 128,
+    "max_input_tokens": 1024,
+    "wall_clock_timeout_seconds": 120,
+    "semantic_retries": 0,
+    "query_points": ["pre_evidence", "post_informative_interact", "bridge_post"],
+    "strict_output_fields": [
+      "mapping",
+      "supporting_event_ids",
+      "contradicting_event_ids"
+    ],
+    "unknown_semantics": "retain_UNKNOWN_and_route_to_paired_blind_checkpoint",
+    "qwen_belief_update_authority": "accepted_existing_verifier_result_only",
+    "exact_event_implied_rule_allowed_arms": ["exact_online_event_jepa"],
+    "qwen_and_blocked_share_raw_receipt_bytes": true
+  },
+  "jepa": {
+    "source_protocol_id": "switchdoor-stage4b-stable-rule-action-jepa-selection-v1",
+    "source_implementation_sha256": "aac8c30923d813d6a2d4ed935154b3252a5232ac515a8757d77ee27a967dfb6a",
+    "required_source_result_state": "QUALIFIED_STABLE_RULE_JEPA_PIPELINE",
+    "encoder_frozen": true,
+    "encoder_output_shape": [49, 768],
+    "selected_predictor_id": "P0_stage4_broadcast_weighted_mse",
+    "selected_predictor_optimizer": "registered",
+    "selected_predictor_checkpoint_epoch": 40,
+    "selected_predictor_weight_mode": "raw",
+    "selected_readout_id": "V2_five_action_listwise_ce",
+    "selected_readout_checkpoint_epoch": 40,
+    "selected_readout_weight_mode": "raw",
+    "action_order": [
+      "MOVE_UP",
+      "MOVE_DOWN",
+      "MOVE_LEFT",
+      "MOVE_RIGHT",
+      "INTERACT"
+    ],
+    "rule_ids": {
+      "same_color": 0,
+      "cross_color": 1,
+      "blind_constant": 2
+    },
+    "optimizer_updates": 0,
+    "stacks": [
+      {"stack_id": "r0_i2026082961_o2026082991_v2026082971", "reader_seed": 0, "initialization_seed": 2026082961, "order_seed": 2026082991, "readout_seed": 2026082971},
+      {"stack_id": "r0_i2026082961_o2026082992_v2026082971", "reader_seed": 0, "initialization_seed": 2026082961, "order_seed": 2026082992, "readout_seed": 2026082971},
+      {"stack_id": "r1_i2026082962_o2026082991_v2026082972", "reader_seed": 1, "initialization_seed": 2026082962, "order_seed": 2026082991, "readout_seed": 2026082972},
+      {"stack_id": "r1_i2026082962_o2026082992_v2026082972", "reader_seed": 1, "initialization_seed": 2026082962, "order_seed": 2026082992, "readout_seed": 2026082972},
+      {"stack_id": "r2_i2026082963_o2026082991_v2026082973", "reader_seed": 2, "initialization_seed": 2026082963, "order_seed": 2026082991, "readout_seed": 2026082973},
+      {"stack_id": "r2_i2026082963_o2026082992_v2026082973", "reader_seed": 2, "initialization_seed": 2026082963, "order_seed": 2026082992, "readout_seed": 2026082973}
+    ],
+    "bridge_primary_order_seed": 2026082991,
+    "oracle_and_blind_must_share_initialization_order_and_training_lineage": true,
+    "runtime_paths_may_be_relocated_if_content_hashes_match": true
+  },
+  "arms": [
+    {
+      "arm_id": "oracle_rule_from_start_jepa",
+      "rule_source": "private_mapping_typed_channel_only",
+      "post_feedback_route": "paired_oracle_rule_jepa"
+    },
+    {
+      "arm_id": "exact_online_event_jepa",
+      "rule_source": "real_informative_event_implied_rule_after_probe",
+      "pre_feedback_route": "paired_blind_jepa",
+      "post_feedback_route": "paired_oracle_rule_jepa"
+    },
+    {
+      "arm_id": "qwen_online_verified_jepa",
+      "rule_source": "accepted_strict_reader_proposal_only",
+      "pre_feedback_route": "paired_blind_jepa",
+      "post_feedback_known_route": "paired_oracle_rule_jepa",
+      "post_feedback_unknown_or_rejected_route": "paired_blind_jepa"
+    },
+    {
+      "arm_id": "reader_output_blocked_blind_jepa",
+      "rule_source": "reader_receipt_recorded_but_never_applied",
+      "pre_feedback_route": "paired_blind_jepa",
+      "post_feedback_route": "paired_blind_jepa"
+    }
+  ],
+  "history": {
+    "diagnostic_rows": [
+      "#######",
+      "#A.r.G#",
+      "#.....#",
+      "#.....#",
+      "#b....#",
+      "#B...R#",
+      "#######"
+    ],
+    "probe_switch": "red",
+    "probe_action": "INTERACT",
+    "delayed_template_count": 16,
+    "templates": [
+      {"template_id": "delayed_00", "distractor_actions": ["MOVE_UP", "MOVE_DOWN", "MOVE_UP"]},
+      {"template_id": "delayed_01", "distractor_actions": ["MOVE_LEFT", "MOVE_DOWN", "MOVE_UP"]},
+      {"template_id": "delayed_02", "distractor_actions": ["INTERACT", "MOVE_DOWN", "MOVE_UP"]},
+      {"template_id": "delayed_03", "distractor_actions": ["MOVE_DOWN", "MOVE_UP", "MOVE_UP"]},
+      {"template_id": "delayed_04", "distractor_actions": ["MOVE_RIGHT", "MOVE_LEFT", "MOVE_LEFT"]},
+      {"template_id": "delayed_05", "distractor_actions": ["MOVE_DOWN", "MOVE_RIGHT", "MOVE_LEFT", "MOVE_UP", "MOVE_UP"]},
+      {"template_id": "delayed_06", "distractor_actions": ["MOVE_RIGHT", "MOVE_DOWN", "MOVE_LEFT", "MOVE_UP", "MOVE_LEFT"]},
+      {"template_id": "delayed_07", "distractor_actions": ["MOVE_DOWN", "MOVE_DOWN", "MOVE_UP", "MOVE_UP", "INTERACT"]},
+      {"template_id": "delayed_08", "distractor_actions": ["MOVE_RIGHT", "MOVE_RIGHT", "MOVE_LEFT", "MOVE_LEFT", "INTERACT"]},
+      {"template_id": "delayed_09", "distractor_actions": ["MOVE_DOWN", "MOVE_RIGHT", "MOVE_UP", "MOVE_LEFT", "INTERACT"]},
+      {"template_id": "delayed_10", "distractor_actions": ["MOVE_RIGHT", "MOVE_DOWN", "MOVE_LEFT", "MOVE_UP", "INTERACT"]},
+      {"template_id": "delayed_11", "distractor_actions": ["MOVE_DOWN", "MOVE_RIGHT", "MOVE_RIGHT", "MOVE_LEFT", "MOVE_LEFT", "MOVE_UP", "INTERACT"]},
+      {"template_id": "delayed_12", "distractor_actions": ["MOVE_RIGHT", "MOVE_RIGHT", "MOVE_DOWN", "MOVE_LEFT", "MOVE_LEFT", "MOVE_UP", "INTERACT"]},
+      {"template_id": "delayed_13", "distractor_actions": ["MOVE_DOWN", "MOVE_DOWN", "MOVE_RIGHT", "MOVE_UP", "MOVE_UP", "MOVE_LEFT", "INTERACT"]},
+      {"template_id": "delayed_14", "distractor_actions": ["MOVE_RIGHT", "MOVE_DOWN", "MOVE_DOWN", "MOVE_UP", "MOVE_UP", "MOVE_LEFT", "INTERACT"]},
+      {"template_id": "delayed_15", "distractor_actions": ["MOVE_DOWN", "MOVE_RIGHT", "MOVE_DOWN", "MOVE_UP", "MOVE_LEFT", "MOVE_UP", "INTERACT"]}
+    ],
+    "shared_route_to_red_switch": ["MOVE_RIGHT", "MOVE_RIGHT"],
+    "bridge_template": {"template_id": "bridge_shortest", "distractor_actions": []},
+    "templates_are_real_environment_transitions": true,
+    "pre_informative_event_count": 0,
+    "post_informative_event_count": 1,
+    "same_cross_prefix_rgb_action_identity_required": true,
+    "semantic_signature_ignores_event_id_spelling_only": true,
+    "delayed_pre_and_post_signatures_must_be_disjoint_from_experiment_a_registered_signatures": true
+  },
+  "population": {
+    "independent_unit": "canonical_l3_topology_orbit",
+    "formal": {
+      "split": "stage5_formal",
+      "root_count": 64,
+      "level_id": "L3",
+      "root_generation_seed": 2026083001,
+      "visual_transform_seed": 2026083002,
+      "template_assignment_seed": 2026083003,
+      "mapping_twins": ["same_color", "cross_color"],
+      "decision_cells_per_root": 1,
+      "d4_transform_count": 8,
+      "roots_per_d4_transform": 8,
+      "switch_contexts": ["red_switch_closed", "blue_switch_closed"],
+      "roots_per_d4_switch_context": 4,
+      "history_template_count": 16,
+      "roots_per_history_template": 4,
+      "exclude_legacy_stage3_stage4_and_stage4b_confirmation_orbits": true,
+      "learned_score_based_root_selection": false,
+      "model_free_qualification": [
+        "valid_world_spec",
+        "solvable_under_both_mappings",
+        "unique_red_and_blue_rule_forks",
+        "fresh_canonical_d4_orbit",
+        "registered_real_prefix_is_executable"
+      ]
+    },
+    "bridge": {
+      "new_l3_root_count": 1,
+      "root_generation_seed": 2026083011,
+      "visual_transform": "identity",
+      "switch_context": "red_switch_closed",
+      "jepa_order_seed": 2026082991,
+      "mappings": 2,
+      "reader_seeds": 3,
+      "census_cells": 6,
+      "reader_calls": 6,
+      "decision_rows": 24,
+      "sampling_interval": null,
+      "promotion_eligible": false
+    }
+  },
+  "randomization": {
+    "arm_order_seed": 2026083004,
+    "block_order_seed": 2026083005,
+    "bootstrap_seed": 2026083006,
+    "arm_order_balanced_within_reader_seed": true,
+    "history_template_stratified_bootstrap": true
+  },
+  "fixed_denominator": {
+    "formal_roots": 64,
+    "formal_mapping_twins_per_root": 2,
+    "formal_arms": 4,
+    "formal_jepa_stacks": 6,
+    "formal_decision_rows": 3072,
+    "formal_acquisition_rows": 384,
+    "formal_unique_reader_calls": 768,
+    "bridge_census_cells": 6,
+    "bridge_decision_rows": 24,
+    "include_reader_unknown_rejected_format_error_timeout": true,
+    "include_predictor_readout_invalid_or_no_action": true,
+    "infrastructure_missing_rows_must_be_resumed_or_execution_is_invalid": true
+  },
+  "analysis": {
+    "primary_metric": "post_feedback_penalized_primitive_action_cost",
+    "valid_action_cost": "one_plus_private_oracle_shortest_remaining_length_from_the_real_selected_successor",
+    "failure_penalty_multiplier": 3,
+    "primary_contrast": "reader_output_blocked_blind_jepa_minus_qwen_online_verified_jepa",
+    "beneficial_direction": "greater_than_zero",
+    "exact_headroom_contrast": "reader_output_blocked_blind_jepa_minus_exact_online_event_jepa",
+    "oracle_exact_identity_is_validity_check": true,
+    "aggregation_order": [
+      "score_each_registered_decision_row",
+      "average_two_order_stacks_within_reader_seed_mapping_arm_and_root",
+      "average_two_mappings_and_three_reader_seed_lineages_within_root_and_arm",
+      "compute_paired_arm_contrasts_within_root",
+      "resample_canonical_roots_only_stratified_by_history_template"
+    ],
+    "bootstrap": {
+      "method": "two_sided_stratified_root_first_paired_percentile_bootstrap",
+      "draws": 10000,
+      "confidence_level": 0.95,
+      "seed": 2026083006
+    },
+    "reader_recovery_fraction": "aggregate_ratio_of_primary_contrast_to_exact_headroom_bootstrapped_as_a_ratio_and_NA_when_denominator_not_positive",
+    "independent_jepa_replay": {
+      "scientific_gate": "action_route_rule_status_cost_exact",
+      "finite_action_score_drift": "diagnostic_only_no_tolerance_gate",
+      "predicted_successor_hash_drift": "diagnostic_only_no_tolerance_gate"
+    },
+    "stable_qualification_rule": "after_all_rows_complete_primary_ci_lower_gt_zero_exact_headroom_ci_lower_gt_zero_and_each_of_six_stack_primary_directions_gt_zero",
+    "performance_rule_is_not_a_run_stopping_gate": true
+  },
+  "validity_fail_closed": [
+    "scientific_config_or_protocol_identity_mismatch",
+    "source_stage4b_result_not_qualified_or_selected_pipeline_mismatch",
+    "reader_or_jepa_checkpoint_content_or_lineage_mismatch",
+    "optimizer_updates_nonzero_or_any_frozen_parameter_trainable",
+    "fresh_root_overlap_or_model_score_used_for_population_selection",
+    "same_cross_prefix_identity_or_real_event_replay_failure",
+    "reader_or_planner_received_private_mapping_outside_oracle_typed_channel",
+    "qwen_belief_changed_without_an_accepted_verifier_result",
+    "prediction_entered_factual_ledger_or_belief",
+    "qwen_and_blocked_reader_receipts_differ",
+    "unknown_qwen_route_differs_from_blocked_blind_route",
+    "oracle_and_exact_post_feedback_action_identity_failure",
+    "missing_duplicate_or_out_of_registry_rows",
+    "root_first_denominator_or_bootstrap_changed"
+  ],
+  "not_validity_failures": [
+    "reader_unknown_rejection_format_error_or_timeout",
+    "predictor_or_readout_invalid_output",
+    "no_action_or_action_failure",
+    "poor_mean_or_confidence_interval",
+    "one_or_more_negative_stack_directions",
+    "server_cuda_dependency_path_cache_or_gpu_topology_adaptation_recorded_without_scientific_change"
+  ],
+  "result_states": [
+    "INVALID_EXECUTION_CONTRACT",
+    "INDETERMINATE_NO_STRUCTURAL_HEADROOM",
+    "JEPA_CONTEXT_BRIDGE_FAILED",
+    "VALID_NO_READER_GAIN",
+    "VALID_INCONCLUSIVE",
+    "UNSTABLE_READER_JEPA_BRIDGE",
+    "QUALIFIED_VERIFIED_READER_JEPA_ONLINE_BRIDGE"
+  ],
+  "claim_boundary": "A qualified result supports only that, in the closed two-rule SwitchDoor setting, frozen Qwen3.5-9B Experiment A adapters can cite enough real structured evidence from a registered diagnostic acquisition for the existing verifier to issue a typed singleton rule, and that transferring this token under the same mapping to a separate fresh registered L3 counterfactual decision cell improves the paired frozen Stage 4B one-step JEPA interface relative to its blind checkpoint. The acquisition endpoint and L3 decision cell are not a physically continuous episode. It does not establish raw-RGB language-model perception, open rule discovery, correction of a previously verifier-certified wrong belief, cross-level navigation, JEPA probe planning, recursive latent planning, joint training, unconditional ARC-AGI-3 performance, or a general world model."
+}

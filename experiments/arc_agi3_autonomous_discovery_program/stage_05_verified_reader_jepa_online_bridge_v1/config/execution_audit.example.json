@@ -1,0 +1,8 @@
+{
+  "schema": "switchdoor-stage5-execution-audit-v1",
+  "protocol_id": "switchdoor-stage5-verified-reader-jepa-online-bridge-v1",
+  "scientific_config_sha256": "COPY_FROM_AUDIT_DESIGN",
+  "scientific_deviation_count": 0,
+  "resolved_infrastructure_incident_count": 0,
+  "unresolved_infrastructure_incident_count": 0
+}
