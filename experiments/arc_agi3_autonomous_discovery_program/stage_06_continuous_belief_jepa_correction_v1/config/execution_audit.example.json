@@ -1,0 +1,9 @@
+{
+  "schema": "switchdoor-stage6-execution-audit-v1",
+  "protocol_id": "switchdoor-stage6-continuous-belief-jepa-correction-v1",
+  "scientific_deviations": [],
+  "runtime_adaptations": [],
+  "resolved_infrastructure_incidents": [],
+  "unresolved_infrastructure_incidents": [],
+  "infrastructure_missing_keys": []
+}

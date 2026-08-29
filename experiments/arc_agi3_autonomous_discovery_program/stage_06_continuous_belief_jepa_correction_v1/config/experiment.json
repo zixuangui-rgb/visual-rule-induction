@@ -1,0 +1,138 @@
+{
+  "schema": "switchdoor-stage6-experiment-config-v1",
+  "protocol_id": "switchdoor-stage6-continuous-belief-jepa-correction-v1",
+  "question": "Does verified online belief correction reduce full-episode action cost relative to blocking the same Reader update in a continuous closed-catalog SwitchDoor loop with frozen JEPA?",
+  "population": {
+    "independent_unit": "stage6_canonical_composite_root",
+    "source_registry_roots": 288,
+    "prior_consumed_stream_stop_position_exclusive": 418,
+    "selector": "first_64_post_417_candidates_with_a_previously_unseen_canonical_L2_L3_pair",
+    "selected_source_candidate_positions": [418, 419, 420, 421, 422, 423, 424, 428, 429, 430, 433, 434, 435, 439, 440, 441, 443, 449, 452, 456, 457, 458, 462, 463, 465, 466, 468, 471, 472, 474, 476, 478, 479, 480, 481, 488, 496, 497, 498, 500, 501, 508, 510, 517, 518, 519, 520, 524, 525, 526, 530, 533, 534, 535, 537, 539, 542, 546, 550, 552, 553, 556, 558, 562],
+    "canonical_roots": 64,
+    "levels": ["diagnostic", "execution_1", "execution_2"],
+    "diagnostic_canonical_rows": ["#######", "#A.r.G#", "#.....#", "#.....#", "#b....#", "#B...R#", "#######"],
+    "mapping_twins": ["same_color", "cross_color"],
+    "lineages": [
+      {"lineage_id": "r0_i2026082961_o2026082991_v2026082971", "reader_seed": 0},
+      {"lineage_id": "r1_i2026082962_o2026082991_v2026082972", "reader_seed": 1},
+      {"lineage_id": "r2_i2026082963_o2026082991_v2026082973", "reader_seed": 2}
+    ],
+    "blocks": 384,
+    "arms_per_block": 4,
+    "trajectory_rows": 1536,
+    "d4_transforms_per_level": 8,
+    "d4_policy": "one_preassigned_exactly_balanced_transform_triple_per_root"
+  },
+  "belief": {
+    "catalog": ["SAME_COLOR", "CROSS_COLOR"],
+    "strata": {"uniform": 32, "skew": 32},
+    "stratum_assignment_seed": 2026083101,
+    "uniform_weights": {"SAME_COLOR": "1/2", "CROSS_COLOR": "1/2"},
+    "skew_weights": {"top": "2/3", "other": "1/3"},
+    "provisional_top_assignment_seed": 2026083102,
+    "provisional_top_balance": "exactly_balanced_within_lineage_across_all_64_roots_and_shared_by_mapping_twins",
+    "reader_output_is_probability": false,
+    "verified_update_requires_real_event": true
+  },
+  "design": {
+    "arms": [
+      "online_multi_belief_jepa",
+      "reader_update_blocked_multi_belief_jepa",
+      "reactive_map_jepa",
+      "oracle_singleton_jepa"
+    ],
+    "primary_treatment": "online_multi_belief_jepa",
+    "primary_control": "reader_update_blocked_multi_belief_jepa",
+    "primary_contrast": "blocked_episode_cost_minus_online_episode_cost",
+    "schedule_seed": 2026083103,
+    "run_block": "root_by_mapping_twin_by_lineage",
+    "arm_order": "seeded_four_by_four_exact_balance_within_each_lineage",
+    "one_engine_clone_per_arm": true,
+    "episode_has_three_sequential_levels_with_registered_inter_level_reset": true,
+    "one_real_action_then_parse_append_fact_update_belief_and_replan": true,
+    "public_geometry_router_only_outside_registered_choice_states": true,
+    "registered_choice_state": "diagnostic_probe_or_catalog_rule_first_action_disagreement",
+    "jepa_deployment_scope": "fresh_initial_corridor_and_post_door_rule_forks_beyond_stage4b_switch_position_qualification",
+    "multi_belief_aggregation": "independent_candidate_latents_then_weighted_scalar_v2_scores",
+    "latent_averaging": false,
+    "recursive_latent_rollout": false,
+    "prediction_can_update_factual_ledger_or_belief": false,
+    "optimizer_updates": 0,
+    "performance_based_early_stop": false,
+    "action_cap": {
+      "policy": "per_level_three_times_private_oracle_shortest_length_then_sum_penalties",
+      "multiplier": 3,
+      "private_oracle_used_only_for_caps_and_scoring": true
+    }
+  },
+  "reader": {
+    "source": "stage5_frozen_qwen35_9b_experiment_a_lora",
+    "query_policy": "first_informative_real_interact_per_nonoracle_trajectory",
+    "evidence_window": "up_to_three_trailing_same_level_events_ending_in_trigger",
+    "max_events_per_prompt": 3,
+    "max_calls_per_nonoracle_trajectory": 1,
+    "later_informative_events_do_not_requery": true,
+    "full_factual_ledger_remains_separate_for_provenance": true,
+    "max_input_tokens": 1024,
+    "strict_generate_parse_verify_calls": 1,
+    "semantic_retries": 0,
+    "query_after_real_interact_only": true,
+    "online_and_blocked_share_raw_receipt_only_while_event_ledger_bytes_match": true,
+    "format_timeout_rejected_unknown_remain_in_denominator": true
+  },
+  "jepa": {
+    "source": "stage4b_qualified_p0_v2_stacks_bound_by_stage5",
+    "conditioned_predictor": "P0_stage4_broadcast_weighted_mse",
+    "readout": "V2_five_action_listwise_ce",
+    "action_order": ["MOVE_UP", "MOVE_DOWN", "MOVE_LEFT", "MOVE_RIGHT", "INTERACT"],
+    "choice_state_only": true,
+    "paired_blind_action_influence_is_diagnostic_only": true
+  },
+  "statistics": {
+    "primary_endpoint": "episode_penalized_primitive_action_cost",
+    "root_within_average": "mean_over_two_mappings_and_three_lineages",
+    "bootstrap": "prior_stratum_stratified_root_first_paired_percentile",
+    "bootstrap_draws": 10000,
+    "bootstrap_seed": 2026083104,
+    "exact_bootstrap_seed": 2026083105,
+    "confidence_level": 0.95,
+    "no_pseudoreplication": true,
+    "diagnostic_contrasts": ["online_minus_oracle", "reactive_minus_online"]
+  },
+  "qualification": {
+    "result_state_precedence": [
+      "INVALID_EXECUTION_CONTRACT",
+      "INDETERMINATE_NO_CONTINUOUS_HEADROOM",
+      "ONLINE_BELIEF_UPDATE_FAILED",
+      "JEPA_BELIEF_ACTION_COUPLING_FAILED",
+      "VALID_NO_ONLINE_CORRECTION_GAIN",
+      "VALID_INCONCLUSIVE",
+      "UNSTABLE_CONTINUOUS_BELIEF_LOOP",
+      "QUALIFIED_CONTINUOUS_BELIEF_JEPA_CORRECTION"
+    ],
+    "qualification_requires": [
+      "fixed_denominator_complete",
+      "model_free_exact_challenge_headroom_ci_lower_gt_zero",
+      "primary_ci_lower_gt_zero",
+      "all_three_lineage_primary_directions_positive",
+      "all_accepted_updates_grounded_in_real_events_and_correct",
+      "all_wrong_skew_online_rows_recover_after_first_accepted_decisive_event",
+      "each_lineage_has_post_update_conditioned_vs_blind_action_influence"
+    ]
+  },
+  "claim_boundary": {
+    "supports": "closed_two_rule_controlled_belief_correction_in_fresh_deterministic_three_level_switchdoor_with_frozen_reader_verifier_and_one_step_jepa",
+    "does_not_support": [
+      "open_rule_generation",
+      "calibrated_llm_probabilities",
+      "raw_rgb_llm_perception",
+      "recovery_from_verifier_certified_wrong_rules",
+      "jepa_componentwise_causal_necessity",
+      "componentwise_attribution_of_a_negative_composite_result",
+      "unregistered_l2_l3_topology_superpopulation_generalization",
+      "multi_step_latent_planning",
+      "joint_training",
+      "general_arc_agi3_capability"
+    ]
+  }
+}
