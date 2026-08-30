@@ -1,0 +1,6 @@
+include CLAUDE.md
+include EXPERIMENT_PROTOCOL.zh.md
+include README.zh.md
+include RESULT_CAPSULE.zh.md
+recursive-include config *.json
+recursive-include tests *.py

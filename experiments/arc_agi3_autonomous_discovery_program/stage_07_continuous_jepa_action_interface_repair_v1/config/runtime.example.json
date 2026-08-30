@@ -1,0 +1,69 @@
+{
+  "device": "auto",
+  "state_root": "/SERVER_ABSOLUTE_DURABLE_STAGE7_STATE_PATH",
+  "artifact_root": "/SERVER_ABSOLUTE_STAGE7_ARTIFACT_PATH",
+  "run_nonce": "SET_ONCE_BEFORE_THE_FIRST_FORMAL_MODEL_CALL",
+  "stage6": {
+    "source_root": "/SERVER_PATH/TO/STAGE6_SOURCE",
+    "result_capsule": {"path": "/SERVER_PATH/STAGE6_RESULT_CAPSULE.json", "sha256": "64_HEX"},
+    "formal_score": {"path": "/SERVER_PATH/STAGE6_SCORE.json", "sha256": "64_HEX"},
+    "scientific_freeze": {"path": "/SERVER_PATH/STAGE6_FREEZE.json", "sha256": "64_HEX"},
+    "root_manifest": {"path": "/SERVER_PATH/STAGE6_ROOT_MANIFEST.json", "sha256": "64_HEX"},
+    "formal_schedule": {"path": "/SERVER_PATH/STAGE6_SCHEDULE.json", "sha256": "64_HEX"},
+    "execution_receipt": {"path": "/SERVER_PATH/STAGE6_EXECUTION_RECEIPT.json", "sha256": "64_HEX"},
+    "trajectory_rows_receipt": {"path": "/SERVER_PATH/STAGE6_TRAJECTORY_ROWS_RECEIPT.json", "sha256": "64_HEX"},
+    "raw_trajectory_root": "/SERVER_INTERNAL_READ_ONLY_STAGE6_TRAJECTORY_ROOT"
+  },
+  "stage4b": {
+    "source_root": "/SERVER_PATH/TO/STAGE4B_SOURCE",
+    "qualified_capsule": {"path": "/SERVER_PATH/STAGE4B_CAPSULE.json", "sha256": "64_HEX"},
+    "scientific_freeze": {"path": "/SERVER_PATH/STAGE4B_FREEZE.json", "sha256": "64_HEX"},
+    "selection_lock": {"path": "/SERVER_PATH/STAGE4B_SELECTION_LOCK.json", "sha256": "64_HEX"},
+    "vjepa_identity_receipt": {"path": "/SERVER_PATH/VJEPA_IDENTITY.json", "sha256": "64_HEX"},
+    "vjepa_source_root": "/SERVER_PATH/TO/VJEPA_SOURCE",
+    "vjepa_checkpoint_path": "/SERVER_PATH/TO/VJEPA_CHECKPOINT",
+    "base_checkpoint_bindings": [
+      {
+        "lineage_id": "r0_i2026082961_o2026082991_v2026082971",
+        "p_old": {"path": "/SERVER_PATH/P0", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/P0_RECEIPT.json", "sha256": "64_HEX"}},
+        "v2": {"path": "/SERVER_PATH/V2", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/V2_RECEIPT.json", "sha256": "64_HEX"}}
+      },
+      {
+        "lineage_id": "r0_i2026082961_o2026082992_v2026082971",
+        "p_old": {"path": "/SERVER_PATH/P0", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/P0_RECEIPT.json", "sha256": "64_HEX"}},
+        "v2": {"path": "/SERVER_PATH/V2", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/V2_RECEIPT.json", "sha256": "64_HEX"}}
+      },
+      {
+        "lineage_id": "r1_i2026082962_o2026082991_v2026082972",
+        "p_old": {"path": "/SERVER_PATH/P0", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/P0_RECEIPT.json", "sha256": "64_HEX"}},
+        "v2": {"path": "/SERVER_PATH/V2", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/V2_RECEIPT.json", "sha256": "64_HEX"}}
+      },
+      {
+        "lineage_id": "r1_i2026082962_o2026082992_v2026082972",
+        "p_old": {"path": "/SERVER_PATH/P0", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/P0_RECEIPT.json", "sha256": "64_HEX"}},
+        "v2": {"path": "/SERVER_PATH/V2", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/V2_RECEIPT.json", "sha256": "64_HEX"}}
+      },
+      {
+        "lineage_id": "r2_i2026082963_o2026082991_v2026082973",
+        "p_old": {"path": "/SERVER_PATH/P0", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/P0_RECEIPT.json", "sha256": "64_HEX"}},
+        "v2": {"path": "/SERVER_PATH/V2", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/V2_RECEIPT.json", "sha256": "64_HEX"}}
+      },
+      {
+        "lineage_id": "r2_i2026082963_o2026082992_v2026082973",
+        "p_old": {"path": "/SERVER_PATH/P0", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/P0_RECEIPT.json", "sha256": "64_HEX"}},
+        "v2": {"path": "/SERVER_PATH/V2", "sha256": "64_HEX", "model_state_sha256": "64_HEX", "training_receipt": {"path": "/SERVER_PATH/V2_RECEIPT.json", "sha256": "64_HEX"}}
+      }
+    ]
+  },
+  "environment": {
+    "source_root": "/SERVER_PATH/TO/SWITCHDOOR_ENVIRONMENT",
+    "canonical_registry": {"path": "/SERVER_PATH/CANONICAL_REGISTRY.json", "sha256": "64_HEX"},
+    "exact_solver_receipt": {"path": "/SERVER_PATH/EXACT_SOLVER_RECEIPT.json", "sha256": "64_HEX"},
+    "historical_exclusion_union": {"path": "/SERVER_PATH/HISTORICAL_EXCLUSION_UNION.json", "sha256": "64_HEX"}
+  },
+  "encoder_batch_size": 32,
+  "training_microbatch_size": 32,
+  "gradient_accumulation_steps": 4,
+  "dataloader_workers": 4,
+  "scheduler_notes": "Server may adapt paths, framework versions, GPU topology, microbatching, gradient accumulation, caching and launch mechanism. The effective batch remains exactly 128 examples per optimizer update. Record adaptations; do not change config/experiment.json semantics. No Qwen, Reader or LoRA artifact is required."
+}
