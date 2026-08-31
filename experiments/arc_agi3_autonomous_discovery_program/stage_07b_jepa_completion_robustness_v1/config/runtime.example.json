@@ -1,0 +1,40 @@
+{
+  "note": "Environment-only input passed to adapter factories; adapt paths, scheduling and formal_core_device on the server. The CLI does not use this as a scientific artifact registry.",
+  "formal_core_device": "cuda:0",
+  "device_and_batching": {
+    "adapter_loading_device": "SERVER_AGENT_TO_ADAPT",
+    "dtype": "MUST_MATCH_THE_REGISTERED_MODEL_STATE_SCHEMA",
+    "worker_count": "SERVER_AGENT_TO_ADAPT",
+    "scheduler": "SERVER_AGENT_TO_ADAPT"
+  },
+  "model_runtime": {
+    "vjepa_checkpoint": "/SERVER/STAGE7/checkpoints/vjepa.pt",
+    "vjepa_source_root": "/SERVER/VJEPA_CHECKOUT",
+    "model_roster_lock": "/SERVER/STAGE7B/state/model_roster_lock.json",
+    "checkpoint_locations_by_base_and_slot": "SERVER_AGENT_TO_FILL"
+  },
+  "runner_runtime": {
+    "confirmation_roster": "/SERVER/STAGE7B/private/confirmation_roster.json",
+    "fresh_root_manifest": "/SERVER/STAGE7B/private/fresh_roots.json",
+    "model_roster_lock": "/SERVER/STAGE7B/state/model_roster_lock.json",
+    "model_factory": "server_stage7b_runtime:make_model_runtime"
+  },
+  "durable_artifacts": {
+    "state_dir": "/SERVER/STAGE7B/state",
+    "private_dir": "/SERVER/STAGE7B/private",
+    "return_dir": "/SERVER/STAGE7B/return",
+    "claim_ledger": "/SERVER/STAGE7B/private/first_final.sqlite3",
+    "formal_output_dir": "/SERVER/STAGE7B/formal/final"
+  },
+  "stage7_actual_sources": {
+    "scientific_config": "/SERVER/STAGE7/config/experiment.json",
+    "scientific_freeze": "/SERVER/STAGE7/scientific_freeze.json",
+    "formal_score": "/SERVER/STAGE7/formal_score.json",
+    "result_capsule": "/SERVER/STAGE7/result_capsule.json",
+    "execution_source_receipt": "/SERVER/STAGE7/confirmation_execution_source_receipt.json",
+    "confirmation_manifest": "/SERVER/STAGE7/confirmation_root_manifest.json",
+    "historical_exclusion_union": "/SERVER/STAGE7/historical_exclusion_union.json",
+    "selection_lock": "/SERVER/STAGE7/selection_lock.json",
+    "confirmation_training_receipts": "/SERVER/STAGE7/confirmation_training_receipts.json"
+  }
+}

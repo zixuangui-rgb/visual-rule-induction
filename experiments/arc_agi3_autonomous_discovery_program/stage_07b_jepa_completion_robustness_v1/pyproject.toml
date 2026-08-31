@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "switchdoor-stage7b-jepa-completion-robustness"
+version = "0.1.0"
+description = "Factorial confirmation of Stage 7 V-cost aggregation and short-horizon JEPA control"
+readme = { file = "README.zh.md", content-type = "text/markdown" }
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "switchdoor-stage7-continuous-jepa-action-interface-repair==0.1.0",
+  "torch>=2.2",
+]
+
+[project.optional-dependencies]
+test = ["build>=1.2", "pytest>=8", "ruff>=0.9"]
+
+[project.scripts]
+switchdoor-stage7b = "switchdoor_stage7b.cli:main"
+
+[tool.uv.sources]
+switchdoor-stage7-continuous-jepa-action-interface-repair = { path = "../stage_07_continuous_jepa_action_interface_repair_v1", editable = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+
+[tool.setuptools.data-files]
+"share/switchdoor-stage7b" = [
+  "CLAUDE.md",
+  "EXPERIMENT_PROTOCOL.zh.md",
+  "README.zh.md",
+  "RESULT_CAPSULE.zh.md",
+  "SERVER_RUNTIME_ADAPTER.zh.md",
+]
+"share/switchdoor-stage7b/config" = [
+  "config/experiment.json",
+  "config/runtime.example.json",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = [
+  "src",
+  "../stage_07_continuous_jepa_action_interface_repair_v1/src",
+  "../stage_06_continuous_belief_jepa_correction_v1/src",
+  "../stage_05_verified_reader_jepa_online_bridge_v1/src",
+  "../stage_04b_stable_rule_action_jepa_selection_v1/src",
+  "../stage_04_oracle_rule_action_jepa_planner_v1/src",
+  "../stage_03_active_rule_disambiguation_v1/src",
+  "../single_task_closed_loop_v1/src",
+  "../single_task_closed_loop_protocol_c_v1/src",
+  "../single_task_closed_loop_v1/environment/three_level_switchdoor_generator_v1/src",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
