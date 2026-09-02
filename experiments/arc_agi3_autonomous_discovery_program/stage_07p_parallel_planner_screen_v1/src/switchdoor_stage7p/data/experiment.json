@@ -1,0 +1,244 @@
+{
+  "protocol_id": "switchdoor-stage7p-parallel-planner-screen-v1",
+  "formal_model_result": false,
+  "research_question": "With the Stage 7B V-JEPA, P0 predictors, four V-cost heads and typed oracle rule frozen, can a selected planner-only challenger improve fresh-root full L2-to-L3 completion over an exhaustive depth-three anchor under the same 160-node ceiling, with legacy depth-two planning retained as a reference?",
+  "scope": {
+    "trained_components": [],
+    "only_changed_component": "planner",
+    "unchanged_components": [
+      "environment",
+      "rgb_renderer",
+      "vjepa_encoder",
+      "p0_predictor",
+      "four_vcost_heads",
+      "typed_oracle_rule",
+      "action_space",
+      "real_history_guard",
+      "episode_caps"
+    ],
+    "forbidden_new_training": true
+  },
+  "upstream": {
+    "allowed_stage7b_artifacts": [
+      "model_roster_lock",
+      "historical_exclusion_union",
+      "confirmation_root_manifest"
+    ],
+    "forbidden_stage7b_artifacts": [
+      "score",
+      "result_capsule",
+      "execution_audit",
+      "diagnostics",
+      "raw_traces",
+      "replayed_episodes",
+      "claim_ledger"
+    ],
+    "stage7b_results_must_not_affect_design_or_selection": true
+  },
+  "frozen_model": {
+    "base_families": ["c0", "c1", "c2"],
+    "screen_and_selection_base_family": "c0",
+    "readout_aggregation": "mean4",
+    "ensemble_head_slots": ["s0", "s1", "s2", "s3"],
+    "typed_rule_condition": "true",
+    "action_count": 5,
+    "model_output_failure_action": 0
+  },
+  "population": {
+    "selection": {
+      "roots": 64,
+      "root_generation_seed": 2026091101,
+      "d4_assignment": "exactly_8_per_transform_per_level",
+      "mappings": ["same_color", "cross_color"],
+      "levels": ["L2", "L3"],
+      "snapshots_per_root_mapping_level": 8,
+      "snapshot_count": 2048,
+      "snapshot_rule": "eight_hash_ranked_distinct_reachable_nonterminal_solvable_states"
+    },
+    "confirmation": {
+      "roots": 96,
+      "root_generation_seed": 2026091102,
+      "d4_assignment": "exactly_12_per_transform_per_level",
+      "mappings": ["same_color", "cross_color"],
+      "fresh_from_selection_and_all_upstream_roots": true,
+      "generated_only_after_selection_lock": true
+    }
+  },
+  "offline_screen": {
+    "base_family_id": "c0",
+    "planner_seed_count_for_stochastic_methods": 3,
+    "planner_seed_domain": "sha256(protocol,root,snapshot,method,replicate)",
+    "exact_labels_are_scorer_private": true,
+    "shared_cache_is_execution_only_and_not_planner_enumerable": true,
+    "physical_cache_hit_is_charged_on_first_method_local_request": true,
+    "method_local_repeat_of_an_already_charged_prefix_is_free": true,
+    "methods": [
+      {"method_id": "legacy_d2_mean4", "family": "anchor", "max_depth": 2, "max_nodes": 30, "stochastic": false},
+      {"method_id": "exhaustive_h3_mean4", "family": "anchor", "max_depth": 3, "max_nodes": 155, "stochastic": false},
+      {"method_id": "risk_h3", "family": "scoring", "max_depth": 3, "max_nodes": 155, "stochastic": false, "risk_lambda": 1.0},
+      {"method_id": "cross_eval_h3", "family": "scoring", "max_depth": 3, "max_nodes": 155, "stochastic": false},
+      {"method_id": "beam_h6_b160", "family": "deterministic_search", "max_depth": 6, "max_nodes": 160, "stochastic": false, "beam_width": 6},
+      {"method_id": "best_first_h12_b160", "family": "deterministic_search", "max_depth": 12, "max_nodes": 160, "stochastic": false},
+      {"method_id": "uct_h12_b160", "family": "stochastic_search", "max_depth": 12, "max_nodes": 160, "stochastic": true, "exploration_constant": 1.4142135623730951},
+      {"method_id": "random_shooting_h5_b160", "family": "stochastic_search", "max_depth": 5, "max_nodes": 160, "stochastic": true},
+      {"method_id": "categorical_cem_h5_b160", "family": "stochastic_search", "max_depth": 5, "max_nodes": 160, "stochastic": true, "iterations": 4, "population": 16, "elite": 4, "smoothing": 0.5, "probability_floor": 0.02}
+    ],
+    "shortlist": {
+      "families": {
+        "scoring": ["risk_h3", "cross_eval_h3"],
+        "deterministic_search": ["beam_h6_b160", "best_first_h12_b160"],
+        "stochastic_search": ["uct_h12_b160", "random_shooting_h5_b160", "categorical_cem_h5_b160"]
+      },
+      "one_method_per_family": true,
+      "root_first_order": ["lower_mean_exact_action_regret", "higher_optimal_action_rate", "lower_mean_logical_nodes", "method_id"]
+    }
+  },
+  "live_selection": {
+    "reuses_selection_roots_after_offline_screen": true,
+    "split_interpretation": "offline_screen_and_live_selection_are_two_substeps_of_one_development_selection_split_not_independent_validation",
+    "base_families": ["c0"],
+    "methods": [
+      "legacy_d2_mean4",
+      "exhaustive_h3_mean4",
+      "shortlisted_scoring",
+      "shortlisted_deterministic_search",
+      "shortlisted_stochastic_search",
+      "online_error_gate_h1_h3",
+      "aspiration_history_h3"
+    ],
+    "method_count": 7,
+    "episode_rows": 896,
+    "selected_challenger_candidates": [
+      "shortlisted_scoring",
+      "shortlisted_deterministic_search",
+      "shortlisted_stochastic_search",
+      "online_error_gate_h1_h3",
+      "aspiration_history_h3"
+    ],
+    "selected_challenger_order": [
+      "higher_root_first_full_completion",
+      "lower_root_first_penalized_cost",
+      "lower_root_first_cap_rate",
+      "lower_root_first_predictor_nodes",
+      "method_id"
+    ],
+    "challenger_selected_even_if_all_challengers_are_negative": true,
+    "selected_challenger_locked_before_confirmation_roots": true
+  },
+  "online_methods": {
+    "online_error_gate_h1_h3": {
+      "first_decision_horizon": 1,
+      "later_horizon_if_rolling_real_latent_error_gt": 3,
+      "later_horizon_otherwise": 1,
+      "rolling_window": 4,
+      "fixed_threshold": 0.20,
+      "real_feedback_signal": "rms(z1_pred_of_previous_executed_action_minus_fresh_real_next_encoding)_div_max(rms(fresh_real_next_encoding),1e-6)",
+      "extra_predictor_nodes_for_feedback": 0,
+      "planner_private_oracle_access": false
+    },
+    "aspiration_history_h3": {
+      "horizon": 3,
+      "hard_mask": "proven_real_self_loop_only",
+      "soft_penalty": "real_short_cycle_or_no_best_seen_cost_improvement",
+      "soft_penalty_value": 1.0,
+      "observed_cost_proxy": "arithmetic_mean_of_four_frozen_vcost_heads_on_fresh_real_next_encoding",
+      "feedback_readout_nodes_per_successful_transition": 1,
+      "predicted_latents_never_enter_real_history": true
+    }
+  },
+  "confirmation": {
+    "methods": ["legacy_d2_mean4", "exhaustive_h3_mean4", "locked_selected_challenger"],
+    "method_count": 3,
+    "base_families": ["c0", "c1", "c2"],
+    "episode_rows": 1728,
+    "block": "root_x_mapping_x_base_family",
+    "randomize_method_order_within_block": true,
+    "registered_arms_complete_without_performance_stopping": true
+  },
+  "episode_contract": {
+    "levels": ["L2", "L3"],
+    "all_levels_attempted": true,
+    "history_reset_between_levels": true,
+    "action_cap": "three_times_evaluator_private_oracle_shortest_length_per_level",
+    "capped_level_cost": "registered_action_cap",
+    "completed_level_cost": "executed_primitive_action_count",
+    "episode_cost": "sum_of_l2_and_l3_level_costs",
+    "model_output_failures_remain_in_fixed_denominator": true,
+    "infrastructure_failures_are_not_model_failures": true,
+    "exact_replay_from_raw_actions_required": true
+  },
+  "execution_receipt_contract": {
+    "core_owns": [
+      "exact_environment",
+      "rgb_rendering",
+      "registered_planner",
+      "common_real_history_guard",
+      "action_execution",
+      "online_state_update",
+      "raw_trace_receipt"
+    ],
+    "runtime_adapter_may_only": [
+      "load_frozen_mean4_stack",
+      "encode_rgb",
+      "evaluate_registered_action_prefix",
+      "read_four_vcost_members_on_real_latent"
+    ],
+    "successful_receipt_replays_registered_planner_from_node_values": true,
+    "common_guard_applies_after_method_specific_ranking": true,
+    "model_failure_bypasses_guard_and_executes_action_zero": true
+  },
+  "statistics": {
+    "independent_unit": "canonical_l2_l3_composite_root",
+    "nested_repeats": ["mapping", "base_family", "level", "decision", "planner_seed"],
+    "selection_is_root_first": true,
+    "primary_endpoint": "full_two_level_episode_completion_fraction",
+    "primary_contrast": "locked_selected_challenger_minus_exhaustive_h3_mean4",
+    "secondary_contrast": "locked_selected_challenger_minus_legacy_d2_mean4",
+    "cost_contrast": "anchor_minus_locked_selected_challenger_penalized_primitive_action_cost",
+    "bootstrap": {
+      "method": "root_first_paired_percentile",
+      "draws": 10000,
+      "seed": 2026091103,
+      "confidence_level": 0.95
+    },
+    "no_multiplicity_claim_beyond_the_one_primary_contrast": true
+  },
+  "decision_rules": {
+    "invalid_only_for": [
+      "scientific_config_change",
+      "upstream_identity_mismatch",
+      "root_overlap_or_split_leakage",
+      "planner_access_to_private_labels",
+      "budget_bypass",
+      "missing_duplicate_or_extra_fixed_denominator_row",
+      "selected_challenger_substitution",
+      "confirmation_generated_before_selection_lock",
+      "unresolved_infrastructure_interruption"
+    ],
+    "result_states": [
+      "INVALID_EXECUTION_CONTRACT",
+      "VALID_NO_CONFIRMED_PLANNER_GAIN",
+      "VALID_COST_POINT_ESTIMATE_ONLY",
+      "VALID_COMPLETION_GAIN_COST_UNCONFIRMED",
+      "CONFIRMED_SELECTED_PLANNER_COMPLETION_GAIN"
+    ],
+    "qualification": {
+      "primary_completion_estimate_gt": 0.0,
+      "primary_completion_ci_lower_gt": 0.0,
+      "cost_saving_estimate_ge": 0.0
+    },
+    "negative_result_does_not_trigger_unregistered_followups": true
+  },
+  "runtime_estimate": {
+    "dry_run_roots": 8,
+    "dry_run_uses_selection_only": true,
+    "dry_run_may_change_only": ["batch_size", "worker_count", "device_mapping", "cache_path", "output_path"],
+    "dry_run_scores_cannot_change_scientific_design": true,
+    "target": "roughly_one_to_two_stage7b_wall_times_not_a_scientific_gate"
+  },
+  "server_export": {
+    "aggregate_only": true,
+    "forbidden": ["raw_roots", "rgb", "latents", "trajectories", "checkpoints", "per_root_rows"],
+    "allowed": ["provenance_hashes", "fixed_denominators", "shortlist_ids", "selected_challenger_id", "root_first_aggregates", "confidence_intervals", "compute_ledger", "incident_counts"]
+  }
+}

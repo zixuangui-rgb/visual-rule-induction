@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+runtime/
+outputs/
+!src/switchdoor_stage7p/data/
+!src/switchdoor_stage7p/data/experiment.json

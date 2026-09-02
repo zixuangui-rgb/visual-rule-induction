@@ -1,0 +1,4 @@
+include README.zh.md EXPERIMENT_PROTOCOL.zh.md CLAUDE.md RESULT_CAPSULE.zh.md SERVER_RUNTIME_ADAPTER.zh.md
+recursive-include config *.json
+recursive-include src/switchdoor_stage7p/data *.json
+recursive-include tests *.py

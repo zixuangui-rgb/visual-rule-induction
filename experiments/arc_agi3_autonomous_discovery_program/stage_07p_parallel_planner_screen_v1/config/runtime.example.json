@@ -1,0 +1,8 @@
+{
+  "device": "cuda",
+  "worker_count": 1,
+  "predictor_batch_size": 160,
+  "cache_directory": "runtime/cache",
+  "output_directory": "runtime/outputs",
+  "notes": "The server agent may adapt these environment fields and must record the final values."
+}
