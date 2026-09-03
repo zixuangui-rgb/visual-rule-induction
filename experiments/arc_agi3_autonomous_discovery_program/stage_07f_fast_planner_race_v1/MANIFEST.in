@@ -1,0 +1,4 @@
+recursive-include src/switchdoor_stage7f/data *.json
+include README.zh.md EXPERIMENT_PROTOCOL.zh.md CLAUDE.md SERVER_RUNTIME_ADAPTER.zh.md
+include config/runtime.example.json
+recursive-include tests *.py

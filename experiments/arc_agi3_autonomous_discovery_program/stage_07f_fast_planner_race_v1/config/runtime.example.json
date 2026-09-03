@@ -1,0 +1,9 @@
+{
+  "device": "cuda",
+  "worker_count": 1,
+  "predictor_edge_batch_size": 160,
+  "keep_predicted_latents_on_device": true,
+  "private_output_directory": "runtime/private",
+  "aggregate_output_directory": "runtime/return",
+  "notes": "Environment-only example. The server agent may adapt these fields and records the actual runtime configuration."
+}
